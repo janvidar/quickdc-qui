@@ -16,7 +16,7 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 | Cadence | A tag `vX.Y.Z` builds a release; master builds a nightly once a day when it changed. |
 | Downloads | `download.quickdc.org`, pushed by CI over SSH to a deploy user confined to one directory (`rrsync`). |
 | Updates | An updater of our own in the core, fully silent, the channel fixed by the package, a signed feed, an off switch in Settings. |
-| Crash reports | Crashpad on all three platforms, uploads to a self-hosted Sentry-compatible server (GlitchTip) at `crash.quickdc.org`, debug symbols uploaded by CI. |
+| Crash reports | Crashpad on all three platforms, uploading to `quickdc-crashd` at `crash.quickdc.org`: a receiver of our own that writes plain files, with no database, web interface or third-party service. Debug symbols are uploaded by CI and read offline by `quickdc-crashreport`. |
 | Diagnostics | Crashes, non-fatal errors (assertions, failed checks, failed updates) and an anonymous daily usage ping. All of it only after a single opt-in at first run. |
 
 ## CI on the mirror
@@ -27,9 +27,11 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
   - `sanitizers` on ubuntu (ASan/UBSan/LSan), as in the submodules.
   - `net` on ubuntu: the rootless-podman suite (`ctest -L net`). It runs nightly rather than per push, because it takes minutes and needs podman.
   - `package` on all three for nightlies and tags: AppImage, DMG and installer, plus debug symbols.
-  - `publish`: signs the update feed entries, rsyncs to `download.quickdc.org` and uploads symbols to the crash server.
+  - `publish`: signs the update feed entries and rsyncs to `download.quickdc.org`.
+  - `symbols`: rsyncs each published build's Breakpad symbols to the crash server.
+  - `crash-e2e`: sends a test crash to `quickdc-crashd` on the loopback and reads it back symbolicated.
 - **Toolchains:** on Linux, the AppImage is built on Ubuntu 24.04, older than Debian stable in both glibc and libstdc++, with `linuxdeploy` and its Qt plugin. CI checks that nothing in it needs more than Debian stable has. On macOS, Qt comes from `aqtinstall` and OpenSSL 3 from Homebrew, as `build.sh` already expects. On Windows, MSVC with `aqtinstall` Qt and OpenSSL from vcpkg.
-- **Secrets on GitHub:** the deploy SSH key and the crash server's symbol-upload token. The update-signing key never goes to GitHub (see below). Signing certificates come later.
+- **Secrets on GitHub:** the deploy SSH key, and a second key for the crash server's symbols in an environment of its own. The update-signing key never goes to GitHub (see below). Signing certificates come later.
 
 ## Versions and channels
 
@@ -113,11 +115,91 @@ nginx serves `/web/download.quickdc.org` (`nightly/` and `stable/`), feeds with 
   - the minidump;
   - the version, channel, OS and a random install ID, created at opt-in and resettable;
   - for non-fatal errors, a Sentry event with the message and a stack.
-- **On the server:** the project is set not to store the IP address a report arrives from (GlitchTip and Sentry both have the switch); the client sends none.
+- **On the server:** no IP address is written anywhere, by nginx or by the receiver, and the client sends none.
 - **What a report does not carry:** no logs, chat, nicknames or hub addresses beyond what happens to be in the minidump's memory. The opt-in text says that plainly.
 - **Usage ping:** the sessions sentry-native records, one per run, carrying only the release, channel and install ID. It goes only from opted-in installs.
 - **Consent:** one question at first run, which defaults to no. Turning it off later in Settings stops all reporting and deletes the pending dumps. A privacy notice on quickdc.org says what is sent, where it goes and how long it is kept; the GDPR applies.
-- **Server:** GlitchTip at `crash.quickdc.org`, which takes Sentry's minidump and event endpoints. CI uploads `.sym` and debug files for every published build, so stacks come back symbolicated.
+- **Server:** `quickdc-crashd` (its own repository, `~/source/quickdc-crashd`) at `crash.quickdc.org`. It takes Sentry's minidump and envelope endpoints and writes files. CI uploads Breakpad `.sym` files for every published build, so `quickdc-crashreport` can symbolicate stacks offline. See below.
+
+### The crash server, as designed (phase 6)
+
+The protocol details below come from reading sentry-native 0.17.6's source.
+quickdc-crashd's README marks the ones that still wait for a payload captured in CI
+(the `crash-capture-*` and `crash-e2e` artifacts of the packaging workflow).
+
+- **What arrives:**
+  - **A crash.** `crashpad_handler` sends
+    `POST /api/1/minidump/?sentry_client=sentry.native/0.17.6&sentry_key=<key>`: a
+    gzipped multipart form with the minidump (`upload_file_minidump`), Crashpad's
+    client `guid`, `__sentry-event` (MessagePack) and two empty breadcrumb files.
+  - **A session.** sentry-native sends `POST /api/1/envelope/`, with the key in
+    `X-Sentry-Auth`, uncompressed. There is one session per run: at exit, or at the
+    next start after a crash.
+  - **A non-fatal report**, such as a failed update, comes the same way.
+- **What a crash's metadata holds** (`__sentry-event`):
+  - `event_id` and `timestamp`;
+  - `platform: native` and `level: fatal`;
+  - `release` (`quickdc@<version>`);
+  - `environment` (the channel: `nightly`, `stable` or `local`);
+  - `user.id` (the install ID);
+  - `contexts.os`: `name`, `version` and `build`. On Linux `build` is the kernel's
+    build string, and `distribution_name`, `distribution_version` and
+    `distribution_pretty_name` are added;
+  - `contexts.trace`: `trace_id` and `span_id`, random for each run;
+  - `sdk`: the name and version of sentry-native and its integrations.
+
+  There is no host name, user name or address. The minidump itself holds the crashed
+  process's memory (its stacks and what they point to, the environment strings
+  included) and the paths of its loaded modules.
+- **What a session holds:**
+  - `sid`, random;
+  - `did` (the install ID);
+  - `status`, `errors`, `started` and `duration`;
+  - `init`;
+  - `attrs.release` and `attrs.environment`.
+- **What a non-fatal report holds:** the message, the same release, environment,
+  install ID and OS as a crash, and the loaded modules by path. There is no stack.
+- **Client reports:** sentry-native may also send counts of events it discarded.
+- **Where it is kept:** `/var/lib/quickdc-crashd` on the server:
+  - `crashes/YYYY-MM-DD/<event-id>.dmp` and `.json` (the decoded event plus the time
+    received);
+  - `envelopes/YYYY-MM-DD.jsonl`, one envelope per line;
+  - `processed/`, the report tool's summaries;
+  - `symbols/`, the Breakpad symbols.
+
+  None of it is under a web root, and nginx serves only the two API paths.
+- **How long:** a daily timer deletes crashes, envelopes and summaries 90 days after
+  they arrived. Symbols are kept.
+- **What is never stored:**
+  - the IP address: nginx has no access or error log for the site and passes no
+    forwarding headers, and the receiver logs none;
+  - cookies;
+  - Crashpad's `guid`, which is dropped;
+  - the user's name in paths: `/home/<name>`, `/Users/<name>` and `C:\Users\<name>`
+    are blanked in every event, breadcrumb and envelope before they are written, and
+    in everything `quickdc-crashreport` prints or keeps.
+
+  The minidump is the exception and is kept as sent.
+- **Reading it:** `quickdc-crashreport crashes` walks new dumps with rust-minidump's
+  `minidump-stackwalk` against the symbols and groups crashes by the top frames of
+  the crashing thread. `quickdc-crashreport sessions` counts distinct install IDs per
+  day, version and channel.
+- **Symbols:** `packaging/symbols.sh` runs Mozilla's `dump_syms` (v2.3.9, pinned by
+  SHA-256) in each package job:
+  - Linux: the stripped `quickdc-qui` with `quickdc-qui.debug`;
+  - macOS: `QuickDC.dSYM`, once per architecture;
+  - Windows: `QuickDC.pdb`;
+  - and the Crashpad handler on each.
+
+  The `symbols` job rsyncs them, laid out as `<module>/<debug-id>/<module>.sym`, to
+  `symbols/` as `deploy`, under a key of its own held there by `rrsync`. Its secrets,
+  in the `symbols` environment, are `SYMBOLS_SSH_KEY`, `SYMBOLS_HOST` and
+  `SYMBOLS_KNOWN_HOSTS`. Until they are set, the job warns and uploads nothing.
+- **The end-to-end check:** `crash-e2e` builds an AppImage whose DSN is
+  `http://<test key>@127.0.0.1:8095/1` and starts `quickdc-crashd` there. It crashes
+  the build until a dump and a session have both arrived, then requires
+  `quickdc-crashreport`'s stack to start in `src/app/main.cpp`. It runs once the
+  repository variable `CRASHD_REPOSITORY` names quickdc-crashd's GitHub repository.
 
 ## Phases
 
@@ -134,7 +216,7 @@ nginx serves `/web/download.quickdc.org` (`nightly/` and `stable/`), feeds with 
    - from CI: the rsync step and the feed generation;
    - the offline feed-signing step.
 5. **Updater:** the Api, the per-platform install-on-quit, the Settings switch, and qdc scenarios against a local feed: verified, a bad signature refused, a hash mismatch refused, switched off.
-6. **Crash reporting:** GlitchTip on `crash.quickdc.org`, Crashpad in all three builds, the opt-in, the symbol upload, and a test crash per platform from a hidden debug action.
+6. **Crash reporting:** `quickdc-crashd` on `crash.quickdc.org`, Crashpad in all three builds, the opt-in, the symbol upload, and a test crash per platform from a hidden debug action.
 7. **First release:** the version, release notes, privacy notice and download page.
 
 ## Open questions
@@ -199,3 +281,17 @@ nginx serves `/web/download.quickdc.org` (`nightly/` and `stable/`), feeds with 
   minidump, which it does on Linux, macOS and Windows. Left for the server:
   GlitchTip at `crash.quickdc.org` with IP addresses not stored, its DSN as the
   `QUICKDC_CRASH_DSN` secret, and a step uploading each build's symbols.
+- 2026-11-28, phase 6, the server: GlitchTip is replaced by `quickdc-crashd`, a
+  receiver of our own in Go (standard library only), in a repository of its own. It
+  writes minidumps, their decoded events and envelopes to plain files. The repository
+  also holds `quickdc-crashreport` for reading them offline, and the nginx blocks,
+  systemd units and 90-day prune for `crash.quickdc.org`. The packaging workflow keeps
+  what each test crash left beside its dump, makes Breakpad symbols with `dump_syms`
+  in every package job and uploads them for published builds, and has an end-to-end
+  job against a loopback receiver. The wire format was read from sentry-native's
+  source; a payload captured in CI has not confirmed it yet. Left for the owner:
+  - DNS and a certificate for `crash.quickdc.org`;
+  - the server account and data directory;
+  - the DSN key and the `QUICKDC_CRASH_DSN` secret;
+  - the `symbols` environment's key;
+  - quickdc-crashd's GitHub repository and the `CRASHD_REPOSITORY` variable.
