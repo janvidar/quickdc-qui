@@ -9,6 +9,12 @@
 ## Nothing is signed yet: each signing step waits for its secrets. Each package's
 ## unsigned feed entry (quickdc/tools/feed-entry.sh) is kept with it for the step that
 ## signs and publishes it.
+##
+## Each package is crashed on purpose once; what the crash left beside its
+## minidump is kept as a crash-capture artifact. Each build's Breakpad symbols go
+## to the crash server for a published build (the symbols job), and crash-e2e
+## sends a test crash to quickdc-crashd on the loopback and reads it back
+## symbolicated (docs/distribution.md, "Crash reporting and diagnostics").
 #
 
 name: Package
@@ -132,14 +138,40 @@ jobs:
           ! grep -q 'certificate verify failed' "$home/out" || { echo "::error::QuickDC cannot verify a TLS server"; exit 1; }
 
       # Crashed on purpose: what passing means is a minidump left by the handler.
+      # The proxy is a closed port, so that once the package has the real DSN its
+      # test crash still never reaches the crash server.
       - name: Crash test
+        env:
+          https_proxy: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
         run: |
           home=$(mktemp -d)
           HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" timeout 30 \
             xvfb-run -a dist/QuickDC-*-x86_64.AppImage --appimage-extract-and-run --test-crash \
             > "$home/out" 2>&1 || true
           cat "$home/out"
-          packaging/crash-check.sh "$home/out"
+          packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/linux-x86_64"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-capture-linux-x86_64
+          path: ${{ runner.temp }}/crash-capture
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The stripped binary with its debug file, so the module is named as it ships.
+      - name: Symbols
+        run: |
+          build=build/appimage
+          packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/quickdc-qui" "$build/quickdc-qui.debug"
+          [ ! -f "$build/src/app/crashpad_handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/src/app/crashpad_handler"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-linux-x86_64
+          path: ${{ runner.temp }}/symbols
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:
@@ -221,6 +253,9 @@ jobs:
           ! grep -q 'certificate verify failed' "$home/out" || { echo "::error::QuickDC cannot verify a TLS server"; exit 1; }
 
       - name: Crash test
+        env:
+          https_proxy: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
         run: |
           home=$(mktemp -d)
           HOME="$home" build/macos/src/app/QuickDC.app/Contents/MacOS/QuickDC --test-crash > "$home/out" 2>&1 &
@@ -228,7 +263,37 @@ jobs:
           for n in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           kill "$pid" 2>/dev/null || true
           cat "$home/out"
-          packaging/crash-check.sh "$home/out"
+          packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/macos-universal"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-capture-macos-universal
+          path: ${{ runner.temp }}/crash-capture
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # One module per architecture of the universal binaries. The handler has no
+      # dSYM of its own, so it gets one here from the objects it was linked from.
+      - name: Symbols
+        run: |
+          dwarf=build/macos/QuickDC.dSYM/Contents/Resources/DWARF/QuickDC
+          handler=build/macos/src/app/QuickDC.app/Contents/MacOS/crashpad_handler
+          if [ -f "$handler" ]; then
+            dsymutil "$handler" -o "$RUNNER_TEMP/crashpad_handler.dSYM"
+            set -- "$RUNNER_TEMP/crashpad_handler.dSYM/Contents/Resources/DWARF/crashpad_handler"
+          fi
+          for arch in arm64 x86_64; do
+            for file in "$dwarf" "$@"; do
+              packaging/symbols.sh -a "$arch" "$RUNNER_TEMP/symbols" "$file"
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-macos-universal
+          path: ${{ runner.temp }}/symbols
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:
@@ -296,6 +361,9 @@ jobs:
 
       - name: Crash test
         shell: bash
+        env:
+          https_proxy: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
         run: |
           home=$(mktemp -d)
           "$RUNNER_TEMP/QuickDC/QuickDC.exe" --test-crash > "$home/out" 2>&1 &
@@ -303,7 +371,30 @@ jobs:
           for n in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           kill "$pid" 2>/dev/null || true
           cat "$home/out"
-          packaging/crash-check.sh "$home/out"
+          packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/windows-x86_64"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-capture-windows-x86_64
+          path: ${{ runner.temp }}/crash-capture
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Each .pdb with its .exe beside it; the handler's is wherever sentry-native built it.
+      - name: Symbols
+        shell: bash
+        run: |
+          build=build/windows-package
+          packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/src/app/QuickDC.pdb"
+          handler=$(find "$build" -name crashpad_handler.pdb | head -n 1)
+          [ -z "$handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$handler"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-windows-x86_64
+          path: ${{ runner.temp }}/symbols
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:
@@ -400,3 +491,147 @@ jobs:
                 || { echo "::error::the $platform feed is not served signed"; exit 1; }
             fi
           done
+
+  # Every published build's symbols, to symbols/ on the crash server, from a key
+  # of their own held to that directory by rrsync. Skipped, with a warning, until
+  # the symbols environment has its secrets.
+  symbols:
+    needs: [plan, appimage, macos, windows]
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+    runs-on: ubuntu-24.04
+    environment: symbols
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: symbols-*
+          path: symbols
+          merge-multiple: true
+
+      - name: Upload
+        env:
+          SYMBOLS_SSH_KEY: ${{ secrets.SYMBOLS_SSH_KEY }}
+          SYMBOLS_HOST: ${{ secrets.SYMBOLS_HOST }}
+          SYMBOLS_KNOWN_HOSTS: ${{ secrets.SYMBOLS_KNOWN_HOSTS }}
+        run: |
+          find symbols -name '*.sym' | sort
+          if [ -z "$SYMBOLS_SSH_KEY" ]; then
+            echo "::warning::SYMBOLS_SSH_KEY is not set in the symbols environment: symbols not uploaded"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$SYMBOLS_SSH_KEY" > "$RUNNER_TEMP/symbols_key"
+          printf '%s\n' "$SYMBOLS_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          ssh="ssh -i $RUNNER_TEMP/symbols_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+          rsync -rt --chmod=D755,F644 -e "$ssh" symbols/ "$SYMBOLS_HOST:"
+          rm -f "$RUNNER_TEMP/symbols_key"
+
+  # A test crash through to a readable stack: an AppImage whose DSN is a
+  # quickdc-crashd on the loopback, crashed twice (the second start sends the
+  # first run's session), and quickdc-crashreport over what arrived. The
+  # receiver keeps every request as it arrived, as fixtures for its tests.
+  # Runs once the CRASHD_REPOSITORY variable names quickdc-crashd's repository.
+  crash-e2e:
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && vars.CRASHD_REPOSITORY != ''
+    runs-on: ubuntu-24.04
+    env:
+      CRASHD_KEY: 0000000000000000000000000e2e7e57
+      QUICKDC_CRASH_DSN: http://0000000000000000000000000e2e7e57@127.0.0.1:8095/1
+      STACKWALK_VERSION: v0.27.0
+      STACKWALK_SHA256: 0020324c54cc359596e927ee907204f4c8d4da6718765536edcabaa1622122ad
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.CRASHD_REPOSITORY }}
+          path: crashd
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: crashd/go.mod
+          cache: false
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev libcurl4-openssl-dev \
+            libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb
+
+      - name: Build
+        run: QT_ROOT="$QT_ROOT_DIR" packaging/linux/appimage.sh
+
+      - name: Receiver, report tool and minidump-stackwalk
+        run: |
+          bin="$RUNNER_TEMP/bin"
+          (cd crashd && CGO_ENABLED=0 go build -o "$bin/" ./cmd/...)
+          asset=minidump-stackwalk-x86_64-unknown-linux-gnu.tar.xz
+          curl -fsSL -o "$RUNNER_TEMP/$asset" "https://github.com/rust-minidump/rust-minidump/releases/download/$STACKWALK_VERSION/$asset"
+          echo "$STACKWALK_SHA256  $RUNNER_TEMP/$asset" | sha256sum -c
+          tar -C "$RUNNER_TEMP" -xJf "$RUNNER_TEMP/$asset"
+          cp "$RUNNER_TEMP"/minidump-stackwalk-*/minidump-stackwalk "$bin/"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Symbols
+        run: |
+          build=build/appimage
+          packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/quickdc-qui" "$build/quickdc-qui.debug"
+          packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/src/app/crashpad_handler"
+
+      - name: Crash into the receiver
+        run: |
+          data="$RUNNER_TEMP/crashd"
+          quickdc-crashd -data "$data" -listen 127.0.0.1:8095 -keys "1:$CRASHD_KEY" \
+            -capture "$RUNNER_TEMP/capture/requests" > "$RUNNER_TEMP/crashd.log" 2>&1 &
+          home=$(mktemp -d)
+          crash() {
+            HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" timeout 30 \
+              xvfb-run -a dist/QuickDC-*-x86_64.AppImage --appimage-extract-and-run --test-crash \
+              > "$home/out" 2>&1 || true
+            cat "$home/out"
+          }
+          stored() {
+            find "$data/crashes" -name '*.json' 2>/dev/null | grep -q . &&
+              grep -qs '"type":"session"' "$data"/envelopes/*.jsonl
+          }
+          for run in 1 2 3; do
+            crash
+            for n in $(seq 1 30); do stored && break; sleep 1; done
+            stored && break
+          done
+          cat "$RUNNER_TEMP/crashd.log"
+          find "$data" -type f | sort
+          stored || { echo "::error::the receiver did not get both a crash and a session"; exit 1; }
+          for meta in "$data"/crashes/*/*.json; do cat "$meta"; done
+          cat "$data"/envelopes/*.jsonl
+
+      - name: Read it back
+        run: |
+          data="$RUNNER_TEMP/crashd"
+          quickdc-crashreport crashes -data "$data" -symbols "$RUNNER_TEMP/symbols" | tee "$RUNNER_TEMP/report.txt"
+          quickdc-crashreport sessions -data "$data"
+          # The latest crash's top frames are the --test-crash lambda.
+          sed -n '/^    stack of /,$p' "$RUNNER_TEMP/report.txt" | sed -n '2,4p' | grep -q 'src/app/main.cpp' \
+            || { echo "::error::the top of the stack is not in src/app/main.cpp"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-e2e
+          path: |
+            ${{ runner.temp }}/capture
+            ${{ runner.temp }}/crashd
+            ${{ runner.temp }}/crashd.log
+            ${{ runner.temp }}/report.txt
+          if-no-files-found: ignore
+          retention-days: 14
