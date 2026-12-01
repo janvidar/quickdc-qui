@@ -39,7 +39,9 @@ add_library(qdcbridge STATIC
     transferbridge.cpp
     transferbridge.h
     updatebridge.cpp
-    updatebridge.h)
+    updatebridge.h
+    webproxy.cpp
+    webproxy.h)
 
 set_target_properties(qdcbridge PROPERTIES
     AUTOMOC ON

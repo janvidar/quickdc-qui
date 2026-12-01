@@ -51,6 +51,8 @@ public:
 private:
 	QWidget* buildIdentity();
 	QWidget* buildConnection();
+	/** What the web proxy does as it stands, or nothing for none. */
+	static QString webProxyHint(const QString& proxy);
 	QWidget* buildLocalHub();
 	QWidget* buildTransfers();
 	QWidget* buildSharing();

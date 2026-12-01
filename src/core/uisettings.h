@@ -64,6 +64,7 @@ extern const Number BoardKeepDays;
 extern const Number BoardCache;
 
 extern const Flag   UpdatesEnabled;
+extern const Text   WebProxy;
 
 /** The colour scheme by name; empty for the built-in default, see defaultTheme(). */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};

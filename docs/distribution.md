@@ -201,6 +201,24 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   `quickdc-crashreport`'s stack to start in `src/app/main.cpp`. It runs once the
   repository variable `CRASHD_REPOSITORY` names quickdc-crashd's GitHub repository.
 
+### The web proxy
+
+`[Network] Web proxy` (Settings, Connection) is `http://` or `socks5://`, with `user:password@` before the host where the proxy needs it. Hub lists, updates and crash reports use it and never go around it. Hub and peer connections do not use it, and neither does the reachability check, which would measure the proxy.
+
+- **Hub lists and updates** go through samurai (`core/network/webproxy.h`). A setting that is not a proxy address stops them, as a proxy that does not answer does. A change takes effect from the next download; one already under way finishes as it started.
+- **Crash reports** are sent by sentry-native and by Crashpad's handler, not by samurai. They go out only where both are known to keep to the proxy, and otherwise wait on disk (`src/core/webproxy.cpp`, read from sentry-native 0.17.6, to be read again when that is updated):
+
+  | Proxy | Linux | macOS | Windows |
+  |---|---|---|---|
+  | `http://` | sent | sent | wait: WinHTTP goes direct when it cannot reach the proxy |
+  | `socks5://` | sent, the proxy looking up the name | wait: Crashpad goes direct when it cannot reach the proxy | wait: ignored, and the system's settings used |
+  | with a user name or password | wait: it would be on the handler's command line, which other users can read | wait | wait |
+  | any, with `no_proxy` or `NO_PROXY` set | wait: libcurl lets it override the proxy | wait | wait |
+  | not a proxy address | wait | wait | wait |
+
+- **Changing it while QuickDC runs:** the handler keeps the proxy it was started with, so nothing more is sent until the next start, which also sends what waited - directly, if the proxy has been removed by then.
+- **With no proxy set,** sentry-native follows the system's settings and `https_proxy`, as before; samurai does not.
+
 ## Phases
 
 1. **Mirror and CI:** relative submodule URLs, the GitHub mirrors, and the superproject workflow building and testing on Linux and macOS.

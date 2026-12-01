@@ -35,6 +35,9 @@ Qdc::Diagnostics::Diagnostics(ConfigBridge* config, QString version, QString cha
 		if (group == QLatin1String(Settings::DiagnosticsEnabled.group)
 		    && key == QLatin1String(Settings::DiagnosticsEnabled.key))
 			apply();
+		else if (group == QLatin1String(Settings::WebProxy.group)
+		         && key == QLatin1String(Settings::WebProxy.key))
+			applyRoute();
 	});
 }
 
@@ -111,8 +114,20 @@ void Qdc::Diagnostics::start()
 	const QString handler = QCoreApplication::applicationDirPath() + QStringLiteral("/crashpad_handler");
 #endif
 
+	const CrashRoute route = crashRoute(m_config ? m_config->read(Settings::WebProxy) : QString());
+	if (!m_handlerRoute) m_handlerRoute = route;
+
 	sentry_options_t* options = sentry_options_new();
-	sentry_options_set_dsn(options, QUICKDC_QUI_CRASH_DSN);
+	/* With nowhere to send to, the handler keeps its reports for a start that has.
+	   Set even when empty, or the SENTRY_DSN variable would be used. */
+	const bool send = route.send && route == *m_handlerRoute;
+	sentry_options_set_dsn(options, send ? QUICKDC_QUI_CRASH_DSN : "");
+	if (send && !route.proxy.isEmpty()) sentry_options_set_proxy(options, route.proxy.toUtf8().constData());
+
+	/* Consent is the one switch that reaches a handler already running, and
+	   http_retry makes withdrawing it pause reports rather than give them up. */
+	sentry_options_set_require_user_consent(options, 1);
+	sentry_options_set_http_retry(options, 1);
 	sentry_options_set_database_path(options, QDir::toNativeSeparators(databasePath()).toUtf8().constData());
 	sentry_options_set_handler_path(options, QDir::toNativeSeparators(handler).toUtf8().constData());
 	sentry_options_set_release(options, ("quickdc@" + m_version).toUtf8().constData());
@@ -133,12 +148,23 @@ void Qdc::Diagnostics::start()
 	sentry_value_set_by_key(user, "id", sentry_value_new_string(id.toUtf8().constData()));
 	sentry_set_user(user);
 	m_running = true;
+	applyRoute();
+}
+
+void Qdc::Diagnostics::applyRoute()
+{
+	if (!m_running) return;
+	const CrashRoute route = crashRoute(m_config ? m_config->read(Settings::WebProxy) : QString());
+	if (route.send && m_handlerRoute && route == *m_handlerRoute) sentry_user_consent_give();
+	else sentry_user_consent_revoke();
 }
 
 void Qdc::Diagnostics::stop(bool purge)
 {
 	if (m_running)
 	{
+		/* Agreement withdrawn: the handler may outlive this. */
+		if (purge) sentry_user_consent_revoke();
 		sentry_close();
 		m_running = false;
 	}
@@ -155,6 +181,7 @@ void Qdc::Diagnostics::report(const QString& message)
 #else
 
 void Qdc::Diagnostics::start() { }
+void Qdc::Diagnostics::applyRoute() { }
 void Qdc::Diagnostics::stop(bool purge) { if (purge) QDir(databasePath()).removeRecursively(); }
 void Qdc::Diagnostics::report(const QString&) { }
 

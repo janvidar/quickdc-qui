@@ -12,6 +12,7 @@
 #include <core/configbridge.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
+#include <core/webproxy.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -302,6 +303,22 @@ QWidget* Qdc::SettingsView::buildIdentity()
 	return page;
 }
 
+QString Qdc::SettingsView::webProxyHint(const QString& proxy)
+{
+	if (proxy.isEmpty()) return QString();
+	if (!isWebProxyUsable(proxy))
+		return tr("Not a proxy address, so hub lists, updates and crash reports are stopped. "
+			"Start it with http:// or socks5://.");
+
+	QString hint = tr("For hub lists, updates and crash reports, never going around it. "
+		"Hubs and transfers connect directly.");
+	if (qApp->property("quickdcCrashReports").toBool())
+		hint += QLatin1Char(' ') + (crashRoute(proxy).send
+			? tr("Crash reports use a change after a restart.")
+			: tr("Crash reports wait on this computer, since they could go around this one."));
+	return hint;
+}
+
 QWidget* Qdc::SettingsView::buildConnection()
 {
 	QWidget* page = new QWidget(this);
@@ -353,6 +370,13 @@ QWidget* Qdc::SettingsView::buildConnection()
 	moreForm->addRow(QString(), m_forceActive);
 	m_advancedMore = advancedSection(more);
 
+	QLineEdit* proxy = makeText(page, 1024);
+	proxy->setObjectName(QStringLiteral("connectionWebProxy"));
+	proxy->setPlaceholderText(tr("None"));
+	proxy->setToolTip(tr("http://host:port or socks5://host:port, with user:password@ before the host if it needs one"));
+	QLabel* proxyHint = makeHint(QString(), page);
+	proxyHint->setObjectName(QStringLiteral("connectionWebProxyHint"));
+
 	m_reachability = new ReachabilityPanel(page);
 
 	m_connectionForm = makeForm(page);
@@ -363,6 +387,16 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_connectionForm->addRow(QString(), m_useUpnp);
 	m_connectionForm->addRow(m_reachability);
 	m_connectionForm->addRow(m_advancedMore);
+	m_connectionForm->addRow(tr("Web proxy"), proxy);
+	m_connectionForm->addRow(proxyHint);
+
+	bind(proxy, S::WebProxy);
+	const auto describeProxy = [proxy, proxyHint] {
+		proxyHint->setText(webProxyHint(proxy->text().trimmed()));
+		proxyHint->setVisible(!proxyHint->text().isEmpty());
+	};
+	connect(proxy, &QLineEdit::textChanged, this, describeProxy);
+	m_loaders.push_back(describeProxy);
 
 	bind(m_port, S::Port);
 	bind(bindTo, S::Bind);

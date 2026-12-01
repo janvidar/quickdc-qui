@@ -86,6 +86,7 @@ private slots:
 	void thePagesThatDiscloseSaySoInOneLine();
 	void updatesAreTurnedOffWhereTheCoreReadsIt();
 	void diagnosticsAreOfferedOnlyWhereTheyCanBeSent();
+	void aWebProxyIsKeptAndSaysWhenItStopsThings();
 
 private:
 	QString scratch(const QString& name) const;
@@ -444,6 +445,39 @@ void TestSettings::updatesAreTurnedOffWhereTheCoreReadsIt()
 	enabled->setChecked(false);
 	settle();
 	QCOMPARE(m_config->getBool(ConfigStore::Application, QStringLiteral("Updates"), QStringLiteral("Enabled"), true), false);
+}
+
+/* One that is not usable is kept too: dropping it would let requests out directly. */
+void TestSettings::aWebProxyIsKeptAndSaysWhenItStopsThings()
+{
+	using Qdc::ConfigStore;
+
+	Qdc::Shares shares(m_thread);
+	Qdc::SettingsView view(m_config, &shares);
+	settle();
+
+	QLineEdit* proxy = view.findChild<QLineEdit*>(QStringLiteral("connectionWebProxy"));
+	QLabel* hint = view.findChild<QLabel*>(QStringLiteral("connectionWebProxyHint"));
+	QVERIFY(proxy && hint);
+	QVERIFY(proxy->text().isEmpty());
+	QVERIFY(hint->isHidden());
+
+	const auto enter = [&](const char* text) {
+		proxy->setText(QString::fromLatin1(text));
+		emit proxy->editingFinished();
+		settle();
+		return m_config->getString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Web proxy"));
+	};
+
+	QCOMPARE(enter(" http://proxy.example:3128 "), QStringLiteral("http://proxy.example:3128"));
+	QVERIFY(!hint->isHidden());
+	QVERIFY2(!hint->text().contains(QStringLiteral("stopped")), qPrintable(hint->text()));
+
+	QCOMPARE(enter("proxy.example:3128"), QStringLiteral("proxy.example:3128"));
+	QVERIFY2(hint->text().contains(QStringLiteral("stopped")), qPrintable(hint->text()));
+
+	QCOMPARE(enter(""), QString());
+	QVERIFY(hint->isHidden());
 }
 
 /* Off by default; the page is there only in a build that can report, and writes where the app reads. */

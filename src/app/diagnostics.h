@@ -6,8 +6,12 @@
 #ifndef QDC_APP_DIAGNOSTICS_H
 #define QDC_APP_DIAGNOSTICS_H
 
+#include <core/webproxy.h>
+
 #include <QObject>
 #include <QString>
+
+#include <optional>
 
 namespace Qdc {
 
@@ -19,7 +23,8 @@ class ConfigBridge;
  *
  * A crash is written by a handler process of its own, so a process too broken to
  * report anything still leaves its minidump; it goes out the next time there is a
- * way to send it. Built without QUICKDC_QUI_CRASH_REPORTS, all of this does nothing.
+ * way to send it. With a web proxy set that is only by way of the proxy, see
+ * crashRoute(): where that cannot be relied on, reports stay on this computer. Built without QUICKDC_QUI_CRASH_REPORTS, all of this does nothing.
  */
 class Diagnostics : public QObject
 {
@@ -51,10 +56,19 @@ private:
 	void start();
 	void stop(bool purge);
 
+	/** Allow sending while the route is still the handler's, and not otherwise. */
+	void applyRoute();
+
 	ConfigBridge* m_config;
 	QString m_version;
 	QString m_channel;
 	bool m_running = false;
+	/*
+	 * How this process's first handler sends. It outlives a stop, keeping the
+	 * proxy it was started with and the same store of reports, so a change waits
+	 * for the next start of the program, with nothing sent until then.
+	 */
+	std::optional<CrashRoute> m_handlerRoute;
 };
 
 }

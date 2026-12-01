@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Jan Vidar Krey, janvidar@extatic.org
  */
 
+#include <core/webproxy.h>
 #include <core/boardbridge.h>
 #include <core/configbridge.h>
 #include <core/corechannel.h>
@@ -49,6 +50,8 @@ class TestBridge : public QObject {
 	Q_OBJECT
 
 private slots:
+	void crashReportsGoOnlyWhereTheProxyCannotBeGoneAround_data();
+	void crashReportsGoOnlyWhereTheProxyCannotBeGoneAround();
 	void initTestCase();
 	void cleanupTestCase();
 
@@ -864,6 +867,60 @@ void TestBridge::aHubsEventsReachOnlyThatHubsRoute()
 	channel.releaseRoute(2);
 	QSignalSpy again(channel.route(2), &Qdc::HubRoute::received);
 	QCOMPARE(again.count(), 0);
+}
+
+void TestBridge::crashReportsGoOnlyWhereTheProxyCannotBeGoneAround_data()
+{
+	QTest::addColumn<QString>("setting");
+	QTest::addColumn<bool>("exceptions");
+	/* What each platform passes on, and "held" where reports wait on disk. */
+	QTest::addColumn<QString>("onLinux");
+	QTest::addColumn<QString>("onMac");
+	QTest::addColumn<QString>("onWindows");
+
+	const QString held = QStringLiteral("held");
+	const auto row = [&](const char* name, const char* setting, bool exceptions, const QString& onLinux,
+	                     const QString& onMac, const QString& onWindows) {
+		QTest::newRow(name) << QString::fromLatin1(setting) << exceptions << onLinux << onMac << onWindows;
+	};
+
+	const QString http = QStringLiteral("http://proxy.example:3128");
+	const QString none = QStringLiteral("");
+	row("none", "", false, none, none, none);
+	row("none, with exceptions", " ", true, none, none, none);
+	row("http", "http://proxy.example:3128", false, http, http, held);
+	row("http, port implied", "http://proxy.example", false, QStringLiteral("http://proxy.example:80"),
+		QStringLiteral("http://proxy.example:80"), held);
+	row("http, ipv6", "http://[2001:db8::1]:3128", false, QStringLiteral("http://[2001:db8::1]:3128"),
+		QStringLiteral("http://[2001:db8::1]:3128"), held);
+	row("http, with exceptions", "http://proxy.example:3128", true, held, held, held);
+	row("http, with a password", "http://user:word@proxy.example:3128", false, held, held, held);
+	row("http, with only a username", "http://user@proxy.example:3128", false, held, held, held);
+	row("socks", "socks5://127.0.0.1:9050", false, QStringLiteral("socks5h://127.0.0.1:9050"), held, held);
+	row("socks, with exceptions", "socks5://127.0.0.1:9050", true, held, held, held);
+	row("socks, with a password", "socks5://user:word@127.0.0.1:9050", false, held, held, held);
+	row("no scheme", "proxy.example:3128", false, held, held, held);
+	row("tls to the proxy", "https://proxy.example:3128", false, held, held, held);
+	row("nonsense", "off", false, held, held, held);
+}
+
+void TestBridge::crashReportsGoOnlyWhereTheProxyCannotBeGoneAround()
+{
+	QFETCH(QString, setting);
+	QFETCH(bool, exceptions);
+	QFETCH(QString, onLinux);
+	QFETCH(QString, onMac);
+	QFETCH(QString, onWindows);
+
+	using Platform = Qdc::CrashRoute::Platform;
+	const auto route = [&](Platform platform) {
+		const Qdc::CrashRoute found = Qdc::crashRoute(setting, platform, exceptions);
+		return found.send ? found.proxy : QStringLiteral("held");
+	};
+
+	QCOMPARE(route(Platform::Linux), onLinux);
+	QCOMPARE(route(Platform::MacOS), onMac);
+	QCOMPARE(route(Platform::Windows), onWindows);
 }
 
 QTEST_GUILESS_MAIN(TestBridge)
