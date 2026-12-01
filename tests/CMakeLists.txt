@@ -83,6 +83,12 @@ elseif(QUICKDC_SH)
                 ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()
 
+# For the server, and so with GNU find.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME prune-symbols
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/prune-symbols.sh ${CMAKE_CURRENT_SOURCE_DIR}/..)
+endif()
+
 # Generous, because most of what these do is wait for the reactor: a job posted
 # while it is in poll() is answered within a quarter of a second, and there are a
 # good many of them.

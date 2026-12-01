@@ -171,7 +171,9 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
 
   None of it is under a web root, and nginx serves only the two API paths.
 - **How long:** a daily timer deletes crashes, envelopes and summaries 90 days after
-  they arrived. Symbols are kept.
+  they arrived. A nightly's symbols are deleted 90 days after they were uploaded, so a
+  report that comes late from an old nightly may have none. The newest nightly's are
+  kept whatever their age, and a release's until someone deletes them.
 - **What is never stored:**
   - the IP address: nginx has no access or error log for the site and passes no
     forwarding headers, and the receiver logs none;
@@ -197,6 +199,12 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   `symbols/` as `deploy`, under a key of its own held there by `rrsync`. Its secrets,
   in the `symbols` environment, are `SYMBOLS_SSH_KEY`, `SYMBOLS_HOST` and
   `SYMBOLS_KNOWN_HOSTS`. Until they are set, the job warns and uploads nothing.
+
+  A build's symbols are about 390 MB. Before them the job uploads a list of their
+  paths, `builds/<channel>/<version>-<run>-<attempt>.txt`.
+  `packaging/server/prune-symbols.sh`, daily from `deploy`'s crontab, removes what
+  only old nightlies' lists name. Symbols in no list are kept, and a list it cannot
+  rely on stops it before it removes anything.
 - **The end-to-end check:** `crash-e2e` builds an AppImage whose DSN is
   `http://<test key>@127.0.0.1:8095/1` and starts `quickdc-crashd` there. It crashes
   the build until a dump and a session have both arrived, then requires

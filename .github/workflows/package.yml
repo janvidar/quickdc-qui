@@ -497,12 +497,31 @@ jobs:
     if: needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
     runs-on: ubuntu-24.04
     environment: symbols
+    env:
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      FLAG: ${{ needs.plan.outputs.flag }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           pattern: symbols-*
           path: symbols
           merge-multiple: true
+
+      # What packaging/server/prune-symbols.sh goes by. The version alone does not
+      # name a build: one can be built again, with other symbols.
+      - name: List
+        run: |
+          version=$(packaging/version.sh $FLAG)
+          list="lists/builds/$CHANNEL/$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.txt"
+          mkdir -p "$(dirname "$list")"
+          find symbols -type f -name '*.sym' -printf '%P\n' | sort > "$list"
+          [ -s "$list" ] || { echo "::error::no symbols were built"; exit 1; }
+          echo "$list"
+          cat "$list"
 
       - name: Upload
         env:
@@ -510,7 +529,6 @@ jobs:
           SYMBOLS_HOST: ${{ secrets.SYMBOLS_HOST }}
           SYMBOLS_KNOWN_HOSTS: ${{ secrets.SYMBOLS_KNOWN_HOSTS }}
         run: |
-          find symbols -name '*.sym' | sort
           if [ -z "$SYMBOLS_SSH_KEY" ]; then
             echo "::warning::SYMBOLS_SSH_KEY is not set in the symbols environment: symbols not uploaded"
             exit 0
@@ -519,6 +537,8 @@ jobs:
           printf '%s\n' "$SYMBOLS_SSH_KEY" > "$RUNNER_TEMP/symbols_key"
           printf '%s\n' "$SYMBOLS_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
           ssh="ssh -i $RUNNER_TEMP/symbols_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+          # The list first, so that no symbols are ever there without one.
+          rsync -rt --chmod=D755,F644 -e "$ssh" lists/ "$SYMBOLS_HOST:"
           rsync -rt --chmod=D755,F644 -e "$ssh" symbols/ "$SYMBOLS_HOST:"
           rm -f "$RUNNER_TEMP/symbols_key"
 
