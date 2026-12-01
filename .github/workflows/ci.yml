@@ -127,19 +127,19 @@ jobs:
           [ "$RUNNER_OS" = "Windows" ] && { limit=20; bound=(timeout 1500); }
           "${bound[@]}" ctest --test-dir build -LE net --output-on-failure -j4 --timeout $limit
 
-      # QtTest's own output does not reach ctest on Windows; a file does.
+      # From the run that failed, not another: one that fails now and then would pass.
+      # A file without totals is of a test that crashed or was stopped, which ctest
+      # has not listed if it was stopped itself.
       - name: GUI test detail (Windows)
         if: failure() && runner.os == 'Windows'
         shell: bash
-        env:
-          QT_QPA_PLATFORM: offscreen
         run: |
-          for exe in build/tests/tst_*.exe; do
-            t=$(basename "$exe" .exe); t=${t#tst_}
-            status=0
-            timeout 120 "$exe" -o "tst_$t.txt,txt" > /dev/null 2>&1 || status=$?
-            echo "== tst_$t (exit $status)"
-            [ $status -eq 0 ] || grep -E 'FAIL!|Loc:|Totals|QFATAL|Actual|Expected' "tst_$t.txt" | head -30 || true
+          for file in build/tests/tst_*.txt; do
+            [ -f "$file" ] || continue
+            name=$(basename "$file" .txt); name=${name#tst_}
+            if grep -q '^Totals:' "$file" && ! grep -qsE "^[0-9]+:$name[[:space:]]*\$" build/Testing/Temporary/LastTestsFailed.log; then continue; fi
+            echo "== $file"
+            grep -v '^PASS' "$file" | tail -n 200 || true
           done
 
       - name: Test log
@@ -147,7 +147,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ctest-${{ matrix.os }}
-          path: build/Testing/Temporary/LastTest*
+          path: |
+            build/Testing/Temporary/LastTest*
+            build/tests/tst_*.txt
           if-no-files-found: ignore
 
   sanitizers:

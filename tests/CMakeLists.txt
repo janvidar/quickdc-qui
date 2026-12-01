@@ -59,17 +59,15 @@ foreach(target tst_bridge tst_shell tst_hubs tst_hublist tst_transfers tst_setti
     endif()
 endforeach()
 
-add_test(NAME bridge COMMAND tst_bridge)
-add_test(NAME shell COMMAND tst_shell)
-add_test(NAME hubs COMMAND tst_hubs)
-add_test(NAME hublist COMMAND tst_hublist)
-add_test(NAME transfers COMMAND tst_transfers)
-add_test(NAME settings COMMAND tst_settings)
-add_test(NAME search COMMAND tst_search)
-add_test(NAME richtext COMMAND tst_richtext)
-add_test(NAME markdown COMMAND tst_markdown)
-add_test(NAME theme COMMAND tst_theme)
-add_test(NAME boards COMMAND tst_boards)
+# QtTest's output does not reach ctest on Windows, so there it goes to a file
+# beside the test, which CI shows and keeps.
+foreach(name bridge shell hubs hublist transfers settings search richtext markdown theme boards)
+    if(WIN32)
+        add_test(NAME ${name} COMMAND tst_${name} -o tst_${name}.txt,txt)
+    else()
+        add_test(NAME ${name} COMMAND tst_${name})
+    endif()
+endforeach()
 
 # Not a program but a rule: see the script for which files may wait for the core.
 # Windows runs it with Git's sh, as qdc's scenarios are (quickdc/cli/CMakeLists.txt).
