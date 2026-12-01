@@ -208,18 +208,9 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
 `[Network] Web proxy` (Settings, Connection) is `http://` or `socks5://`, with `user:password@` before the host where the proxy needs it. Hub lists, updates and crash reports use it and never go around it. Hub and peer connections do not use it, and neither does the reachability check, which would measure the proxy.
 
 - **Hub lists and updates** go through samurai (`core/network/webproxy.h`). A setting that is not a proxy address stops them, as a proxy that does not answer does. A change takes effect from the next download; one already under way finishes as it started.
-- **Crash reports** are sent by sentry-native and by Crashpad's handler, not by samurai. They go out only where both are known to keep to the proxy, and otherwise wait on disk (`src/core/webproxy.cpp`, read from sentry-native 0.17.6, to be read again when that is updated):
-
-  | Proxy | Linux | macOS | Windows |
-  |---|---|---|---|
-  | `http://` | sent | sent | wait: WinHTTP goes direct when it cannot reach the proxy |
-  | `socks5://` | sent, the proxy looking up the name | wait: Crashpad goes direct when it cannot reach the proxy | wait: ignored, and the system's settings used |
-  | with a user name or password | wait: it would be on the handler's command line, which other users can read | wait | wait |
-  | any, with `no_proxy` or `NO_PROXY` set | wait: libcurl lets it override the proxy | wait | wait |
-  | not a proxy address | wait | wait | wait |
-
+- **Crash reports** go through samurai too, on every platform (`src/crash`). sentry-native sends its own with `src/app/crashtransport.cpp`, and Crashpad's handler, a process of its own, is built with `src/crash/crashpad_transport.cc` in place of its libcurl, NSURLSession or WinHTTP. Neither falls back to a direct connection. With a user name or password in the setting, reports wait on disk, since sentry-native would put them on the handler's command line, which other users can read. They wait too when it is not a proxy address (`src/core/webproxy.cpp`).
 - **Changing it while QuickDC runs:** the handler keeps the proxy it was started with, so nothing more is sent until the next start, which also sends what waited - directly, if the proxy has been removed by then.
-- **With no proxy set,** sentry-native follows the system's settings and `https_proxy`, as before; samurai does not.
+- **With no proxy set,** crash reports use the one that `https_proxy`, `HTTPS_PROXY`, `all_proxy` or `ALL_PROXY` names, and are not sent if samurai cannot use it. `no_proxy` is ignored. The proxy in the system's settings on macOS and Windows is not used, for these as for hub lists and updates, which do not use the environment's either.
 
 ## Phases
 
@@ -315,3 +306,8 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   - the DSN key and the `QUICKDC_CRASH_DSN` secret;
   - the `symbols` environment's key;
   - quickdc-crashd's GitHub repository and the `CRASHD_REPOSITORY` variable.
+- 2026-12-01, phase 6, the client: crash reports go through samurai on every
+  platform, from sentry-native and from Crashpad's handler, and libcurl is gone.
+  Tried on Linux with the application itself: direct, through HTTP and SOCKS5
+  proxies, and with the proxy down and back. macOS and Windows have not been built
+  with it yet, and a package of each wants its handler tried.

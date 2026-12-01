@@ -17,6 +17,8 @@
 #include <cstdio>
 
 #ifdef QUICKDC_QUI_CRASH_REPORTS
+#include "crashtransport.h"
+
 #include <sentry.h>
 #endif
 
@@ -117,7 +119,15 @@ void Qdc::Diagnostics::start()
 	const CrashRoute route = crashRoute(m_config ? m_config->read(Settings::WebProxy) : QString());
 	if (!m_handlerRoute) m_handlerRoute = route;
 
+	sentry_transport_t* transport = newCrashTransport();
+	if (!transport)
+	{
+		std::fprintf(stderr, "QuickDC: crash reporting could not be started\n");
+		return;
+	}
+
 	sentry_options_t* options = sentry_options_new();
+	sentry_options_set_transport(options, transport);
 	/* With nowhere to send to, the handler keeps its reports for a start that has.
 	   Set even when empty, or the SENTRY_DSN variable would be used. */
 	const bool send = route.send && route == *m_handlerRoute;

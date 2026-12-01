@@ -98,7 +98,8 @@ target_link_libraries(quickdc-qui PRIVATE qdcgui)
 # The handler goes beside the executable, where diagnostics.cpp looks for it: in
 # the bundle's Contents/MacOS on macOS, beside QuickDC.exe on Windows.
 if(QUICKDC_QUI_CRASH_REPORTS)
-    target_link_libraries(quickdc-qui PRIVATE sentry::sentry)
+    target_sources(quickdc-qui PRIVATE crashtransport.cpp crashtransport.h)
+    target_link_libraries(quickdc-qui PRIVATE sentry::sentry qdccrashpost)
     target_compile_definitions(quickdc-qui PRIVATE
         QUICKDC_QUI_CRASH_REPORTS=1
         QUICKDC_QUI_CRASH_DSN="${QUICKDC_QUI_CRASH_DSN}")

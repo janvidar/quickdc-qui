@@ -96,7 +96,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev libcurl4-openssl-dev \
+          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev \
             libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb
@@ -563,7 +563,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev libcurl4-openssl-dev \
+          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev \
             libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb

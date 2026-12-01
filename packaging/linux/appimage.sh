@@ -6,8 +6,8 @@
 ##   appimage.sh --nightly  a dated nightly version
 ##
 ## Needs Qt ($QT_ROOT, or qmake6 on PATH), the build dependencies of the core,
-## Ninja, curl and objcopy, and libcurl's headers for the crash reporter, which
-## is built in unless QUICKDC_CRASH_REPORTS=OFF (QUICKDC_CRASH_DSN says where to). Build it on the oldest distribution it should run on:
+## Ninja, curl (to download with) and objcopy. The crash reporter is
+## built in unless QUICKDC_CRASH_REPORTS=OFF (QUICKDC_CRASH_DSN says where to). Build it on the oldest distribution it should run on:
 ## an AppImage carries its libraries but not glibc, so it runs where glibc is at
 ## least as new as where it was built. Build it with that distribution's own
 ## compiler too: the C++ runtime is the system's, never carried, so it has to be

@@ -208,7 +208,11 @@ rm -f "$symbols"
 echo "Symbols: $symbols"
 
 echo "Deploying Qt into the bundle"
-"$macdeployqt" "$app" -always-overwrite
+# The crash handler links OpenSSL as well, so its load commands need rewriting too.
+handler="$app/Contents/MacOS/crashpad_handler"
+set --
+[ -x "$handler" ] && set -- "-executable=$handler"
+"$macdeployqt" "$app" -always-overwrite ${1+"$@"}
 
 #
 # Apple Silicon will not load an unsigned binary at all, and macdeployqt has

@@ -7,4 +7,7 @@
 add_subdirectory(core)
 
 add_subdirectory(gui)
+if(QUICKDC_QUI_CRASH_REPORTS)
+    add_subdirectory(crash)
+endif()
 add_subdirectory(app)

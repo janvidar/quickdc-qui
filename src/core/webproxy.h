@@ -14,15 +14,13 @@ namespace Qdc {
 bool isWebProxyUsable(const QString& setting);
 
 /**
- * How crash reports leave. They are sent by sentry-native and Crashpad's handler,
- * each with a transport of its own per platform, and not by the core.
+ * How crash reports leave: through samurai, from sentry-native in this process
+ * and from Crashpad's handler in its own (src/crash).
  */
 struct CrashRoute {
-	enum class Platform { Linux, MacOS, Windows };
-
 	/** False keeps reports on disk until a start that may send them. */
 	bool send = true;
-	/** For sentry_options_set_proxy(); empty leaves the system's own settings in force. */
+	/** For sentry_options_set_proxy(); empty leaves the environment's in force. */
 	QString proxy;
 
 	bool operator==(const CrashRoute& other) const { return send == other.send && proxy == other.proxy; }
@@ -30,15 +28,10 @@ struct CrashRoute {
 };
 
 /**
- * The route 'setting' asks for, which sends nothing unless both transports are
- * known to use the proxy and never to go around it. Read from sentry-native
- * 0.17.6; read it again when that is updated.
- *
- * @param proxyExceptions whether no_proxy or NO_PROXY is set.
+ * The route 'setting' asks for. Nothing is sent when it is not a proxy, or when
+ * it has a user name or password, which sentry-native would put on the handler's
+ * command line.
  */
-CrashRoute crashRoute(const QString& setting, CrashRoute::Platform platform, bool proxyExceptions);
-
-/** The same for this computer. */
 CrashRoute crashRoute(const QString& setting);
 
 }

@@ -23,8 +23,9 @@ class ConfigBridge;
  *
  * A crash is written by a handler process of its own, so a process too broken to
  * report anything still leaves its minidump; it goes out the next time there is a
- * way to send it. With a web proxy set that is only by way of the proxy, see
- * crashRoute(): where that cannot be relied on, reports stay on this computer. Built without QUICKDC_QUI_CRASH_REPORTS, all of this does nothing.
+ * way to send it. Both go through samurai, and with a web proxy set only by way
+ * of the proxy; see crashRoute() for when reports stay on this computer instead.
+ * Built without QUICKDC_QUI_CRASH_REPORTS, all of this does nothing.
  */
 class Diagnostics : public QObject
 {

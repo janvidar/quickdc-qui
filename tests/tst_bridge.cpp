@@ -50,8 +50,8 @@ class TestBridge : public QObject {
 	Q_OBJECT
 
 private slots:
-	void crashReportsGoOnlyWhereTheProxyCannotBeGoneAround_data();
-	void crashReportsGoOnlyWhereTheProxyCannotBeGoneAround();
+	void crashReportsKeepToTheProxyOrWait_data();
+	void crashReportsKeepToTheProxyOrWait();
 	void initTestCase();
 	void cleanupTestCase();
 
@@ -869,58 +869,38 @@ void TestBridge::aHubsEventsReachOnlyThatHubsRoute()
 	QCOMPARE(again.count(), 0);
 }
 
-void TestBridge::crashReportsGoOnlyWhereTheProxyCannotBeGoneAround_data()
+void TestBridge::crashReportsKeepToTheProxyOrWait_data()
 {
 	QTest::addColumn<QString>("setting");
-	QTest::addColumn<bool>("exceptions");
-	/* What each platform passes on, and "held" where reports wait on disk. */
-	QTest::addColumn<QString>("onLinux");
-	QTest::addColumn<QString>("onMac");
-	QTest::addColumn<QString>("onWindows");
+	/* What is passed on, and "held" where reports wait on disk. */
+	QTest::addColumn<QString>("passedOn");
 
 	const QString held = QStringLiteral("held");
-	const auto row = [&](const char* name, const char* setting, bool exceptions, const QString& onLinux,
-	                     const QString& onMac, const QString& onWindows) {
-		QTest::newRow(name) << QString::fromLatin1(setting) << exceptions << onLinux << onMac << onWindows;
+	const auto row = [](const char* name, const char* setting, const QString& passedOn) {
+		QTest::newRow(name) << QString::fromLatin1(setting) << passedOn;
 	};
 
-	const QString http = QStringLiteral("http://proxy.example:3128");
-	const QString none = QStringLiteral("");
-	row("none", "", false, none, none, none);
-	row("none, with exceptions", " ", true, none, none, none);
-	row("http", "http://proxy.example:3128", false, http, http, held);
-	row("http, port implied", "http://proxy.example", false, QStringLiteral("http://proxy.example:80"),
-		QStringLiteral("http://proxy.example:80"), held);
-	row("http, ipv6", "http://[2001:db8::1]:3128", false, QStringLiteral("http://[2001:db8::1]:3128"),
-		QStringLiteral("http://[2001:db8::1]:3128"), held);
-	row("http, with exceptions", "http://proxy.example:3128", true, held, held, held);
-	row("http, with a password", "http://user:word@proxy.example:3128", false, held, held, held);
-	row("http, with only a username", "http://user@proxy.example:3128", false, held, held, held);
-	row("socks", "socks5://127.0.0.1:9050", false, QStringLiteral("socks5h://127.0.0.1:9050"), held, held);
-	row("socks, with exceptions", "socks5://127.0.0.1:9050", true, held, held, held);
-	row("socks, with a password", "socks5://user:word@127.0.0.1:9050", false, held, held, held);
-	row("no scheme", "proxy.example:3128", false, held, held, held);
-	row("tls to the proxy", "https://proxy.example:3128", false, held, held, held);
-	row("nonsense", "off", false, held, held, held);
+	row("none", "", QStringLiteral(""));
+	row("blank", " ", QStringLiteral(""));
+	row("http", "http://proxy.example:3128", QStringLiteral("http://proxy.example:3128"));
+	row("http, port implied", "http://proxy.example", QStringLiteral("http://proxy.example:80"));
+	row("http, ipv6", "http://[2001:db8::1]:3128", QStringLiteral("http://[2001:db8::1]:3128"));
+	row("http, with a password", "http://user:word@proxy.example:3128", held);
+	row("http, with only a username", "http://user@proxy.example:3128", held);
+	row("socks", "socks5://127.0.0.1:9050", QStringLiteral("socks5://127.0.0.1:9050"));
+	row("socks, with a password", "socks5://user:word@127.0.0.1:9050", held);
+	row("no scheme", "proxy.example:3128", held);
+	row("tls to the proxy", "https://proxy.example:3128", held);
+	row("nonsense", "off", held);
 }
 
-void TestBridge::crashReportsGoOnlyWhereTheProxyCannotBeGoneAround()
+void TestBridge::crashReportsKeepToTheProxyOrWait()
 {
 	QFETCH(QString, setting);
-	QFETCH(bool, exceptions);
-	QFETCH(QString, onLinux);
-	QFETCH(QString, onMac);
-	QFETCH(QString, onWindows);
+	QFETCH(QString, passedOn);
 
-	using Platform = Qdc::CrashRoute::Platform;
-	const auto route = [&](Platform platform) {
-		const Qdc::CrashRoute found = Qdc::crashRoute(setting, platform, exceptions);
-		return found.send ? found.proxy : QStringLiteral("held");
-	};
-
-	QCOMPARE(route(Platform::Linux), onLinux);
-	QCOMPARE(route(Platform::MacOS), onMac);
-	QCOMPARE(route(Platform::Windows), onWindows);
+	const Qdc::CrashRoute route = Qdc::crashRoute(setting);
+	QCOMPARE(route.send ? route.proxy : QStringLiteral("held"), passedOn);
 }
 
 QTEST_GUILESS_MAIN(TestBridge)

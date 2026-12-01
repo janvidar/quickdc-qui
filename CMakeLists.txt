@@ -233,6 +233,12 @@ add_subdirectory(quickdc)
 if(QUICKDC_QUI_CRASH_REPORTS)
     include(FetchContent)
     set(SENTRY_BACKEND crashpad CACHE STRING "" FORCE)
+    # Everything is sent through samurai (src/crash). On Linux Crashpad looks for
+    # libcurl unless this target is there already; it is empty.
+    set(SENTRY_TRANSPORT none CACHE STRING "" FORCE)
+    if(NOT TARGET CURL::libcurl)
+        add_library(CURL::libcurl INTERFACE IMPORTED GLOBAL)
+    endif()
     set(SENTRY_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(SENTRY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(SENTRY_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

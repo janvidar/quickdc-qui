@@ -315,7 +315,7 @@ QString Qdc::SettingsView::webProxyHint(const QString& proxy)
 	if (qApp->property("quickdcCrashReports").toBool())
 		hint += QLatin1Char(' ') + (crashRoute(proxy).send
 			? tr("Crash reports use a change after a restart.")
-			: tr("Crash reports wait on this computer, since they could go around this one."));
+			: tr("Crash reports wait on this computer, since other users of it could see the user name and password."));
 	return hint;
 }
 
