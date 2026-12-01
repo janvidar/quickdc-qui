@@ -133,8 +133,10 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
     gzipped multipart form with the minidump (`upload_file_minidump`), Crashpad's
     client `guid`, `__sentry-event` (MessagePack) and two empty breadcrumb files.
   - **A session.** sentry-native sends `POST /api/1/envelope/`, with the key in
-    `X-Sentry-Auth`, uncompressed. There is one session per run: at exit, or at the
-    next start after a crash.
+    `X-Sentry-Auth`, uncompressed. There is one session per run, sent as it starts
+    and again as it ends: at exit, or at the next start after a crash. QuickDC starts
+    it itself, after setting the install ID, as sentry-native would otherwise send the
+    start with an ID of its own.
   - **A non-fatal report**, such as a failed update, comes the same way.
 - **What a crash's metadata holds** (`__sentry-event`):
   - `event_id` and `timestamp`;

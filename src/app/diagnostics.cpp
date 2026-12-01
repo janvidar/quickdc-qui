@@ -138,6 +138,9 @@ void Qdc::Diagnostics::start()
 	 * project there is set not to keep it.
 	 */
 
+	/* sentry_init() would start a session before the user is set, with an install ID of sentry-native's own. */
+	sentry_options_set_auto_session_tracking(options, 0);
+
 	if (sentry_init(options) != 0)
 	{
 		std::fprintf(stderr, "QuickDC: crash reporting could not be started\n");
@@ -149,6 +152,7 @@ void Qdc::Diagnostics::start()
 	sentry_set_user(user);
 	m_running = true;
 	applyRoute();
+	sentry_start_session(); /* sentry_close() ends it */
 }
 
 void Qdc::Diagnostics::applyRoute()
