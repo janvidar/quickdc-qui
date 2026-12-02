@@ -297,13 +297,20 @@ QString TestHubs::keyOf(Qdc::HubPane* hub)
 void TestHubs::describe(Qdc::HubsView& hubs, Qdc::HubPane* hub, const Qdc::BoardInfo& board, bool left)
 {
 	const bool had = hubs.openBoards(hub->hub()->url()).contains(board.name);
-	QSignalSpy loaded(hubs.bulletins(), &Qdc::BoardBridge::entriesLoaded);
+
+	/* Every bridge hears every answer the core gives, an earlier test's among them. */
+	QObject listening;
+	int loaded = 0;
+	connect(hubs.bulletins(), &Qdc::BoardBridge::entriesLoaded, &listening,
+	        [&loaded, key = keyOf(hub), name = board.name](const QString& hubUrl, const QString& read) {
+		        if (hubUrl == key && read == name) loaded++;
+	        });
 
 	Qdc::Testing::announceBoard(*hubs.bulletins(), keyOf(hub), board, left);
 
 	/* A new row reads back what is held; that answer is waited for so it cannot land on what a test says next. */
 	if (!had && hubs.openBoards(hub->hub()->url()).contains(board.name))
-		QTRY_COMPARE(loaded.count(), 1);
+		QTRY_COMPARE(loaded, 1);
 }
 
 QTreeWidget* TestHubs::hubTree(Qdc::HubsView& hubs)
