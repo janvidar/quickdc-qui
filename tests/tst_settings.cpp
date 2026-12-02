@@ -387,8 +387,10 @@ void TestSettings::formDoesNotWaitForABusyCore()
 	view.load();
 	view.findChild<QSpinBox*>(QStringLiteral("transfersSlots"))->setValue(4);
 
+	/* Half the core's turn: waiting for it at all takes the whole of it, while building
+	   the page took up to 330 ms on a loaded Windows runner. */
 	const qint64 spent = timer.elapsed();
-	QVERIFY2(spent < 100, qPrintable(QStringLiteral("the page took %1 ms while the core was busy").arg(spent)));
+	QVERIFY2(spent < 750, qPrintable(QStringLiteral("the page took %1 ms while the core was busy").arg(spent)));
 }
 
 void TestSettings::aTextFieldAppliesWhenItIsLeft()
