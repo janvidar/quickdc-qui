@@ -7,7 +7,10 @@
 ##
 ## CI has put the packages and their unsigned entries in stable/<version>/ already.
 ## This fetches the entries, checks each against its package as served, signs it
-## with $STABLE_SEED (default ~/quickdc-keys/stable.seed) and uploads the signed
+## with $STABLE_SEED (default ~/quickdc-keys/stable.seed), and with ML-DSA-87 as well
+## with $STABLE_MLDSA_SEED (default ~/quickdc-keys/stable-mldsa.seed) where that is
+## there, which needs OpenSSL 3.5 or newer. It has to be once the stable channel
+## has an ML-DSA-87 key (quickdc/core/update/keys.cpp). Then it uploads the signed
 ## feeds to stable/ with the deploy key ($DEPLOY_KEY, default ~/quickdc-deploy).
 ## Every install on the stable channel takes the update from then on.
 #
@@ -16,6 +19,7 @@ set -eu
 
 version=${1:?usage: release-feeds.sh <version>}
 seed=${STABLE_SEED:-$HOME/quickdc-keys/stable.seed}
+mldsa=${STABLE_MLDSA_SEED:-$HOME/quickdc-keys/stable-mldsa.seed}
 key=${DEPLOY_KEY:-$HOME/quickdc-deploy}
 site=${DOWNLOAD_SITE:-https://download.quickdc.org}
 host=${DEPLOY_HOST:-deploy@download.quickdc.org}
@@ -23,6 +27,15 @@ here=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
 [ -r "$seed" ] || { echo "release-feeds.sh: no stable seed at $seed" >&2; exit 1; }
 [ -r "$key" ] || { echo "release-feeds.sh: no deploy key at $key" >&2; exit 1; }
+if [ -r "$mldsa" ]; then
+	set -- "$mldsa"
+elif grep -qE '\{"stable", *"[0-9a-f]{64}", *""\}' "$here/quickdc/core/update/keys.cpp"; then
+	echo "release-feeds.sh: no ML-DSA-87 seed at $mldsa; signing with Ed25519 alone" >&2
+	set --
+else
+	echo "release-feeds.sh: the stable channel has an ML-DSA-87 key, and there is no seed for it at $mldsa" >&2
+	exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -47,7 +60,7 @@ for platform in linux-x86_64 macos-universal windows-x86_64; do
 	[ "$served_size" = "$size" ] && [ "$served_sha" = "$sha" ] \
 		|| { echo "release-feeds.sh: the $platform package served is not the one CI built" >&2; exit 1; }
 
-	"$here/quickdc/tools/sign-feed.sh" "$entry" "$seed" > "$work/stable/$platform.json"
+	"$here/quickdc/tools/sign-feed.sh" "$entry" "$seed" "$@" > "$work/stable/$platform.json"
 	echo "$platform: signed $url"
 done
 

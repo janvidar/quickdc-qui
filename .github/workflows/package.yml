@@ -106,13 +106,39 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev \
+          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev \
             libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb
 
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-linux-openssl-x64-v1
+
+      # Ubuntu's OpenSSL 3.0 has no ML-DSA, which update feeds are signed with; vcpkg's
+      # is the one the macOS and Windows packages have, linked in statically.
+      - name: OpenSSL
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/vcpkg-cache"
+          vcpkg="${VCPKG_INSTALLATION_ROOT:-$VCPKG_ROOT}"
+          "$vcpkg/vcpkg" install openssl:x64-linux
+          echo "OPENSSL_ROOT_DIR=$vcpkg/installed/x64-linux" >> "$GITHUB_ENV"
+
       - name: Build
         run: QT_ROOT="$QT_ROOT_DIR" packaging/linux/appimage.sh ${{ needs.plan.outputs.flag }}
+
+      - name: OpenSSL linked in
+        run: |
+          appdir=build/appimage/AppDir
+          if find "$appdir" -name 'libssl.so*' -o -name 'libcrypto.so*' | grep -q .; then
+            echo "::error::the AppImage carries a shared OpenSSL, not the one linked in"; exit 1
+          fi
+          strings -a "$appdir/usr/bin/quickdc-qui" | grep -m 1 -E '^OpenSSL 3\.[5-9]' \
+            || { echo "::error::quickdc-qui does not have OpenSSL 3.5 or newer in it"; exit 1; }
 
       # Nothing in it may ask for more than Debian stable has, and the C++ runtime
       # has to be the system's: a copy carried along breaks a newer system's drivers.
@@ -440,7 +466,24 @@ jobs:
           mkdir -p "$stage"
           if [ "$CHANNEL" = nightly ]; then
             [ -n "$SEED" ] || { echo "::error::NIGHTLY_SIGNING_SEED is not set in the download environment"; exit 1; }
+            if ! grep -qE '\{"nightly", *"[0-9a-f]{64}", *""\}' quickdc/core/update/keys.cpp && [ -z "$MLDSA_SEED" ]; then
+              echo "::error::the nightly channel has an ML-DSA-87 key, and NIGHTLY_MLDSA_SEED is not set in the download environment"; exit 1
+            fi
             (umask 077; printf '%s\n' "$SEED" > "$RUNNER_TEMP/seed")
+          fi
+          # ML-DSA-87 as well once there is a seed for it, and it has to be there once
+          # the channel has the key: builds with it refuse a feed without. Ubuntu's
+          # OpenSSL 3.0 cannot sign it, Debian 13's 3.5 can.
+          sign() { quickdc/tools/sign-feed.sh "$1" "$RUNNER_TEMP/seed"; }
+          if [ "$CHANNEL" = nightly ]; then
+            if [ -n "$MLDSA_SEED" ]; then
+              (umask 077; printf '%s\n' "$MLDSA_SEED" > "$RUNNER_TEMP/mldsa.seed")
+              sign() {
+                docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /src debian:trixie \
+                  sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y openssl xxd >/dev/null && exec quickdc/tools/sign-feed.sh "$@"' \
+                  sh "$1" "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed"
+              }
+            fi
           fi
           for entry in dist/*.unsigned.json; do
             version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$entry")
@@ -452,16 +495,18 @@ jobs:
             # The disk image, for people, beside the zip the updater takes.
             [ "$platform" != macos-universal ] || cp dist/QuickDC-"$version"-universal.dmg "$stage/$version/"
             if [ "$CHANNEL" = nightly ]; then
-              quickdc/tools/sign-feed.sh "$entry" "$RUNNER_TEMP/seed" > "$RUNNER_TEMP/feeds-$platform.json"
+              sign "$entry" > "$RUNNER_TEMP/feeds-$platform.json"
+              if grep -q '"mldsa87"' "$RUNNER_TEMP/feeds-$platform.json"; then echo "$platform: signed with Ed25519 and ML-DSA-87"; else echo "$platform: signed with Ed25519"; fi
             else
               cp "$entry" "$stage/$version/$platform.unsigned.json"
             fi
             echo "$platform: $version/$file"
           done
-          rm -f "$RUNNER_TEMP/seed"
+          rm -f "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed"
           find "$RUNNER_TEMP/stage" -type f | sort
         env:
           SEED: ${{ secrets.NIGHTLY_SIGNING_SEED }}
+          MLDSA_SEED: ${{ secrets.NIGHTLY_MLDSA_SEED }}
         shell: bash
       - name: Upload
         env:

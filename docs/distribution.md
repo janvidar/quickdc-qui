@@ -30,7 +30,7 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
   - `publish`: signs the update feed entries and rsyncs to `download.quickdc.org`.
   - `symbols`: rsyncs each published build's Breakpad symbols to the crash server.
   - `crash-e2e`: sends a test crash to `quickdc-crashd` on the loopback and reads it back symbolicated.
-- **Toolchains:** on Linux, the AppImage is built on Ubuntu 24.04, older than Debian stable in both glibc and libstdc++, with `linuxdeploy` and its Qt plugin. CI checks that nothing in it needs more than Debian stable has. On macOS, Qt comes from `aqtinstall` and OpenSSL 3 from Homebrew, as `build.sh` already expects. On Windows, MSVC with `aqtinstall` Qt and OpenSSL from vcpkg.
+- **Toolchains:** on Linux, the AppImage is built on Ubuntu 24.04, older than Debian stable in both glibc and libstdc++, with `linuxdeploy` and its Qt plugin. CI checks that nothing in it needs more than Debian stable has. On macOS, Qt comes from `aqtinstall` and OpenSSL from vcpkg for both architectures, merged with lipo. On Windows, MSVC with `aqtinstall` Qt and OpenSSL from vcpkg. The AppImage links vcpkg's OpenSSL statically too, since Ubuntu 24.04's 3.0 has no ML-DSA; a build for a channel will not configure with OpenSSL older than 3.5.
 - **Secrets on GitHub:** the deploy SSH key, and a second key for the crash server's symbols in an environment of its own. The update-signing key never goes to GitHub (see below). Signing certificates come later.
 
 ## Versions and channels
@@ -41,7 +41,7 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 ## The updater
 
 - **Where it lives:** in the core, as an Api feature (`CheckForUpdate`, events `UpdateAvailable`, `UpdateReady`, `UpdateFailed`), so qdc can drive and test it the way it does everything else. The GUI only shows that an update was applied.
-- **Feed:** `https://download.quickdc.org/<channel>/<platform>.json` holds the version, the package URL, its size and SHA-256, and an Ed25519 signature over all of that.
+- **Feed:** `https://download.quickdc.org/<channel>/<platform>.json` holds the version, the package URL, its size and SHA-256, and an Ed25519 and an ML-DSA-87 signature over all of that.
   - The public key is compiled into the app.
   - The private key stays on a machine of yours, never on the web server or on GitHub. CI produces unsigned feed entries, and a signing step run by you, or a dedicated offline signer, publishes them.
   - With no code signing, this signature is the only thing between a compromised server and every install, so it is not optional.
@@ -66,11 +66,16 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
     "url": "0.1.1~nightly20261128.1a2b3c4/QuickDC-0.1.1~nightly20261128.1a2b3c4-x86_64.AppImage",
     "size": 63350664,
     "sha256": "<64 lowercase hex digits>",
-    "signature": "<128 lowercase hex digits>"
+    "signature": "<128 lowercase hex digits>",
+    "mldsa87": "<9254 lowercase hex digits>"
   }
   ```
 
-- **What is signed:** the Ed25519 signature covers these lines, each ending in a line feed, not the JSON, so no serialiser has to agree with another about spacing or order:
+  About 10 KB with both signatures. Builds before ML-DSA read at most 16 KB and
+  ignore fields they do not know, so they go on checking the Ed25519 signature
+  alone; later builds read up to 32 KB.
+
+- **What is signed:** both signatures cover these lines, each ending in a line feed, not the JSON, so no serialiser has to agree with another about spacing or order:
 
   ```
   quickdc-update 1
@@ -84,16 +89,18 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 
   The channel and platform are part of it, so a feed for one cannot be served as the feed for another.
 - **The package's address:** relative to the feed's directory (`<feed>/<channel>/`) as above, or a full https URL. A relative one may not climb out of that directory. The address is signed as it is written.
-- **Signing:** `quickdc/tools/update-feed` writes a signed feed from the private seed (64 hex digits in a file) and the package.
+- **Signing:** `quickdc/tools/update-feed` writes a signed feed from the private seeds (64 hex digits in a file each: `--seed` for Ed25519, `--mldsa-seed` for ML-DSA-87) and the package. `quickdc/tools/sign-feed.sh` does the same with OpenSSL's command line, 3.5 or newer for ML-DSA-87.
+- **Why two:** ML-DSA-87 (FIPS 204) is the post-quantum signature CNSA 2.0 approves for signing software, and NSA's advisory of December 2026 lists EdDSA among the algorithms to move away from. Ed25519 stays beside it: builds before ML-DSA can check nothing else, and a forger has to break both.
 - **What is refused:**
   - a signature that does not verify against the channel's key;
+  - for a channel with an ML-DSA-87 key, a feed without that signature, or a build whose OpenSSL cannot check it;
   - a channel or platform other than the one asked for;
   - a version that is not newer than the running one, so there are no downgrades;
   - a package that is not https, or a relative one that climbs out of the feed's directory;
   - a download whose size or SHA-256 differs from the feed's.
 - **Versions:** `X.Y.Z` releases and `X.Y.Z~nightlyYYYYMMDD.<sha>` nightlies, ordered as Debian orders them: a nightly comes before the release of the same number. So after a release is tagged, `project(VERSION)` moves to the next number at once, or the nightlies that follow would be older than it. A build whose version has a `+` (a local build) has no channel and never updates.
 - **Channels:** set by the package as a build-time constant (`QUICKDC_QUI_CHANNEL`): `stable` for a tag, `nightly` for a nightly, empty for anything else. `[Updates] Channel` overrides it for testers.
-- **Keys:** each channel's public key is compiled into the core (`core/update/keys.cpp`). The nightly key's seed is the `NIGHTLY_SIGNING_SEED` secret of the `download` environment, so nightlies sign themselves; the stable key's stays offline with whoever makes a release. The `test` channel's key belongs to the test suite, whose private half is committed, and is accepted only from a feed on the loopback, which only something already running on the machine can serve.
+- **Keys:** each channel's public keys, Ed25519 and ML-DSA-87, are compiled into the core (`core/update/keys.cpp`). A channel without an ML-DSA-87 key yet takes Ed25519 alone; once it has one, its feeds need both. The nightly seeds are the `NIGHTLY_SIGNING_SEED` and `NIGHTLY_MLDSA_SEED` secrets of the `download` environment, so nightlies sign themselves, and the publish job will not run without the second once the nightly channel has that key. It signs ML-DSA-87 in a Debian 13 container, whose OpenSSL is 3.5. The stable seeds stay offline with whoever makes a release (`~/quickdc-keys/stable.seed` and `stable-mldsa.seed`, read by `packaging/release-feeds.sh`). The `test` channel's key belongs to the test suite, whose private half is committed, and is accepted only from a feed on the loopback, which only something already running on the machine can serve.
 - **The package an update fetches:** the AppImage on Linux, the installer on Windows, and on macOS a zip of `QuickDC.app` (the DMG is for people, not for swapping a bundle).
 
 ### Making a release
