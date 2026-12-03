@@ -60,9 +60,19 @@ jobs:
           case "$EVENT" in
             push) flag= ;;
             workflow_dispatch) [ "$NIGHTLY" = true ] || flag= ;;
+            # Not by the commit's age: GitHub starts a schedule hours late at times,
+            # and a commit could fall between two nightlies.
             schedule)
-              age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
-              [ "$age" -lt 90000 ] || build=false
+              head=$(git rev-parse HEAD)
+              build=false
+              for platform in linux-x86_64 macos-universal windows-x86_64; do
+                version=$(curl -fsS -m 30 "https://download.quickdc.org/nightly/$platform.json" \
+                  | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' 2>/dev/null) || version=
+                published=$(git rev-parse -q --verify "${version##*.}^{commit}" 2>/dev/null) || published=
+                [ -n "$version" ] || echo "::warning::the $platform nightly feed could not be read, so a nightly is built"
+                echo "$platform: ${version:-(unread)}"
+                [ -n "$version" ] && [ "$published" = "$head" ] || build=true
+              done
               ;;
           esac
           # Published to: a nightly's channel, a tag's, and nowhere for a manual
