@@ -7,6 +7,7 @@
 #include "completed.h"
 #include "corechannel.h"
 #include "favourites.h"
+#include "hubbridge.h"
 #include "hubdirectory.h"
 #include "recenthubs.h"
 
@@ -479,6 +480,19 @@ void Qdc::Testing::announceBoard(BoardBridge& boards, const QString& hubKey, con
 	told.subscribed = !left;
 	told.left = left;
 	boards.take(told);
+}
+
+void Qdc::Testing::announceNetStatus(CoreThread* thread, const HubBridge& hub, bool connected, bool secure,
+                                     const QString& tlsVersion, const QString& tlsCipher, const QString& tlsGroup)
+{
+	QuickDC::Api::Events::HubNetStatus told;
+	told.hub = hub.handle();
+	told.status = connected ? QuickDC::Api::NetStatus::Connected : QuickDC::Api::NetStatus::Disconnected;
+	told.secure = secure;
+	told.tlsVersion = tlsVersion.toStdString();
+	told.tlsCipher = tlsCipher.toStdString();
+	told.tlsGroup = tlsGroup.toStdString();
+	post(thread, [thread, told] { thread->channel()->deliver(told); });
 }
 
 void Qdc::Testing::announceGone(BoardBridge& boards, const QString& hubKey, const QString& board)

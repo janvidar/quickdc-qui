@@ -148,6 +148,7 @@ Qdc::HubPane::HubPane(HubBridge* hub, ConfigBridge* config, QWidget* parent)
 	 */
 	addSidebar(buildUserSidebar(), USER_LIST_WIDTH);
 
+	m_info->setObjectName(QStringLiteral("hubInfo"));
 	m_info->setWordWrap(true);
 	m_info->setAlignment(Qt::AlignTop | Qt::AlignLeft);
 	m_info->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -790,8 +791,15 @@ void Qdc::HubPane::refreshInfo()
 
 	rows << tr("<b>Users</b><br>%1").arg(m_users->count());
 
-	rows << tr("<b>Encryption</b><br>%1").arg(hub()->isSecure()
-		? tr("TLS") : tr("None"));
+	QString encryption = tr("None");
+	if (hub()->isSecure() && hub()->tlsCipher().isEmpty())
+		encryption = tr("TLS");
+	else if (hub()->isSecure() && hub()->tlsGroup().isEmpty())
+		encryption = tr("%1, %2").arg(shown(hub()->tlsVersion()), shown(hub()->tlsCipher()));
+	else if (hub()->isSecure())
+		encryption = tr("%1, %2, key exchange %3")
+			.arg(shown(hub()->tlsVersion()), shown(hub()->tlsCipher()), shown(hub()->tlsGroup()));
+	rows << tr("<b>Encryption</b><br>%1").arg(encryption);
 
 	/*
 	 * The enumerator names, by way of Q_ENUM_NS - which is the reason the bridge

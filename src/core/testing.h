@@ -28,6 +28,7 @@ class BoardBridge;
 class Completed;
 class CoreThread;
 class Favourites;
+class HubBridge;
 class HubDirectory;
 class RecentHubs;
 struct BoardEntry;
@@ -68,6 +69,11 @@ void announceRead(BoardBridge& boards, const QString& hubKey, const QString& boa
                   const QStringList& read, bool whole);
 void announcePost(BoardBridge& boards, const BoardPost& post, const QString& attributedTo);
 void announceUnreadable(BoardBridge& boards, const QString& tth);
+
+/* The core reporting 'hub' connected or not, with what TLS settled on; from the core thread. */
+void announceNetStatus(CoreThread* thread, const HubBridge& hub, bool connected, bool secure,
+                       const QString& tlsVersion = QString(), const QString& tlsCipher = QString(),
+                       const QString& tlsGroup = QString());
 
 }
 }

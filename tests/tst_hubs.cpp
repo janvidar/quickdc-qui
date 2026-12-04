@@ -162,6 +162,7 @@ private slots:
 	void theBandOffersToStopWaitingOnlyWhileThereIsAWait();
 	void pressingReconnectNowAsksTheHub();
 	void thePadlockSaysNothingUntilThereIsAConnection();
+	void theHubInfoSaysWhatTheTlsSettledOn();
 	void theHeaderNamesTheHubAndKeepsTheAddress();
 	void aHubsOwnDescriptionReachesThePane();
 	void theUserListCanBeFilteredDownToAName();
@@ -2955,6 +2956,35 @@ void TestHubs::aPastedPageArrivesAsPlainTextWhereFormattingCannotBeSent()
 	QVERIFY(!Qdc::RichText::hasMarkup(*edit->document()));
 
 	QGuiApplication::clipboard()->clear();
+}
+
+void TestHubs::theHubInfoSaysWhatTheTlsSettledOn()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	QVERIFY(hubs.openHub(QStringLiteral("adcs://192.0.2.49:412")));
+
+	Qdc::HubPane* pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(pane && pane->hub());
+	QLabel* info = pane->findChild<QLabel*>(QStringLiteral("hubInfo"));
+	QVERIFY(info);
+
+	const QString version = QStringLiteral("TLSv1.3");
+	const QString cipher = QStringLiteral("TLS_AES_256_GCM_SHA384");
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), true, true,
+	                                version, cipher, QStringLiteral("X25519MLKEM768"));
+	QTRY_VERIFY(info->text().contains(QStringLiteral("TLSv1.3, TLS_AES_256_GCM_SHA384, key exchange X25519MLKEM768")));
+	QCOMPARE(pane->hub()->tlsCipher(), cipher);
+
+	/* Where the TLS library does not name the key exchange, nothing is said of it. */
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), true, true, version, cipher);
+	QTRY_VERIFY(!info->text().contains(QStringLiteral("key exchange")));
+	QVERIFY(info->text().contains(QStringLiteral("TLSv1.3, TLS_AES_256_GCM_SHA384")));
+
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), false, false);
+	QTRY_VERIFY(!info->text().contains(cipher));
+	QVERIFY(info->text().contains(QStringLiteral("None")));
+	QVERIFY(pane->hub()->tlsCipher().isEmpty());
 }
 
 void TestHubs::thePadlockSaysNothingUntilThereIsAConnection()

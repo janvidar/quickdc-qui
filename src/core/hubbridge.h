@@ -167,6 +167,16 @@ public:
 	bool isSecure() const;
 
 	/**
+	 * What its TLS settled on, in OpenSSL's names - "TLSv1.3",
+	 * "TLS_AES_256_GCM_SHA384", and the key exchange, "X25519MLKEM768" - as last
+	 * reported with isSecure(); empty when not secure, and the group also where the
+	 * TLS library does not say. secureChanged() tells of a change to any of them.
+	 */
+	QString tlsVersion() const;
+	QString tlsCipher() const;
+	QString tlsGroup() const;
+
+	/**
 	 * Whether a message on this hub can say that it is markdown.
 	 *
 	 * Negotiated, not assumed: the client offers the RTF0 extension in its SUP and only
@@ -357,6 +367,9 @@ private:
 	 */
 	QString m_hubDescription;
 	bool m_secure = false;
+	QString m_tlsVersion;
+	QString m_tlsCipher;
+	QString m_tlsGroup;
 	bool m_adopted = false;
 
 	/** Replies waiting to go out together; see searchResultsReceived(). */

@@ -258,9 +258,15 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubNetStatus& e)
 	const NetStatus status = convert(e.status);
 	m_netStatus = status;
 
-	if (e.secure != m_secure)
+	const QString version = QString::fromStdString(e.tlsVersion);
+	const QString cipher = QString::fromStdString(e.tlsCipher);
+	const QString group = QString::fromStdString(e.tlsGroup);
+	if (e.secure != m_secure || version != m_tlsVersion || cipher != m_tlsCipher || group != m_tlsGroup)
 	{
 		m_secure = e.secure;
+		m_tlsVersion = version;
+		m_tlsCipher = cipher;
+		m_tlsGroup = group;
 		emit secureChanged(m_secure);
 	}
 
@@ -478,6 +484,21 @@ QString Qdc::HubBridge::hubDescription() const
 bool Qdc::HubBridge::isSecure() const
 {
 	return m_secure;
+}
+
+QString Qdc::HubBridge::tlsVersion() const
+{
+	return m_tlsVersion;
+}
+
+QString Qdc::HubBridge::tlsCipher() const
+{
+	return m_tlsCipher;
+}
+
+QString Qdc::HubBridge::tlsGroup() const
+{
+	return m_tlsGroup;
 }
 
 bool Qdc::HubBridge::supportsRichText() const
