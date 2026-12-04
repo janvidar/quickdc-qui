@@ -464,6 +464,7 @@ jobs:
         run: |
           stage="$RUNNER_TEMP/stage/$CHANNEL"
           mkdir -p "$stage"
+          trap 'rm -f "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed" "$RUNNER_TEMP/signed.json"' EXIT
           if [ "$CHANNEL" = nightly ]; then
             [ -n "$SEED" ] || { echo "::error::NIGHTLY_SIGNING_SEED is not set in the download environment"; exit 1; }
             if ! grep -qE '\{"nightly", *"[0-9a-f]{64}", *""\}' quickdc/core/update/keys.cpp && [ -z "$MLDSA_SEED" ]; then
@@ -474,14 +475,22 @@ jobs:
           # ML-DSA-87 as well once there is a seed for it, and it has to be there once
           # the channel has the key: builds with it refuse a feed without. Ubuntu's
           # OpenSSL 3.0 cannot sign it, Debian 13's 3.5 can.
-          sign() { quickdc/tools/sign-feed.sh "$1" "$RUNNER_TEMP/seed"; }
+          # Each feed is checked against the keys the core is built with before anything
+          # is uploaded: a seed that does not match its key would be refused by every install.
+          sign() {
+            quickdc/tools/sign-feed.sh "$1" "$RUNNER_TEMP/seed" > "$RUNNER_TEMP/signed.json"
+            quickdc/tools/verify-feed.sh "$RUNNER_TEMP/signed.json" "$CHANNEL" quickdc/core/update/keys.cpp >&2
+            cat "$RUNNER_TEMP/signed.json"
+          }
           if [ "$CHANNEL" = nightly ]; then
             if [ -n "$MLDSA_SEED" ]; then
               (umask 077; printf '%s\n' "$MLDSA_SEED" > "$RUNNER_TEMP/mldsa.seed")
               sign() {
                 docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /src debian:trixie \
-                  sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y openssl xxd >/dev/null && exec quickdc/tools/sign-feed.sh "$@"' \
-                  sh "$1" "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed"
+                  sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y openssl xxd gawk >/dev/null \
+                    && quickdc/tools/sign-feed.sh "$1" "$2" "$3" > "$4" \
+                    && quickdc/tools/verify-feed.sh "$4" "$5" quickdc/core/update/keys.cpp >&2 && cat "$4"' \
+                  sh "$1" "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed" "$RUNNER_TEMP/signed.json" "$CHANNEL"
               }
             fi
           fi
@@ -502,7 +511,6 @@ jobs:
             fi
             echo "$platform: $version/$file"
           done
-          rm -f "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed"
           find "$RUNNER_TEMP/stage" -type f | sort
         env:
           SEED: ${{ secrets.NIGHTLY_SIGNING_SEED }}

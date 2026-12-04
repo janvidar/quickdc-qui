@@ -61,6 +61,7 @@ for platform in linux-x86_64 macos-universal windows-x86_64; do
 		|| { echo "release-feeds.sh: the $platform package served is not the one CI built" >&2; exit 1; }
 
 	"$here/quickdc/tools/sign-feed.sh" "$entry" "$seed" "$@" > "$work/stable/$platform.json"
+	"$here/quickdc/tools/verify-feed.sh" "$work/stable/$platform.json" stable "$here/quickdc/core/update/keys.cpp"
 	echo "$platform: signed $url"
 done
 

@@ -251,8 +251,16 @@ if [ "$dmg" = yes ]; then
 	cp -R "$app" "$staging/"
 	ln -s /Applications "$staging/Applications"
 
-	hdiutil create -volname "$BUNDLE_NAME" -srcfolder "$staging" \
-		-ov -format UDZO "$out"
+	# hdiutil fails now and then with "Resource busy" while something else has the
+	# files open, as on GitHub's runners; another try a little later goes through.
+	tries=0
+	until hdiutil create -volname "$BUNDLE_NAME" -srcfolder "$staging" \
+		-ov -format UDZO "$out"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 5 ] || { echo "$0: hdiutil failed $tries times" >&2; exit 1; }
+		echo "hdiutil failed; trying again in $((tries * 10)) s" >&2
+		sleep $((tries * 10))
+	done
 
 	echo "Disk image: $out"
 fi
