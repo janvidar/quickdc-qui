@@ -5,12 +5,14 @@
 #ifndef HAVE_QUICKDC_QUI_HUBSVIEW_H
 #define HAVE_QUICKDC_QUI_HUBSVIEW_H
 
+#include "notifier.h"
 #include "view.h"
 
 #include "richtext.h"
 
 #include <core/coretypes.h>
 
+#include <QDateTime>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -190,6 +192,9 @@ public slots:
 	/** Ask for an address and open it. */
 	void promptForHub();
 
+	/** Bring a conversation or board to the front, if it is still open. */
+	void reveal(QWidget* pane);
+
 signals:
 	/**
 	 * Somebody on one of these hubs answered a search.
@@ -200,6 +205,15 @@ signals:
 	 * HubBridge escaping into a view that has no business holding one.
 	 */
 	void searchResultsReceived(const QVector<Qdc::SearchHit>& hits);
+
+	/**
+	 * Something somebody may want to be told of: a private message, their nickname
+	 * said in a hub's chat, a new post on a board. Not emitted for what they are
+	 * looking at.
+	 *
+	 * @param pane where it is, for reveal().
+	 */
+	void noteworthy(Qdc::Notifier::Kind kind, const QString& title, const QString& body, QWidget* pane);
 
 protected:
 	/**
@@ -461,6 +475,15 @@ private:
 
 	void showPane(ChatPane* pane);
 
+	/** The nickname this client goes by on a hub: its own for that hub, or the general one. */
+	QString nicknameOn(const Entry& entry) const;
+
+	/** Whether 'pane' is in front of somebody right now. */
+	bool beingLookedAt(const QWidget* pane) const;
+
+	/** Say what a line is worth telling of, if anything. */
+	void considerLine(Entry& entry, const ChatMessage& message, ChatPane* pane);
+
 	/** Sum every pane's unread count into the rail badge. */
 	void refreshBadge();
 
@@ -498,6 +521,9 @@ private:
 	FilelistBridge* m_filelists;
 	TransferBridge* m_transfers;
 	ConfigBridge* m_config;
+
+	/** When this view was made, in seconds: posts older than this are not news. */
+	qint64 m_startedAt = QDateTime::currentSecsSinceEpoch();
 	Completed* m_completed;
 
 	/**

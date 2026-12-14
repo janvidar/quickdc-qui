@@ -10,6 +10,7 @@
 #include <gui/reachabilitypanel.h>
 #include <gui/settingsview.h>
 #include <gui/theme.h>
+#include <gui/settingswidgets.h>
 #include <gui/themepicker.h>
 
 #include <QDateTime>
@@ -91,6 +92,8 @@ private slots:
 	void diagnosticsAreOfferedOnlyWhereTheyCanBeSent();
 	void aWebProxyIsKeptAndSaysWhenItStopsThings();
 	void aThemeIsChosenFromItsPreview();
+	void notificationsAreKeptAndCanBeTried();
+	void theDiagramDrawsWhatWasMeasured();
 
 private:
 	QString scratch(const QString& name) const;
@@ -956,11 +959,12 @@ void chooseMode(Qdc::SettingsView& view, const QString& token)
 		: token == QLatin1String("passive") ? Qdc::NetworkMode::Passive
 		: Qdc::NetworkMode::Advanced;
 
-	QComboBox* combo = view.findChild<QComboBox*>(QStringLiteral("connectionMode"));
-	QVERIFY(combo);
-	const int index = combo->findData(static_cast<int>(mode));
-	combo->setCurrentIndex(index);
-	emit combo->activated(index);
+	Qdc::ChoiceCards* cards = view.findChild<Qdc::ChoiceCards*>(QStringLiteral("connectionMode"));
+	QVERIFY(cards);
+	Qdc::ChoiceCard* card = cards->card(static_cast<int>(mode));
+	QVERIFY(card);
+	QTest::mouseClick(card, Qt::LeftButton);
+	QVERIFY(card->isChecked());
 }
 
 /** Bring a page to the front, so that hidden means hidden by the page and not by the stack. */
@@ -1008,8 +1012,9 @@ void TestSettings::eachConnectionModeAppliesWhenChosen()
 
 		settle();
 		Qdc::SettingsView reopened(m_config, &shares);
-		QComboBox* combo = reopened.findChild<QComboBox*>(QStringLiteral("connectionMode"));
-		QTRY_COMPARE(combo->currentText().toLower(), token);
+		Qdc::ChoiceCards* cards = reopened.findChild<Qdc::ChoiceCards*>(QStringLiteral("connectionMode"));
+		QTRY_VERIFY(cards->currentValue() >= 0);
+		QTRY_COMPARE(cards->card(cards->currentValue())->text().toLower(), token);
 	}
 }
 
@@ -1353,6 +1358,66 @@ void TestSettings::aThemeIsChosenFromItsPreview()
 
 	m_config->write(Qdc::Settings::ThemeName, QString());
 	Qdc::applyTheme(Qdc::defaultTheme());
+}
+
+/* The Notifications page keeps what is ticked, and its button asks for a notification to be shown. */
+void TestSettings::notificationsAreKeptAndCanBeTried()
+{
+	namespace S = Qdc::Settings;
+	Qdc::Shares shares(m_thread);
+	settle();
+	const bool posts = m_config->read(S::NotifyBoardPost);
+	m_config->write(S::NotifyBoardPost, false);
+
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Notifications"));
+
+	QCheckBox* box = view.findChild<QCheckBox*>(QStringLiteral("notifyBoardPost"));
+	QVERIFY(box);
+	QTRY_VERIFY(!box->isChecked());
+	QTest::mouseClick(box, Qt::LeftButton);
+	QVERIFY(m_config->read(S::NotifyBoardPost));
+
+	QSignalSpy tried(&view, &Qdc::SettingsView::testNotificationRequested);
+	QTest::mouseClick(view.findChild<QPushButton*>(QStringLiteral("notifyTest")), Qt::LeftButton);
+	QCOMPARE(tried.size(), 1);
+
+	m_config->write(S::NotifyBoardPost, posts);
+}
+
+/* In is open, blocked or unchecked as the last verdict says, and refused outright when passive; out is never in doubt. */
+void TestSettings::theDiagramDrawsWhatWasMeasured()
+{
+	using Inbound = Qdc::ConnectionDiagram::Inbound;
+	Qdc::ConnectionDiagram diagram;
+	diagram.setMode(Qdc::NetworkMode::Automatic, true);
+	diagram.setPort(4000);
+	QCOMPARE(diagram.inbound(), Inbound::Unchecked);
+
+	diagram.setChecking(true);
+	QCOMPARE(diagram.inbound(), Inbound::Checking);
+
+	Qdc::ReachabilityVerdict lookup;
+	lookup.ran = true;
+	lookup.addressOnly = true;
+	diagram.setVerdict(lookup);
+	QCOMPARE(diagram.inbound(), Inbound::Unchecked);
+
+	Qdc::ReachabilityVerdict v4;
+	v4.ran = true;
+	v4.tcpReached = Qdc::ReachabilityReach::Blocked;
+	diagram.setVerdict(v4);
+	QCOMPARE(diagram.inbound(), Inbound::Blocked);
+	QVERIFY(diagram.summary().contains(QStringLiteral("4000")));
+
+	Qdc::ReachabilityVerdict v6 = v4;
+	v6.ipv6 = true;
+	v6.tcpReached = Qdc::ReachabilityReach::Reached;
+	diagram.setVerdict(v6);
+	QCOMPARE(diagram.inbound(), Inbound::Open);
+
+	diagram.setMode(Qdc::NetworkMode::Passive, false);
+	QCOMPARE(diagram.inbound(), Inbound::Refused);
 }
 
 QTEST_MAIN(TestSettings)

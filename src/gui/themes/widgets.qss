@@ -244,6 +244,13 @@ QListWidget#settingsPages::item:selected {
     color: %(selectionText);
 }
 
+/* A titled card on a settings page. */
+QFrame#settingsSection {
+    background: %(content);
+    border: 1px solid %(border);
+    border-radius: %(radiusLarge)px;
+}
+
 QLabel#settingsHeading {
     font-size: 16pt;
     font-weight: 600;

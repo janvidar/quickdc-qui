@@ -49,6 +49,8 @@ add_library(qdcgui STATIC
     usermodel.cpp
     usermodel.h
     navigationrail.cpp
+    notifier.cpp
+    notifier.h
     navigationrail.h
     railbutton.cpp
     railbutton.h
@@ -66,6 +68,8 @@ add_library(qdcgui STATIC
     searchview.h
     settingsview.cpp
     settingsview.h
+    settingswidgets.cpp
+    settingswidgets.h
     theme.cpp
     theme.h
     themepicker.cpp
@@ -104,6 +108,16 @@ qt_add_resources(qdcgui "themes"
 
 # The title bar is the platform's, so colouring it is platform code: Objective-C++
 # against AppKit on macOS, and a no-op elsewhere.
+# Desktop notifications on Linux go to the notification service over D-Bus; elsewhere
+# they are a tray icon's message, which needs nothing more.
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 COMPONENTS DBus)
+    if(Qt6DBus_FOUND)
+        target_link_libraries(qdcgui PRIVATE Qt6::DBus)
+        target_compile_definitions(qdcgui PRIVATE QDC_HAVE_DBUS)
+    endif()
+endif()
+
 if(APPLE)
     target_sources(qdcgui PRIVATE nativewindow_mac.mm)
     target_link_libraries(qdcgui PRIVATE "-framework AppKit")

@@ -4,6 +4,8 @@
 
 #include "mainwindow.h"
 
+#include "notifier.h"
+
 #include "cornermask.h"
 #include "homeview.h"
 #include "hubsview.h"
@@ -32,6 +34,7 @@
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <QPointer>
 #include <QTimer>
 
 namespace {
@@ -143,7 +146,23 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, QWidget* parent)
 
 	/* Settings sits apart from the destinations, at the foot of the rail. */
 	m_rail->addTrailingSpace();
-	addView(new SettingsView(m_config, m_shares, m_drop));
+	SettingsView* settings = new SettingsView(m_config, m_shares, m_drop);
+	addView(settings);
+
+	/* Clicking one brings its conversation or board to the front, and the window with it. */
+	m_notifier = new Notifier(m_config, this, this);
+	connect(m_hubs, &HubsView::noteworthy, this,
+	        [this](Notifier::Kind kind, const QString& title, const QString& body, QWidget* pane) {
+		const QPointer<QWidget> where(pane);
+		m_notifier->notify(kind, title, body, [this, where] {
+			showNormal();
+			raise();
+			activateWindow();
+			showView(m_views.indexOf(m_hubs));
+			if (where) m_hubs->reveal(where);
+		});
+	});
+	connect(settings, &SettingsView::testNotificationRequested, m_notifier, &Notifier::sendTest);
 
 	connect(m_watch, &NetworkWatch::changed, m_drop, &DropBridge::noteNetworkChange);
 

@@ -45,6 +45,7 @@
 #include <QCheckBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QPointer>
 #include <QPushButton>
 #include <QStyledItemDelegate>
@@ -975,6 +976,7 @@ void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
 	if (!message.privateMessage)
 	{
 		entry.pane->post(message);
+		considerLine(entry, message, entry.pane);
 		return;
 	}
 
@@ -1023,6 +1025,56 @@ void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
 	if (!pane) return;
 
 	pane->post(message);
+	considerLine(entry, message, pane);
+}
+
+QString Qdc::HubsView::nicknameOn(const Entry& entry) const
+{
+	if (!m_config || !entry.bridge) return QString();
+	const QString own = m_config->getString(ConfigStore::Session, HubBridge::settingsUrl(entry.bridge->url()),
+	                                        S::keyOf(S::Nickname));
+	return own.isEmpty() ? m_config->read(S::Nickname) : own;
+}
+
+bool Qdc::HubsView::beingLookedAt(const QWidget* pane) const
+{
+	return pane && m_stack->currentWidget() == pane && pane->isVisible() && window()->isActiveWindow();
+}
+
+void Qdc::HubsView::considerLine(Entry& entry, const ChatMessage& message, ChatPane* pane)
+{
+	const QString nick = message.from.nick;
+	if (nick.isEmpty() || beingLookedAt(pane)) return;
+
+	const QString me = nicknameOn(entry);
+	if (!me.isEmpty() && nick.compare(me, Qt::CaseInsensitive) == 0) return;
+
+	const QString hub = entry.bridge && !entry.bridge->hubName().isEmpty() ? entry.bridge->hubName()
+	                                                                        : message.hubUrl;
+	const QString said = message.action ? QStringLiteral("* %1 %2").arg(nick, message.text) : message.text;
+
+	if (message.privateMessage)
+	{
+		emit noteworthy(Notifier::Kind::PrivateMessage, tr("%1 on %2").arg(nick, hub), said, pane);
+		return;
+	}
+
+	if (me.isEmpty()) return;
+	const QRegularExpression named(QStringLiteral("(?<![\\w])%1(?![\\w])").arg(QRegularExpression::escape(me)),
+	                               QRegularExpression::CaseInsensitiveOption);
+	if (named.match(message.text).hasMatch())
+		emit noteworthy(Notifier::Kind::Mention, tr("%1 mentioned you on %2").arg(nick, hub), said, pane);
+}
+
+void Qdc::HubsView::reveal(QWidget* pane)
+{
+	if (ChatPane* chat = qobject_cast<ChatPane*>(pane); chat && m_items.contains(chat))
+	{
+		showPane(chat);
+		return;
+	}
+	if (BoardPane* board = qobject_cast<BoardPane*>(pane); board && m_boardItems.contains(board))
+		showBoard(board);
 }
 
 Qdc::DmPane* Qdc::HubsView::dmFor(Entry& entry, const UserInfo& user) const
@@ -1188,6 +1240,24 @@ Qdc::BoardBridge* Qdc::HubsView::bulletins()
 	};
 
 	connect(m_bulletins, &BoardBridge::entriesStored, this, arrived);
+
+	/* New posts, not the backlog a subscription brings: nothing older than this session. */
+	connect(m_bulletins, &BoardBridge::entriesStored, this,
+	        [this](const QString& hubKey, const QString& board, const QVector<BoardEntry>& entries) {
+		BoardPane* pane = boardPaneFor(hubKey, board);
+		if (!pane || beingLookedAt(pane)) return;
+
+		const QString me = m_config ? m_config->read(S::ClientId) : QString();
+		for (const BoardEntry& entry : entries)
+		{
+			if (entry.removed || entry.cid == me) continue;
+			if (entry.timestamp + 120 < quint64(m_startedAt)) continue;
+
+			const QString subject = entry.subject.isEmpty() ? tr("(no subject)") : entry.subject;
+			emit noteworthy(Notifier::Kind::BoardPost, tr("New post on %1").arg(board),
+			                tr("%1: %2").arg(entry.nick, subject), pane);
+		}
+	});
 	connect(m_bulletins, &BoardBridge::entriesLoaded, this, arrived);
 
 	connect(m_bulletins, &BoardBridge::boardRefused, this,

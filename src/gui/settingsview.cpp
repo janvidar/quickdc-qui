@@ -7,6 +7,7 @@
 #include "reachabilitypanel.h"
 #include "richtext.h"
 #include "theme.h"
+#include "settingswidgets.h"
 #include "themepicker.h"
 #include "widgets.h"
 
@@ -67,6 +68,15 @@ QSpinBox* makeNumber(QWidget* parent, int low, int high, const QString& suffix =
 	return spin;
 }
 
+/** The column a page's sections are stacked in. */
+QVBoxLayout* stack(QWidget* page)
+{
+	QVBoxLayout* column = new QVBoxLayout(page);
+	column->setContentsMargins(0, 0, 0, 0);
+	column->setSpacing(14);
+	return column;
+}
+
 QLineEdit* makeText(QWidget* parent, int maxLength = 255)
 {
 	QLineEdit* edit = new QLineEdit(parent);
@@ -99,6 +109,7 @@ Qdc::SettingsView::SettingsView(ConfigBridge* config, Shares* shares, DropBridge
 	addPage(tr("Sharing"), buildSharing());
 	addPage(tr("Chat"), buildChat());
 	addPage(tr("Boards"), buildBoards());
+	addPage(tr("Notifications"), buildNotifications());
 	addPage(tr("Appearance"), buildAppearance());
 	addPage(tr("Updates"), buildUpdates());
 	/* Only where the program was built able to report: see src/app/diagnostics.h. */
@@ -126,6 +137,11 @@ Qdc::SettingsView::SettingsView(ConfigBridge* config, Shares* shares, DropBridge
 	{
 		connect(m_drop, &DropBridge::verdictChanged, m_reachability, &ReachabilityPanel::setVerdict);
 		connect(m_drop, &DropBridge::checkFailed, m_reachability, &ReachabilityPanel::setFailure);
+		connect(m_drop, &DropBridge::verdictChanged, m_diagram, &ConnectionDiagram::setVerdict);
+		connect(m_drop, &DropBridge::checkFailed, m_diagram, [this] { m_diagram->setChecking(false); });
+		connect(m_drop, &DropBridge::checkStarted, m_diagram, [this] { m_diagram->setChecking(true); });
+		m_diagram->setVerdict(m_drop->verdict(false));
+		m_diagram->setVerdict(m_drop->verdict(true));
 
 		/* Only for a run that began: one the bridge declines reports nothing, and would leave this up. */
 		connect(m_drop, &DropBridge::checkStarted, this, [this](bool) { m_reachability->setChecking(true); });
@@ -183,8 +199,7 @@ Qdc::Glyph Qdc::SettingsView::glyph() const
 
 void Qdc::SettingsView::addPage(const QString& name, QWidget* content)
 {
-	content->setMinimumWidth(PAGE_WIDTH - 80);
-	content->setMaximumWidth(PAGE_WIDTH);
+	content->setFixedWidth(PAGE_WIDTH);
 
 	QWidget* holder = new QWidget(this);
 	QLabel* heading = new QLabel(name, holder);
@@ -290,11 +305,18 @@ QWidget* Qdc::SettingsView::buildIdentity()
 	mono.setFamily(QStringLiteral("monospace"));
 	m_clientId->setFont(mono);
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(tr("Nickname"), nickname);
-	form->addRow(tr("Description"), description);
-	form->addRow(tr("E-mail"), email);
-	form->addRow(tr("Client ID"), m_clientId);
+	SettingsSection* profile = new SettingsSection(tr("How others see you"), page,
+		tr("Shown to everyone on the hubs you join. A hub can be given another in its own settings."));
+	profile->form()->addRow(tr("Nickname"), nickname);
+	profile->form()->addRow(tr("Description"), description);
+	profile->form()->addRow(tr("E-mail"), email);
+
+	SettingsSection* installation = new SettingsSection(tr("This installation"), page);
+	installation->form()->addRow(tr("Client ID"), m_clientId);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(profile);
+	column->addWidget(installation);
 
 	bind(nickname, S::Nickname);
 	bind(description, S::Description);
@@ -327,14 +349,19 @@ QWidget* Qdc::SettingsView::buildConnection()
 {
 	QWidget* page = new QWidget(this);
 
-	m_mode = new QComboBox(page);
+	m_mode = new ChoiceCards(page);
 	m_mode->setObjectName(QStringLiteral("connectionMode"));
-	m_mode->addItem(tr("Automatic"), static_cast<int>(NetworkMode::Automatic));
-	m_mode->addItem(tr("Advanced"), static_cast<int>(NetworkMode::Advanced));
-	m_mode->addItem(tr("Passive"), static_cast<int>(NetworkMode::Passive));
-	m_mode->setItemData(0, tr("Choose a port, forward it and check it for me"), Qt::ToolTipRole);
-	m_mode->setItemData(1, tr("I choose the port and the forwarding"), Qt::ToolTipRole);
-	m_mode->setItemData(2, tr("Only connect out"), Qt::ToolTipRole);
+	m_mode->addChoice(static_cast<int>(NetworkMode::Automatic), tr("Automatic"),
+	                  tr("Picks a port, forwards it and checks it for you"),
+	                  connectionPicture(NetworkMode::Automatic));
+	m_mode->addChoice(static_cast<int>(NetworkMode::Advanced), tr("Advanced"),
+	                  tr("You choose the port and the forwarding"),
+	                  connectionPicture(NetworkMode::Advanced));
+	m_mode->addChoice(static_cast<int>(NetworkMode::Passive), tr("Passive"),
+	                  tr("Only connects out, with nothing to set up"),
+	                  connectionPicture(NetworkMode::Passive));
+
+	m_diagram = new ConnectionDiagram(page);
 
 	m_modeHint = makeHint(QString(), page);
 
@@ -383,16 +410,35 @@ QWidget* Qdc::SettingsView::buildConnection()
 
 	m_reachability = new ReachabilityPanel(page);
 
-	m_connectionForm = makeForm(page);
-	m_connectionForm->addRow(tr("Connection"), m_mode);
-	m_connectionForm->addRow(m_modeHint);
+	SettingsSection* how = new SettingsSection(tr("How you connect"), page);
+	how->body()->addWidget(m_mode);
+	how->body()->addWidget(m_modeHint);
+
+	SettingsSection* reach = new SettingsSection(tr("Who can reach you"), page);
+	m_connectionForm = new QFormLayout;
+	m_connectionForm->setContentsMargins(0, 8, 0, 0);
+	m_connectionForm->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+	m_connectionForm->setLabelAlignment(Qt::AlignLeft);
 	m_connectionForm->addRow(tr("Port"), m_automaticPort);
 	m_connectionForm->addRow(tr("Port"), portRow);
 	m_connectionForm->addRow(QString(), m_useUpnp);
-	m_connectionForm->addRow(m_reachability);
-	m_connectionForm->addRow(m_advancedMore);
-	m_connectionForm->addRow(tr("Web proxy"), proxy);
-	m_connectionForm->addRow(proxyHint);
+	reach->body()->addWidget(m_diagram);
+	QLabel* says = makeHint(m_diagram->summary(), page);
+	says->setObjectName(QStringLiteral("connectionDiagramSays"));
+	connect(m_diagram, &ConnectionDiagram::changed, says, [this, says] { says->setText(m_diagram->summary()); });
+	reach->body()->addWidget(says);
+	reach->body()->addLayout(m_connectionForm);
+	reach->body()->addWidget(m_reachability);
+	reach->body()->addWidget(m_advancedMore);
+
+	SettingsSection* web = new SettingsSection(tr("Web proxy"), page);
+	web->form()->addRow(tr("Web proxy"), proxy);
+	web->form()->addRow(proxyHint);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(how);
+	column->addWidget(reach);
+	column->addWidget(web);
 
 	bind(proxy, S::WebProxy);
 	const auto describeProxy = [proxy, proxyHint] {
@@ -406,18 +452,21 @@ QWidget* Qdc::SettingsView::buildConnection()
 	bind(bindTo, S::Bind);
 	bind(address, S::Address);
 
-	connect(m_mode, &QComboBox::activated, this, [this] {
+	connect(m_mode, &ChoiceCards::activated, this, [this] {
 		applyConnectionMode();
 		submitConnectionMode();
 	});
 	connect(m_useUpnp, &QCheckBox::toggled, this, &SettingsView::submitConnectionMode);
+	connect(m_useUpnp, &QCheckBox::toggled, this, [this](bool upnp) {
+		m_diagram->setMode(static_cast<NetworkMode>(m_mode->currentValue()), upnp);
+	});
 	connect(m_forceActive, &QCheckBox::toggled, this, &SettingsView::submitConnectionMode);
 
 	m_loaders.push_back([this] {
 		if (m_modeUnanswered > 0) return;
 
 		const ConnectionMode connection = m_config->connectionMode();
-		m_mode->setCurrentIndex(qMax(0, m_mode->findData(static_cast<int>(connection.mode))));
+		m_mode->setCurrentValue(static_cast<int>(connection.mode));
 		m_useUpnp->setChecked(connection.useUpnp);
 		m_forceActive->setChecked(connection.forceActive);
 	});
@@ -430,22 +479,23 @@ void Qdc::SettingsView::submitConnectionMode()
 	if (m_loading || !m_config) return;
 
 	/* Always sent: what the core last reported may not include a choice still on its way. */
-	const NetworkMode mode = static_cast<NetworkMode>(m_mode->currentData().toInt());
+	const NetworkMode mode = static_cast<NetworkMode>(m_mode->currentValue());
 	if (m_config->setConnectionMode(mode, m_useUpnp->isChecked(), m_forceActive->isChecked()))
 		++m_modeUnanswered;
 }
 
 void Qdc::SettingsView::applyConnectionMode()
 {
-	const NetworkMode mode = static_cast<NetworkMode>(m_mode->currentData().toInt());
+	const NetworkMode mode = static_cast<NetworkMode>(m_mode->currentValue());
 	const QString server = m_config ? m_config->connectionMode().reachabilityServer : QString();
 
 	const bool advanced = mode == NetworkMode::Advanced;
 	m_connectionForm->setRowVisible(m_automaticPort, mode == NetworkMode::Automatic);
 	m_connectionForm->setRowVisible(m_portRow, advanced);
 	m_connectionForm->setRowVisible(m_useUpnp, advanced);
-	m_connectionForm->setRowVisible(m_advancedMore, advanced);
+	m_advancedMore->setVisible(advanced);
 	m_reachability->setShowPorts(mode != NetworkMode::Passive);
+	m_diagram->setMode(mode, mode == NetworkMode::Automatic || m_useUpnp->isChecked());
 
 	if (mode == NetworkMode::Automatic)
 		m_modeHint->setText(server.isEmpty() ? tr("Picks a port and asks the router to forward it.")
@@ -460,6 +510,7 @@ void Qdc::SettingsView::showPeerPort()
 	if (!m_config) return;
 
 	const PeerPort port = m_config->peerPort();
+	m_diagram->setPort(port.bound);
 
 	if (!port.bound)
 	{
@@ -537,10 +588,12 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 
 	connect(m_localHub, &QCheckBox::toggled, m_localHubFields, &QWidget::setEnabled);
 
-	QVBoxLayout* column = new QVBoxLayout(page);
-	column->setContentsMargins(0, 0, 0, 0);
-	column->addWidget(m_localHub);
-	column->addWidget(m_localHubFields);
+	SettingsSection* hub = new SettingsSection(tr("A hub of your own"), page,
+		tr("Others on your network, or anyone who can reach you, can join it and chat and share."));
+	hub->body()->addWidget(m_localHub);
+	hub->body()->addWidget(m_localHubFields);
+
+	stack(page)->addWidget(hub);
 
 	bind(m_localHub, S::HubEnabled);
 	bind(name, S::HubName);
@@ -587,11 +640,17 @@ QWidget* Qdc::SettingsView::buildTransfers()
 	chunk->setToolTip(tr("The least asked of a peer at a time; fast peers are asked for more"));
 	makeForm(more)->addRow(tr("Smallest chunk"), chunk);
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(tr("Upload slots"), uploadSlots);
-	form->addRow(tr("Downloads at once"), downloads);
-	form->addRow(tr("Save downloads to"), directoryRow);
-	form->addRow(advancedSection(more));
+	SettingsSection* pace = new SettingsSection(tr("At the same time"), page);
+	pace->form()->addRow(tr("Upload slots"), uploadSlots);
+	pace->form()->addRow(tr("Downloads at once"), downloads);
+	pace->form()->addRow(advancedSection(more));
+
+	SettingsSection* where = new SettingsSection(tr("Where downloads go"), page);
+	where->form()->addRow(tr("Save downloads to"), directoryRow);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(pace);
+	column->addWidget(where);
 
 	bind(uploadSlots, S::Slots);
 	bind(downloads, S::MaxDownloads);
@@ -604,7 +663,6 @@ QWidget* Qdc::SettingsView::buildTransfers()
 QWidget* Qdc::SettingsView::buildSharing()
 {
 	QWidget* page = new QWidget(this);
-	page->setMinimumWidth(PAGE_WIDTH);
 
 	m_shareList = new QListWidget(page);
 	m_shareList->setObjectName(QStringLiteral("sharingFolders"));
@@ -633,10 +691,15 @@ QWidget* Qdc::SettingsView::buildSharing()
 	buttons->addWidget(m_removeShare);
 	buttons->addStretch(1);
 
-	QHBoxLayout* row = new QHBoxLayout(page);
+	SettingsSection* folders = new SettingsSection(tr("Shared folders"), page,
+		tr("Everyone on the hubs you join can browse and download what is in these folders."));
+	QHBoxLayout* row = new QHBoxLayout;
 	row->setContentsMargins(0, 0, 0, 0);
 	row->addWidget(m_shareList, 1);
 	row->addLayout(buttons);
+	folders->body()->addLayout(row);
+
+	stack(page)->addWidget(folders);
 
 	if (m_shares)
 	{
@@ -666,11 +729,13 @@ QWidget* Qdc::SettingsView::buildChat()
 	QSpinBox* keep = makeNumber(page, 0, 3650, tr(" days"));
 	keep->setSpecialValueText(tr("for ever"));
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(QString(), fetch);
-	form->addRow(tr("Fetch pictures up to"), limit);
-	form->addRow(tr("Keep pictures I send"), keep);
-	form->addRow(makeHint(tr("Fetching a picture tells its sender you are online. Each hub can override this."), page));
+	SettingsSection* pictures = new SettingsSection(tr("Pictures"), page);
+	pictures->form()->addRow(fetch);
+	pictures->form()->addRow(tr("Fetch pictures up to"), limit);
+	pictures->form()->addRow(tr("Keep pictures I send"), keep);
+	pictures->form()->addRow(makeHint(tr("Fetching a picture tells its sender you are online. Each hub can override this."), page));
+
+	stack(page)->addWidget(pictures);
 
 	bind(fetch, S::ChatMediaFetch);
 	bind(limit, S::ChatMediaLimit, MIB);
@@ -691,17 +756,84 @@ QWidget* Qdc::SettingsView::buildBoards()
 	cache->setObjectName(QStringLiteral("boardsCache"));
 	cache->setSpecialValueText(tr("no limit"));
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(QString(), prefetch);
-	form->addRow(QString(), serve);
-	form->addRow(tr("Keep posts for"), keep);
-	form->addRow(tr("Keep at most"), cache);
-	form->addRow(makeHint(tr("Opening or offering a post can tell others you have read it. Each hub can override this."), page));
+	SettingsSection* reading = new SettingsSection(tr("Reading and offering"), page,
+		tr("Opening or offering a post can tell others you have read it. Each hub can override this."));
+	reading->form()->addRow(prefetch);
+	reading->form()->addRow(serve);
+
+	SettingsSection* keeping = new SettingsSection(tr("Keeping posts"), page);
+	keeping->form()->addRow(tr("Keep posts for"), keep);
+	keeping->form()->addRow(tr("Keep at most"), cache);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(reading);
+	column->addWidget(keeping);
 
 	bind(prefetch, S::BoardPrefetch);
 	bind(serve, S::BoardServe);
 	bind(keep, S::BoardKeepDays);
 	bind(cache, S::BoardCache, MIB);
+
+	return page;
+}
+
+QWidget* Qdc::SettingsView::buildNotifications()
+{
+	QWidget* page = new QWidget(this);
+
+	SettingsSection* when = new SettingsSection(tr("Tell me when"), page,
+		tr("Never for the conversation or board you are looking at."));
+	const struct { const Settings::Flag& setting; QString name; QString what; const char* object; } events[] = {
+		{S::NotifyPrivate, tr("Someone sends me a private message"),
+		 tr("On any hub you are in."), "notifyPrivate"},
+		{S::NotifyMention, tr("Someone mentions my nickname"),
+		 tr("Your nickname said in a hub's chat, by anyone but you."), "notifyMention"},
+		{S::NotifyBoardPost, tr("Someone posts on a board"),
+		 tr("A new post on any board you have open."), "notifyBoardPost"},
+	};
+	for (const auto& event : events)
+	{
+		QCheckBox* box = new QCheckBox(event.name, page);
+		box->setObjectName(QLatin1String(event.object));
+		QLabel* what = makeHint(event.what, page);
+		what->setContentsMargins(24, 0, 0, 4);
+		when->body()->addWidget(box);
+		when->body()->addWidget(what);
+		bind(box, event.setting);
+	}
+
+	SettingsSection* how = new SettingsSection(tr("How"), page);
+	QCheckBox* desktop = new QCheckBox(tr("Show a notification on the desktop"), page);
+	desktop->setObjectName(QStringLiteral("notifyDesktop"));
+	QCheckBox* sound = new QCheckBox(tr("Play the system's alert sound"), page);
+	QCheckBox* attention = new QCheckBox(
+#ifdef Q_OS_MACOS
+		tr("Bounce the icon in the Dock"),
+#else
+		tr("Flash QuickDC in the taskbar"),
+#endif
+		page);
+	QCheckBox* text = new QCheckBox(tr("Show what was said in the notification"), page);
+	text->setToolTip(tr("Off, a notification only says who, and where: anybody looking at the screen sees it"));
+	QCheckBox* front = new QCheckBox(tr("Also while QuickDC is in front"), page);
+	QPushButton* test = new QPushButton(tr("Send a test notification"), page);
+	test->setObjectName(QStringLiteral("notifyTest"));
+	connect(test, &QPushButton::clicked, this, &SettingsView::testNotificationRequested);
+
+	for (QCheckBox* box : {desktop, sound, attention, text, front}) how->body()->addWidget(box);
+	how->body()->addWidget(test, 0, Qt::AlignLeft);
+
+	connect(desktop, &QCheckBox::toggled, text, &QWidget::setEnabled);
+
+	bind(desktop, S::NotifyDesktop);
+	bind(sound, S::NotifySound);
+	bind(attention, S::NotifyAttention);
+	bind(text, S::NotifyShowText);
+	bind(front, S::NotifyInFront);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(when);
+	column->addWidget(how);
 
 	return page;
 }
@@ -712,9 +844,11 @@ QWidget* Qdc::SettingsView::buildAppearance()
 
 	m_theme = new ThemePicker(page);
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(tr("Theme"), m_theme);
-	form->addRow(makeHint(tr("Themes dropped in %1 are offered too.").arg(themeDirectory()), page));
+	SettingsSection* themes = new SettingsSection(tr("Theme"), page);
+	themes->body()->addWidget(m_theme);
+	themes->body()->addWidget(makeHint(tr("Themes dropped in %1 are offered too.").arg(themeDirectory()), page));
+
+	stack(page)->addWidget(themes);
 
 	connect(m_theme, &ThemePicker::chosen, this, [this](const QString& scheme) {
 		m_config->write(S::ThemeName, scheme);
@@ -737,10 +871,12 @@ QWidget* Qdc::SettingsView::buildUpdates()
 	QCheckBox* enabled = new QCheckBox(tr("Keep QuickDC up to date"), page);
 	enabled->setObjectName(QStringLiteral("updatesEnabled"));
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(QString(), enabled);
-	form->addRow(tr("Version"), new QLabel(QApplication::applicationVersion(), page));
-	form->addRow(makeHint(tr("Updates are fetched quietly and installed when you quit."), page));
+	SettingsSection* updates = new SettingsSection(tr("Updates"), page,
+		tr("Updates are fetched quietly and installed when you quit."));
+	updates->form()->addRow(enabled);
+	updates->form()->addRow(tr("Version"), new QLabel(QApplication::applicationVersion(), page));
+
+	stack(page)->addWidget(updates);
 
 	bind(enabled, S::UpdatesEnabled);
 	return page;
@@ -753,10 +889,12 @@ QWidget* Qdc::SettingsView::buildDiagnostics()
 	QCheckBox* enabled = new QCheckBox(tr("Send crash reports and a daily count of use"), page);
 	enabled->setObjectName(QStringLiteral("diagnosticsEnabled"));
 
-	QFormLayout* form = makeForm(page);
-	form->addRow(QString(), enabled);
-	form->addRow(makeHint(tr("Nothing you share, say or search for is sent on purpose. Turning this off "
-		"deletes the reports not yet sent."), page));
+	SettingsSection* reports = new SettingsSection(tr("Crash reports"), page,
+		tr("Nothing you share, say or search for is sent on purpose. Turning this off "
+		   "deletes the reports not yet sent."));
+	reports->form()->addRow(enabled);
+
+	stack(page)->addWidget(reports);
 
 	bind(enabled, S::DiagnosticsEnabled);
 	return page;

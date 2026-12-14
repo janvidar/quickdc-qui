@@ -15,6 +15,7 @@ namespace Qdc {
 
 class Completed;
 class ConfigBridge;
+class Notifier;
 class DropBridge;
 class CornerMask;
 class CoreThread;
@@ -130,6 +131,8 @@ private:
 
 	/** Kept for openHub(), which the Home view will want. */
 	HubsView* m_hubs;
+
+	Notifier* m_notifier = nullptr;
 
 	/** Kept so that it can be destroyed before the stores it was handed. */
 	HomeView* m_home;

@@ -12,6 +12,7 @@
 #include <core/hubbridge.h>
 #include <core/recenthubs.h>
 #include <core/testing.h>
+#include <core/uisettings.h>
 #include <gui/boardmodel.h>
 #include <gui/boardpane.h>
 #include <gui/chatfeed.h>
@@ -23,6 +24,7 @@
 #include <gui/hubheader.h>
 #include <gui/hubpane.h>
 #include <gui/hubsview.h>
+#include <gui/notifier.h>
 #include <gui/richtext.h>
 #include <gui/theme.h>
 #include <gui/glyphs.h>
@@ -142,6 +144,8 @@ private slots:
 	void openingTheSameHubTwiceReusesThePane();
 	void privateMessagesOpenAConversation();
 	void aConversationShutsWhenTheOtherPartyLeaves();
+	void whatIsWorthTellingOfIsSaid();
+	void theNotifierDoesAsTheSettingsSay();
 	void aConversationFollowsThemBackUnderANewNickname();
 	void unreadCountsReachTheRailBadge();
 	void aRichTextFlagReachesThePane();
@@ -2601,6 +2605,100 @@ Qdc::DmPane* theConversation(Qdc::HubsView& hubs)
 	return open.size() == 1 ? open.first() : nullptr;
 }
 
+}
+
+/* A private message and one's own nickname said are worth telling of; one's own lines, and a word that only contains it, are not. */
+void TestHubs::whatIsWorthTellingOfIsSaid()
+{
+	Qdc::ConfigBridge config(m_thread);
+	const QString nickname = config.read(Qdc::Settings::Nickname);
+	config.write(Qdc::Settings::Nickname, QStringLiteral("bob"));
+
+	{
+		Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+		QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.21:412")));
+		Qdc::HubBridge* bridge = hubs.currentPane()->hub();
+
+		QSignalSpy told(&hubs, &Qdc::HubsView::noteworthy);
+
+		const Qdc::UserInfo alice = adcUser(QStringLiteral("AAAB"), QStringLiteral("alice"), QStringLiteral("CID-ALICE"));
+		const Qdc::UserInfo bob = adcUser(QStringLiteral("AAAC"), QStringLiteral("bob"), QStringLiteral("CID-BOB"));
+		emit bridge->userUpdated(alice);
+
+		const auto line = [bridge](const Qdc::UserInfo& from, const QString& text, bool privately) {
+			Qdc::ChatMessage message;
+			message.from = from;
+			message.text = text;
+			message.privateMessage = privately;
+			if (privately) message.context = QStringLiteral("AAAB");
+			emit bridge->chatReceived(message);
+		};
+
+		line(alice, QStringLiteral("are you there?"), true);
+		QCOMPARE(told.size(), 1);
+		QCOMPARE(told.at(0).at(0).value<Qdc::Notifier::Kind>(), Qdc::Notifier::Kind::PrivateMessage);
+		QVERIFY(told.at(0).at(1).toString().startsWith(QStringLiteral("alice")));
+		QCOMPARE(told.at(0).at(2).toString(), QStringLiteral("are you there?"));
+		QVERIFY(qobject_cast<Qdc::DmPane*>(told.at(0).at(3).value<QWidget*>()));
+
+		line(bob, QStringLiteral("yes"), true);
+		QCOMPARE(told.size(), 1);
+
+		line(alice, QStringLiteral("Bob, have a look at this"), false);
+		QCOMPARE(told.size(), 2);
+		QCOMPARE(told.at(1).at(0).value<Qdc::Notifier::Kind>(), Qdc::Notifier::Kind::Mention);
+
+		line(alice, QStringLiteral("bobby tables was here"), false);
+		line(bob, QStringLiteral("this is bob speaking"), false);
+		line(alice, QStringLiteral("nothing to see"), false);
+		QCOMPARE(told.size(), 2);
+	}
+
+	config.write(Qdc::Settings::Nickname, nickname);
+}
+
+/* Each kind as its switch says, the text only if it may be shown, and nothing at all with the desktop off. */
+void TestHubs::theNotifierDoesAsTheSettingsSay()
+{
+	namespace S = Qdc::Settings;
+	Qdc::ConfigBridge config(m_thread);
+	const bool desktop = config.read(S::NotifyDesktop), privately = config.read(S::NotifyPrivate),
+	           posts = config.read(S::NotifyBoardPost), text = config.read(S::NotifyShowText),
+	           attention = config.read(S::NotifyAttention);
+
+	QStringList shown;
+	Qdc::Notifier::setPresenter([&shown](const QString& title, const QString& body) {
+		shown << title + QStringLiteral(": ") + body;
+	});
+
+	config.write(S::NotifyDesktop, true);
+	config.write(S::NotifyPrivate, true);
+	config.write(S::NotifyBoardPost, false);
+	config.write(S::NotifyShowText, true);
+	config.write(S::NotifyAttention, false);
+
+	{
+		Qdc::Notifier notifier(&config, nullptr);
+		notifier.notify(Qdc::Notifier::Kind::PrivateMessage, QStringLiteral("alice on Hub"), QStringLiteral("hi"));
+		notifier.notify(Qdc::Notifier::Kind::BoardPost, QStringLiteral("New post on General"), QStringLiteral("bob: news"));
+		QCOMPARE(shown, QStringList{QStringLiteral("alice on Hub: hi")});
+
+		config.write(S::NotifyShowText, false);
+		notifier.notify(Qdc::Notifier::Kind::PrivateMessage, QStringLiteral("alice on Hub"), QStringLiteral("secret"));
+		QCOMPARE(shown.size(), 2);
+		QVERIFY(!shown.last().contains(QStringLiteral("secret")));
+
+		config.write(S::NotifyDesktop, false);
+		notifier.notify(Qdc::Notifier::Kind::PrivateMessage, QStringLiteral("alice on Hub"), QStringLiteral("again"));
+		QCOMPARE(shown.size(), 2);
+	}
+
+	Qdc::Notifier::setPresenter({});
+	config.write(S::NotifyDesktop, desktop);
+	config.write(S::NotifyPrivate, privately);
+	config.write(S::NotifyBoardPost, posts);
+	config.write(S::NotifyShowText, text);
+	config.write(S::NotifyAttention, attention);
 }
 
 void TestHubs::aConversationShutsWhenTheOtherPartyLeaves()

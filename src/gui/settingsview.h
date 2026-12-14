@@ -26,6 +26,8 @@ class QStackedWidget;
 
 namespace Qdc {
 
+class ChoiceCards;
+class ConnectionDiagram;
 class ThemePicker;
 
 class ConfigBridge;
@@ -50,6 +52,10 @@ public:
 	/** Every field from the configuration as it stands. */
 	void load();
 
+signals:
+	/** The Notifications page's button: show one, to see what they look like. */
+	void testNotificationRequested();
+
 private:
 	QWidget* buildIdentity();
 	QWidget* buildConnection();
@@ -60,6 +66,7 @@ private:
 	QWidget* buildSharing();
 	QWidget* buildChat();
 	QWidget* buildBoards();
+	QWidget* buildNotifications();
 	QWidget* buildAppearance();
 	QWidget* buildUpdates();
 	QWidget* buildDiagnostics();
@@ -100,7 +107,8 @@ private:
 
 	QLabel* m_clientId = nullptr;
 
-	QComboBox* m_mode = nullptr;
+	ChoiceCards* m_mode = nullptr;
+	ConnectionDiagram* m_diagram = nullptr;
 	QFormLayout* m_connectionForm = nullptr;
 	QLayout* m_portRow = nullptr;
 	QWidget* m_advancedMore = nullptr;

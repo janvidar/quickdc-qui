@@ -69,6 +69,16 @@ extern const Text   WebProxy;
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 
+/** What to be told of while QuickDC is open, and how. */
+inline constexpr Flag   NotifyPrivate        {"Notifications", "Private messages", true};
+inline constexpr Flag   NotifyMention        {"Notifications", "Mentions", true};
+inline constexpr Flag   NotifyBoardPost      {"Notifications", "Board posts", false};
+inline constexpr Flag   NotifyDesktop        {"Notifications", "Desktop", true};
+inline constexpr Flag   NotifySound          {"Notifications", "Sound", false};
+inline constexpr Flag   NotifyAttention      {"Notifications", "Attention", true};
+inline constexpr Flag   NotifyShowText       {"Notifications", "Show text", true};
+inline constexpr Flag   NotifyInFront        {"Notifications", "In front", false};
+
 /** Crash reports and the count of use: asked once, off unless agreed to, and the ID agreed under. */
 inline constexpr Flag   DiagnosticsAsked     {"Diagnostics", "Asked", false};
 inline constexpr Flag   DiagnosticsEnabled   {"Diagnostics", "Enabled", false};
