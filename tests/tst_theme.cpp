@@ -4,11 +4,15 @@
 
 #include <gui/theme.h>
 
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTest>
 
 #include <algorithm>
+#include <cmath>
 
 /**
  * The theme, as data.
@@ -25,6 +29,7 @@ private slots:
 	void sheetIsFound();
 	void everyTokenResolves();
 	void schemesAreOffered();
+	void everyShippedSchemeIsLegible();
 	void jsonLayersOntoItsBase();
 	void jsonKeepsItsBaseName();
 	void alphaSurvivesARoundTrip();
@@ -100,6 +105,79 @@ void TestTheme::schemesAreOffered()
 	/* And an unknown name is the default rather than an empty theme. */
 	QCOMPARE(Qdc::themeByName(QStringLiteral("no such theme")).name,
 	         Qdc::defaultTheme().name);
+}
+
+namespace {
+
+double luminance(const QColor& colour)
+{
+	const auto linear = [](double c) { return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+	return 0.2126 * linear(colour.redF()) + 0.7152 * linear(colour.greenF()) + 0.0722 * linear(colour.blueF());
+}
+
+double contrast(const QColor& a, const QColor& b)
+{
+	const double la = luminance(a), lb = luminance(b);
+	return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+}
+
+/*
+ * Each scheme the application ships reads without a complaint, keeps the surfaces in
+ * order, and has every ink legible on the surface it is written on: 7:1 for the
+ * conversation, 4.5:1 for the rest of the text, WCAG's AAA and AA.
+ */
+void TestTheme::everyShippedSchemeIsLegible()
+{
+	const QStringList names{QStringLiteral("Indigo"), QStringLiteral("Dark"), QStringLiteral("Dusk"),
+	                        QStringLiteral("Ember"), QStringLiteral("Forest"), QStringLiteral("Graphite"),
+	                        QStringLiteral("Lagoon")};
+
+	for (const QString& file : QDir(QStringLiteral(":/themes")).entryList({QStringLiteral("*.json")}))
+	{
+		QFile read(QDir(QStringLiteral(":/themes")).filePath(file));
+		QVERIFY(read.open(QIODevice::ReadOnly));
+		const QJsonObject object = QJsonDocument::fromJson(read.readAll()).object();
+		const Qdc::Theme base = object.value(QStringLiteral("base")).toString() == QStringLiteral("Dark")
+			? Qdc::themeByName(QStringLiteral("Dark")) : Qdc::defaultTheme();
+		QStringList problems;
+		Qdc::themeFromJson(object, base, &problems);
+		QVERIFY2(problems.isEmpty(), qPrintable(file + QStringLiteral(": ") + problems.join(QStringLiteral("; "))));
+	}
+
+	for (const QString& name : names)
+	{
+		const Qdc::Theme t = Qdc::themeByName(name);
+		QCOMPARE(t.name, name);
+
+		QVERIFY2(t.frame.lightness() <= t.sidebar.lightness() && t.sidebar.lightness() <= t.content.lightness(),
+		         qPrintable(name + QStringLiteral(": the surfaces are out of order")));
+
+		const struct { QColor ink; QColor on; double least; const char* what; } pairs[] = {
+			{t.contentText, t.content, 7.0, "contentText on content"},
+			{t.contentText, t.contentAlt, 7.0, "contentText on contentAlt"},
+			{t.contentMuted, t.content, 4.5, "contentMuted on content"},
+			{t.contentMuted, t.contentAlt, 4.5, "contentMuted on contentAlt"},
+			{t.frameText, t.frame, 4.5, "frameText on frame"},
+			{t.railText, t.rail, 4.5, "railText on rail"},
+			{t.railTextActive, t.railActive, 4.5, "railTextActive on railActive"},
+			{t.sidebarText, t.sidebar, 4.5, "sidebarText on sidebar"},
+			{t.sidebarTextActive, t.sidebarActive, 4.5, "sidebarTextActive on sidebarActive"},
+			{t.selectionText, t.selection, 4.5, "selectionText on selection"},
+			{t.accentText, t.accent, 4.5, "accentText on accent"},
+			{t.noticeText, t.notice, 4.5, "noticeText on notice"},
+			{t.warningText, t.warning, 4.5, "warningText on warning"},
+			{t.notificationText, t.notification, 4.5, "notificationText on notification"},
+		};
+
+		for (const auto& pair : pairs)
+		{
+			const double ratio = contrast(pair.ink, pair.on);
+			QVERIFY2(ratio >= pair.least, qPrintable(QStringLiteral("%1: %2 is %3:1")
+				.arg(name, QLatin1String(pair.what)).arg(ratio, 0, 'f', 2)));
+		}
+	}
 }
 
 void TestTheme::jsonLayersOntoItsBase()

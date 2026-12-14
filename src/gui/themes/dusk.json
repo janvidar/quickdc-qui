@@ -1,0 +1,53 @@
+{
+	"name": "Dusk",
+
+	"base": "Dark",
+
+	"notes": [
+		"A dark scheme in plum and rose: the surfaces are Dark's in order, warmed",
+		"towards violet, and the accent is a soft rose that carries dark ink."
+	],
+
+	"frame": "#1a1226",
+	"frameText": "#f3eefb",
+
+	"rail": "#1a1226",
+	"railText": "#ab9dc6",
+	"railTextActive": "#f3eefb",
+	"railActive": "#4a3570",
+	"railHover": "rgba(255,255,255,0.08)",
+
+	"sidebar": "#251a36",
+	"sidebarText": "#cbbfe2",
+	"sidebarTextActive": "#f3eefb",
+	"sidebarActive": "#4a3570",
+	"sidebarHover": "rgba(255,255,255,0.06)",
+	"sidebarHeading": "#9a8ab8",
+
+	"selection": "#4a3570",
+	"selectionText": "#f3eefb",
+
+	"presence": "#ffb38a",
+	"presenceOperator": "#6fd3c7",
+
+	"notification": "#f08fb0",
+	"notificationText": "#2a0f1d",
+
+	"content": "#2e2440",
+	"contentAlt": "#261d36",
+	"contentText": "#ece6f5",
+	"contentMuted": "#aca2c0",
+	"border": "#43385a",
+
+	"notice": "#3b2f55",
+	"noticeText": "#d6cbee",
+
+	"warning": "#4d3418",
+	"warningText": "#f5c98a",
+
+	"accent": "#f08fb0",
+	"accentText": "#2a0f1d",
+	"danger": "#ff6b7d",
+	"success": "#5fd39a",
+	"star": "#f5c04a"
+}

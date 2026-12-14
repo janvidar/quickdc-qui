@@ -1,0 +1,51 @@
+{
+	"name": "Graphite",
+
+	"notes": [
+		"A quiet neutral scheme: charcoal chrome, white content, and a single blue",
+		"accent, for anyone who wants the colour to come from the conversation alone."
+	],
+
+	"frame": "#2b2d31",
+	"frameText": "#ffffff",
+
+	"rail": "#2b2d31",
+	"railText": "#bcc0c8",
+	"railTextActive": "#2b2d31",
+	"railActive": "#f1f2f4",
+	"railHover": "rgba(255,255,255,0.10)",
+
+	"sidebar": "#3a3d43",
+	"sidebarText": "#d8dade",
+	"sidebarTextActive": "#2b2d31",
+	"sidebarActive": "#f1f2f4",
+	"sidebarHover": "rgba(255,255,255,0.08)",
+	"sidebarHeading": "#a6aab2",
+
+	"selection": "#dce4f2",
+	"selectionText": "#1f2a3d",
+
+	"presence": "#f5c48d",
+	"presenceOperator": "#0b7590",
+
+	"notification": "#c9ccd2",
+	"notificationText": "#2b2d31",
+
+	"content": "#ffffff",
+	"contentAlt": "#f5f6f7",
+	"contentText": "#1c1d1f",
+	"contentMuted": "#5d6066",
+	"border": "#e2e4e8",
+
+	"notice": "#eef0f3",
+	"noticeText": "#3a404d",
+
+	"warning": "#fbe9d0",
+	"warningText": "#874a0f",
+
+	"accent": "#2f68d0",
+	"accentText": "#ffffff",
+	"danger": "#d42a4a",
+	"success": "#1f8a5c",
+	"star": "#e2a21b"
+}

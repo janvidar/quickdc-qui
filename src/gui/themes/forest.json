@@ -1,0 +1,52 @@
+{
+	"name": "Forest",
+
+	"notes": [
+		"A light scheme in the shape of Indigo: a deep green frame, a lighter green",
+		"sidebar, and warm paper for the content rather than white, so a long read is",
+		"softer on the eye. The accent is the frame's green, deepened to hold white ink."
+	],
+
+	"frame": "#1f4d3a",
+	"frameText": "#ffffff",
+
+	"rail": "#1f4d3a",
+	"railText": "#bcd8c9",
+	"railTextActive": "#1f4d3a",
+	"railActive": "#eef6f1",
+	"railHover": "rgba(255,255,255,0.12)",
+
+	"sidebar": "#2a5f48",
+	"sidebarText": "#d9ece2",
+	"sidebarTextActive": "#1f4d3a",
+	"sidebarActive": "#eef6f1",
+	"sidebarHover": "rgba(255,255,255,0.10)",
+	"sidebarHeading": "#a9cbb8",
+
+	"selection": "#d2e8db",
+	"selectionText": "#1f4d3a",
+
+	"presence": "#f2c98a",
+	"presenceOperator": "#16708c",
+
+	"notification": "#a6dcbf",
+	"notificationText": "#1f4d3a",
+
+	"content": "#fbfaf6",
+	"contentAlt": "#f2f1ea",
+	"contentText": "#1e2420",
+	"contentMuted": "#59615b",
+	"border": "#dfe3d8",
+
+	"notice": "#e6f0e9",
+	"noticeText": "#2c5642",
+
+	"warning": "#f8e7cc",
+	"warningText": "#7a460e",
+
+	"accent": "#1f6b4d",
+	"accentText": "#ffffff",
+	"danger": "#c42e3c",
+	"success": "#22855a",
+	"star": "#d99a1c"
+}

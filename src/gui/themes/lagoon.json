@@ -1,0 +1,54 @@
+{
+	"name": "Lagoon",
+
+	"base": "Dark",
+
+	"notes": [
+		"A dark scheme in deep teal with an aqua accent: Dark's surfaces in the same",
+		"order, taken towards the sea. The operator hue moves to a light blue so it",
+		"stays a hue away from the accent."
+	],
+
+	"frame": "#08202a",
+	"frameText": "#e6f6f8",
+
+	"rail": "#08202a",
+	"railText": "#90b5c1",
+	"railTextActive": "#e6f6f8",
+	"railActive": "#165466",
+	"railHover": "rgba(255,255,255,0.08)",
+
+	"sidebar": "#0e2d39",
+	"sidebarText": "#b7d5de",
+	"sidebarTextActive": "#e6f6f8",
+	"sidebarActive": "#165466",
+	"sidebarHover": "rgba(255,255,255,0.06)",
+	"sidebarHeading": "#82a9b5",
+
+	"selection": "#165466",
+	"selectionText": "#e6f6f8",
+
+	"presence": "#f7c58f",
+	"presenceOperator": "#8fd0ff",
+
+	"notification": "#4fd1c5",
+	"notificationText": "#06222a",
+
+	"content": "#12343f",
+	"contentAlt": "#0f2c36",
+	"contentText": "#e3f0f2",
+	"contentMuted": "#98b8bf",
+	"border": "#24505c",
+
+	"notice": "#1a4552",
+	"noticeText": "#c2e2e8",
+
+	"warning": "#4a3818",
+	"warningText": "#f2cd8c",
+
+	"accent": "#4fd1c5",
+	"accentText": "#06222a",
+	"danger": "#ff7896",
+	"success": "#4cd69a",
+	"star": "#f2bd3f"
+}

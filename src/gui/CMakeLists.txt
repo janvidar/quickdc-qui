@@ -68,6 +68,8 @@ add_library(qdcgui STATIC
     settingsview.h
     theme.cpp
     theme.h
+    themepicker.cpp
+    themepicker.h
     transfermodels.cpp
     transfermodels.h
     transfersview.cpp
@@ -93,7 +95,12 @@ qt_add_resources(qdcgui "themes"
     BASE themes
     FILES
         themes/widgets.qss
-        themes/dark.json)
+        themes/dark.json
+        themes/dusk.json
+        themes/ember.json
+        themes/forest.json
+        themes/graphite.json
+        themes/lagoon.json)
 
 # The title bar is the platform's, so colouring it is platform code: Objective-C++
 # against AppKit on macOS, and a no-op elsewhere.

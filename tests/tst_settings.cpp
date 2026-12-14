@@ -9,6 +9,8 @@
 #include <core/testing.h>
 #include <gui/reachabilitypanel.h>
 #include <gui/settingsview.h>
+#include <gui/theme.h>
+#include <gui/themepicker.h>
 
 #include <QDateTime>
 #include <QDir>
@@ -88,6 +90,7 @@ private slots:
 	void updatesAreTurnedOffWhereTheCoreReadsIt();
 	void diagnosticsAreOfferedOnlyWhereTheyCanBeSent();
 	void aWebProxyIsKeptAndSaysWhenItStopsThings();
+	void aThemeIsChosenFromItsPreview();
 
 private:
 	QString scratch(const QString& name) const;
@@ -1306,6 +1309,41 @@ void TestSettings::thePagesThatDiscloseSaySoInOneLine()
 	const QString hub = visibleText(view);
 	QVERIFY(hub.contains(QStringLiteral("can join")));
 	QVERIFY(hub.contains(QStringLiteral("there is no password")));
+}
+
+/* Every scheme is offered as a picture of itself; clicking one keeps it and puts it in force at once. */
+void TestSettings::aThemeIsChosenFromItsPreview()
+{
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Appearance"));
+
+	const QList<Qdc::ThemeSwatch*> swatches = view.findChildren<Qdc::ThemeSwatch*>();
+	QStringList offered;
+	for (const Qdc::ThemeSwatch* swatch : swatches) offered << swatch->scheme().name;
+	for (const QString& name : {QStringLiteral("Indigo"), QStringLiteral("Dark"), QStringLiteral("Dusk"),
+	                            QStringLiteral("Ember"), QStringLiteral("Forest"), QStringLiteral("Graphite"),
+	                            QStringLiteral("Lagoon")})
+		QVERIFY2(offered.contains(name), qPrintable(name));
+
+	Qdc::ThemeSwatch* forest = nullptr;
+	for (Qdc::ThemeSwatch* swatch : swatches)
+		if (swatch->scheme().name == QStringLiteral("Forest")) forest = swatch;
+	QVERIFY(forest && !forest->isChecked());
+
+	QTest::mouseClick(forest, Qt::LeftButton);
+	QVERIFY(forest->isChecked());
+	QCOMPARE(Qdc::theme().name, QStringLiteral("Forest"));
+	QCOMPARE(m_config->read(Qdc::Settings::ThemeName), QStringLiteral("Forest"));
+
+	/* The reload a write sets off leaves the same swatch in place and still chosen. */
+	QTest::qWait(50);
+	QCOMPARE(view.findChildren<Qdc::ThemeSwatch*>().size(), swatches.size());
+	QVERIFY(forest->isChecked());
+
+	m_config->write(Qdc::Settings::ThemeName, QString());
+	Qdc::applyTheme(Qdc::defaultTheme());
 }
 
 QTEST_MAIN(TestSettings)

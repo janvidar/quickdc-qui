@@ -7,6 +7,7 @@
 #include "reachabilitypanel.h"
 #include "richtext.h"
 #include "theme.h"
+#include "themepicker.h"
 #include "widgets.h"
 
 #include <core/configbridge.h>
@@ -709,27 +710,21 @@ QWidget* Qdc::SettingsView::buildAppearance()
 {
 	QWidget* page = new QWidget(this);
 
-	m_theme = new QComboBox(page);
-	m_theme->setObjectName(QStringLiteral("appearanceTheme"));
-	m_theme->setMinimumWidth(TEXT_WIDTH / 2);
-	m_theme->setToolTip(tr("Themes dropped in %1 are listed too").arg(themeDirectory()));
+	m_theme = new ThemePicker(page);
 
-	makeForm(page)->addRow(tr("Theme"), m_theme);
+	QFormLayout* form = makeForm(page);
+	form->addRow(tr("Theme"), m_theme);
+	form->addRow(makeHint(tr("Themes dropped in %1 are offered too.").arg(themeDirectory()), page));
 
-	/* On a choice made, not on every name passed on the way to it. */
-	connect(m_theme, &QComboBox::activated, this, [this] {
-		const QString scheme = m_theme->currentData().toString();
+	connect(m_theme, &ThemePicker::chosen, this, [this](const QString& scheme) {
 		m_config->write(S::ThemeName, scheme);
 		if (scheme != theme().name) applyTheme(themeByName(scheme));
 	});
 
 	m_loaders.push_back([this] {
-		m_theme->clear();
-		for (const Theme& scheme : availableThemes())
-			m_theme->addItem(scheme.name, scheme.name);
-
+		m_theme->setThemes(availableThemes());
 		const QString stored = m_config->read(S::ThemeName);
-		m_theme->setCurrentIndex(qMax(0, m_theme->findData(stored.isEmpty() ? theme().name : stored)));
+		m_theme->setCurrent(stored.isEmpty() ? theme().name : stored);
 	});
 
 	return page;

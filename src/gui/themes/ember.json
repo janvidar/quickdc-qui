@@ -1,0 +1,52 @@
+{
+	"name": "Ember",
+
+	"notes": [
+		"A warm light scheme: a rust frame and a terracotta sidebar around cream content.",
+		"The success green is taken cooler than usual so a secure padlock does not",
+		"vanish into the warm surroundings."
+	],
+
+	"frame": "#7a2e1d",
+	"frameText": "#ffffff",
+
+	"rail": "#7a2e1d",
+	"railText": "#f0cdbf",
+	"railTextActive": "#7a2e1d",
+	"railActive": "#fcf1eb",
+	"railHover": "rgba(255,255,255,0.12)",
+
+	"sidebar": "#8f3b25",
+	"sidebarText": "#f8ddd2",
+	"sidebarTextActive": "#7a2e1d",
+	"sidebarActive": "#fcf1eb",
+	"sidebarHover": "rgba(255,255,255,0.10)",
+	"sidebarHeading": "#e8b9a8",
+
+	"selection": "#f5dbcf",
+	"selectionText": "#6b2617",
+
+	"presence": "#f0b46a",
+	"presenceOperator": "#17707f",
+
+	"notification": "#f6bfa7",
+	"notificationText": "#5a2015",
+
+	"content": "#fffaf5",
+	"contentAlt": "#f8efe6",
+	"contentText": "#2a1d18",
+	"contentMuted": "#6b5850",
+	"border": "#eddcd0",
+
+	"notice": "#fbe8dd",
+	"noticeText": "#763824",
+
+	"warning": "#fbe6c4",
+	"warningText": "#7a470b",
+
+	"accent": "#a3402a",
+	"accentText": "#ffffff",
+	"danger": "#c0203d",
+	"success": "#227f56",
+	"star": "#d89515"
+}

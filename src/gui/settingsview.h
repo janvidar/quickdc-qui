@@ -26,6 +26,8 @@ class QStackedWidget;
 
 namespace Qdc {
 
+class ThemePicker;
+
 class ConfigBridge;
 class ReachabilityPanel;
 class Shares;
@@ -115,7 +117,7 @@ private:
 	QLabel* m_localHubHint = nullptr;
 
 	QLineEdit* m_downloadDir = nullptr;
-	QComboBox* m_theme = nullptr;
+	ThemePicker* m_theme = nullptr;
 
 	QListWidget* m_shareList = nullptr;
 	QPushButton* m_removeShare = nullptr;
