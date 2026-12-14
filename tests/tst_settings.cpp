@@ -1327,6 +1327,10 @@ void TestSettings::aThemeIsChosenFromItsPreview()
 	                            QStringLiteral("Lagoon")})
 		QVERIFY2(offered.contains(name), qPrintable(name));
 
+	/* Nothing stored is the choice that follows the desktop, offered first. */
+	QCOMPARE(swatches.constFirst()->scheme().name, Qdc::AUTOMATIC_THEME);
+	QVERIFY(swatches.constFirst()->isChecked());
+
 	Qdc::ThemeSwatch* forest = nullptr;
 	for (Qdc::ThemeSwatch* swatch : swatches)
 		if (swatch->scheme().name == QStringLiteral("Forest")) forest = swatch;
@@ -1341,6 +1345,11 @@ void TestSettings::aThemeIsChosenFromItsPreview()
 	QTest::qWait(50);
 	QCOMPARE(view.findChildren<Qdc::ThemeSwatch*>().size(), swatches.size());
 	QVERIFY(forest->isChecked());
+
+	/* And back: following the desktop, which offscreen is never dark. */
+	QTest::mouseClick(swatches.constFirst(), Qt::LeftButton);
+	QCOMPARE(m_config->read(Qdc::Settings::ThemeName), Qdc::AUTOMATIC_THEME);
+	QCOMPARE(Qdc::theme().name, Qdc::desktopIsDark() ? QStringLiteral("Dark") : Qdc::defaultTheme().name);
 
 	m_config->write(Qdc::Settings::ThemeName, QString());
 	Qdc::applyTheme(Qdc::defaultTheme());

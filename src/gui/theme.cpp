@@ -15,6 +15,7 @@
 #include <QRegularExpression>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QTimer>
 #include <QWidget>
 
@@ -666,4 +667,42 @@ void Qdc::watchThemes(QObject* owner)
 
 	qInfo("theme: watching %s; a saved theme or stylesheet is applied at once",
 	      qUtf8Printable(directory));
+}
+
+bool Qdc::followsDesktop(const QString& choice)
+{
+	return choice.isEmpty() || choice == AUTOMATIC_THEME;
+}
+
+bool Qdc::desktopIsDark()
+{
+	return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+}
+
+Qdc::Theme Qdc::themeForChoice(const QString& choice)
+{
+	if (!followsDesktop(choice)) return themeByName(choice);
+	return desktopIsDark() ? themeByName(QStringLiteral("Dark")) : defaultTheme();
+}
+
+namespace {
+
+bool following = false;
+
+}
+
+void Qdc::applyThemeChoice(const QString& choice)
+{
+	following = followsDesktop(choice);
+	applyTheme(themeForChoice(choice));
+
+	static bool listening = false;
+	if (listening || !qApp) return;
+	listening = true;
+
+	QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp, [] {
+		if (!following) return;
+		const Theme wanted = themeForChoice(AUTOMATIC_THEME);
+		if (wanted.name != theme().name) applyTheme(wanted);
+	});
 }

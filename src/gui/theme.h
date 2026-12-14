@@ -266,6 +266,24 @@ QString styleSheet(const Theme& theme);
 /** Set the palette and stylesheet on the application. */
 void applyTheme(const Theme& theme);
 
+/** The choice that follows the desktop: Indigo while it is light, Dark while it is dark. */
+inline const QString AUTOMATIC_THEME = QStringLiteral("Automatic");
+
+/** Whether a stored choice follows the desktop; nothing stored does. */
+bool followsDesktop(const QString& choice);
+
+/** Whether the desktop asks for dark colours. */
+bool desktopIsDark();
+
+/** The scheme a stored choice stands for at this moment. */
+Theme themeForChoice(const QString& choice);
+
+/**
+ * Put a stored choice in force, and keep it there: a choice that follows the
+ * desktop switches with it until another choice is applied.
+ */
+void applyThemeChoice(const QString& choice);
+
 }
 
 #endif // HAVE_QUICKDC_QUI_THEME_H

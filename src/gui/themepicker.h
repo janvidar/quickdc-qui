@@ -11,8 +11,10 @@
 #include <QList>
 #include <QWidget>
 
+#include <optional>
+
 class QButtonGroup;
-class QGridLayout;
+class QVBoxLayout;
 
 namespace Qdc {
 
@@ -29,6 +31,9 @@ public:
 	const Theme& scheme() const { return m_scheme; }
 	void setScheme(const Theme& scheme);
 
+	/** Draw the card half in @a night, split corner to corner, as the choice that follows the desktop is. */
+	void setNight(const Theme& night);
+
 	QSize sizeHint() const override;
 
 protected:
@@ -38,13 +43,17 @@ protected:
 	void leaveEvent(QEvent* event) override;
 
 private:
-	void paintMiniature(QPainter& painter, const QRectF& box) const;
+	void paintMiniature(QPainter& painter, const QRectF& box, const Theme& t) const;
 
 	Theme m_scheme;
+	std::optional<Theme> m_night;
 	bool m_hovered = false;
 };
 
-/** Every theme on offer as a swatch, in rows; choosing one says so. */
+/**
+ * Every theme on offer as a swatch: the one that follows the desktop first, then the
+ * light schemes and the dark ones, each in rows. Choosing one says so.
+ */
 class ThemePicker final : public QWidget {
 	Q_OBJECT
 
@@ -61,7 +70,10 @@ signals:
 	void chosen(const QString& name);
 
 private:
-	QGridLayout* m_grid;
+	ThemeSwatch* add(const Theme& scheme, QWidget* body);
+
+	QVBoxLayout* m_layout;
+	QWidget* m_body = nullptr;
 	QButtonGroup* m_group;
 	QList<ThemeSwatch*> m_swatches;
 };

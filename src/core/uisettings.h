@@ -66,7 +66,7 @@ extern const Number BoardCache;
 extern const Flag   UpdatesEnabled;
 extern const Text   WebProxy;
 
-/** The colour scheme by name; empty for the built-in default, see defaultTheme(). */
+/** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 
 /** Crash reports and the count of use: asked once, off unless agreed to, and the ID agreed under. */

@@ -5,10 +5,13 @@
 #include "themepicker.h"
 
 #include "glyphs.h"
+#include "widgets.h"
 
 #include <QButtonGroup>
 #include <QEvent>
 #include <QGridLayout>
+#include <QLabel>
+#include <QVBoxLayout>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -75,15 +78,20 @@ void Qdc::ThemeSwatch::leaveEvent(QEvent* event)
 	QAbstractButton::leaveEvent(event);
 }
 
-void Qdc::ThemeSwatch::paintMiniature(QPainter& painter, const QRectF& box) const
+void Qdc::ThemeSwatch::setNight(const Theme& night)
 {
-	const Theme& t = m_scheme;
+	m_night = night;
+	update();
+}
+
+void Qdc::ThemeSwatch::paintMiniature(QPainter& painter, const QRectF& box, const Theme& t) const
+{
 	painter.setPen(Qt::NoPen);
 
 	QPainterPath outline;
 	outline.addRoundedRect(box, 8, 8);
 	painter.save();
-	painter.setClipPath(outline);
+	painter.setClipPath(outline, Qt::IntersectClip);
 
 	painter.fillRect(box, t.frame);
 
@@ -167,7 +175,27 @@ void Qdc::ThemeSwatch::paintEvent(QPaintEvent*)
 
 	const QRectF miniature(card.left() + PADDING, card.top() + PADDING,
 	                       card.width() - 2 * PADDING, MINIATURE_HEIGHT);
-	paintMiniature(painter, miniature);
+	if (!m_night)
+	{
+		paintMiniature(painter, miniature, m_scheme);
+	}
+	else
+	{
+		const QPolygonF day{miniature.topLeft(), miniature.topRight(), miniature.bottomLeft()};
+		const QPolygonF night{miniature.topRight(), miniature.bottomRight(), miniature.bottomLeft()};
+		QPainterPath half;
+		painter.save();
+		half.addPolygon(day);
+		painter.setClipPath(half);
+		paintMiniature(painter, miniature, m_scheme);
+		painter.restore();
+		painter.save();
+		half.clear();
+		half.addPolygon(night);
+		painter.setClipPath(half);
+		paintMiniature(painter, miniature, *m_night);
+		painter.restore();
+	}
 
 	const QRectF label(miniature.left(), miniature.bottom(), miniature.width(), LABEL_HEIGHT);
 	QFont font = painter.font();
@@ -195,12 +223,11 @@ void Qdc::ThemeSwatch::paintEvent(QPaintEvent*)
 
 Qdc::ThemePicker::ThemePicker(QWidget* parent)
 	: QWidget(parent)
-	, m_grid(new QGridLayout(this))
+	, m_layout(new QVBoxLayout(this))
 	, m_group(new QButtonGroup(this))
 {
 	setObjectName(QStringLiteral("appearanceTheme"));
-	m_grid->setContentsMargins(0, 0, 0, 0);
-	m_grid->setSpacing(8);
+	m_layout->setContentsMargins(0, 0, 0, 0);
 	m_group->setExclusive(true);
 
 	connect(m_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* button) {
@@ -208,29 +235,83 @@ Qdc::ThemePicker::ThemePicker(QWidget* parent)
 	});
 }
 
+Qdc::ThemeSwatch* Qdc::ThemePicker::add(const Theme& scheme, QWidget* body)
+{
+	ThemeSwatch* swatch = new ThemeSwatch(scheme, body);
+	m_group->addButton(swatch);
+	m_swatches << swatch;
+	return swatch;
+}
+
 void Qdc::ThemePicker::setThemes(const QList<Theme>& themes)
 {
+	/* In the order they are shown: light, then dark. */
+	QList<Theme> light, dark;
+	for (const Theme& scheme : themes) (scheme.contentIsDark() ? dark : light) << scheme;
+
 	QStringList had;
 	for (const ThemeSwatch* swatch : m_swatches) had << swatch->scheme().name;
-	QStringList have;
-	for (const Theme& scheme : themes) have << scheme.name;
+	QStringList have{AUTOMATIC_THEME};
+	for (const Theme& scheme : light + dark) have << scheme.name;
+
+	const auto named = [&themes](const QString& name) {
+		for (const Theme& scheme : themes)
+			if (scheme.name == name) return scheme;
+		return defaultTheme();
+	};
+	Theme automatic = defaultTheme();
+	automatic.name = AUTOMATIC_THEME;
+	const Theme night = named(QStringLiteral("Dark"));
 
 	if (had == have)
 	{
-		for (int n = 0; n < themes.size(); ++n) m_swatches[n]->setScheme(themes[n]);
+		m_swatches[0]->setScheme(automatic);
+		m_swatches[0]->setNight(night);
+		const QList<Theme> shown = light + dark;
+		for (int n = 0; n < shown.size(); ++n) m_swatches[n + 1]->setScheme(shown[n]);
 		return;
 	}
 
 	const QString was = current();
-	qDeleteAll(m_swatches);
 	m_swatches.clear();
+	delete m_body;
+	m_body = new QWidget(this);
+	m_layout->addWidget(m_body);
+	QVBoxLayout* rows = new QVBoxLayout(m_body);
+	rows->setContentsMargins(0, 0, 0, 0);
+	rows->setSpacing(4);
 
-	for (int n = 0; n < themes.size(); ++n)
+	QHBoxLayout* first = new QHBoxLayout;
+	ThemeSwatch* follow = add(automatic, m_body);
+	follow->setNight(night);
+	follow->setToolTip(tr("Indigo while the desktop is light, Dark while it is dark"));
+	first->addWidget(follow);
+	QLabel* explain = makeNote(tr("Follows the desktop: Indigo while it is set to light, "
+	                              "Dark while it is set to dark."), m_body);
+	explain->setWordWrap(true);
+	first->addWidget(explain, 1);
+	rows->addLayout(first);
+
+	for (const bool isDark : {false, true})
 	{
-		ThemeSwatch* swatch = new ThemeSwatch(themes[n], this);
-		m_group->addButton(swatch);
-		m_grid->addWidget(swatch, n / COLUMNS, n % COLUMNS);
-		m_swatches << swatch;
+		QLabel* heading = new QLabel(isDark ? tr("Dark") : tr("Light"), m_body);
+		heading->setObjectName(QStringLiteral("themeGroup"));
+		QFont font = heading->font();
+		font.setBold(true);
+		heading->setFont(font);
+		rows->addSpacing(8);
+		rows->addWidget(heading);
+
+		QGridLayout* grid = new QGridLayout;
+		grid->setSpacing(8);
+		int n = 0;
+		for (const Theme& scheme : isDark ? dark : light)
+		{
+			grid->addWidget(add(scheme, m_body), n / COLUMNS, n % COLUMNS);
+			++n;
+		}
+		grid->setColumnStretch(COLUMNS, 1);
+		rows->addLayout(grid);
 	}
 
 	setCurrent(was);

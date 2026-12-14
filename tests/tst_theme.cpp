@@ -30,6 +30,7 @@ private slots:
 	void everyTokenResolves();
 	void schemesAreOffered();
 	void everyShippedSchemeIsLegible();
+	void automaticFollowsTheDesktop();
 	void jsonLayersOntoItsBase();
 	void jsonKeepsItsBaseName();
 	void alphaSurvivesARoundTrip();
@@ -178,6 +179,24 @@ void TestTheme::everyShippedSchemeIsLegible()
 				.arg(name, QLatin1String(pair.what)).arg(ratio, 0, 'f', 2)));
 		}
 	}
+}
+
+/* Nothing stored, or "Automatic", is Indigo or Dark as the desktop is; a name is that scheme whatever the desktop. */
+void TestTheme::automaticFollowsTheDesktop()
+{
+	QVERIFY(Qdc::followsDesktop(QString()));
+	QVERIFY(Qdc::followsDesktop(Qdc::AUTOMATIC_THEME));
+	QVERIFY(!Qdc::followsDesktop(QStringLiteral("Forest")));
+
+	const QString expected = Qdc::desktopIsDark() ? QStringLiteral("Dark") : QStringLiteral("Indigo");
+	QCOMPARE(Qdc::themeForChoice(QString()).name, expected);
+	QCOMPARE(Qdc::themeForChoice(Qdc::AUTOMATIC_THEME).name, expected);
+	QCOMPARE(Qdc::themeForChoice(QStringLiteral("Lagoon")).name, QStringLiteral("Lagoon"));
+
+	Qdc::applyThemeChoice(QStringLiteral("Ember"));
+	QCOMPARE(Qdc::theme().name, QStringLiteral("Ember"));
+	Qdc::applyThemeChoice(QString());
+	QCOMPARE(Qdc::theme().name, expected);
 }
 
 void TestTheme::jsonLayersOntoItsBase()

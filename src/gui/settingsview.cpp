@@ -718,13 +718,13 @@ QWidget* Qdc::SettingsView::buildAppearance()
 
 	connect(m_theme, &ThemePicker::chosen, this, [this](const QString& scheme) {
 		m_config->write(S::ThemeName, scheme);
-		if (scheme != theme().name) applyTheme(themeByName(scheme));
+		applyThemeChoice(scheme);
 	});
 
 	m_loaders.push_back([this] {
 		m_theme->setThemes(availableThemes());
 		const QString stored = m_config->read(S::ThemeName);
-		m_theme->setCurrent(stored.isEmpty() ? theme().name : stored);
+		m_theme->setCurrent(followsDesktop(stored) ? AUTOMATIC_THEME : stored);
 	});
 
 	return page;

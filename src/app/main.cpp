@@ -175,8 +175,7 @@ int main(int argc, char** argv)
 	{
 		Qdc::ConfigBridge config(&core);
 
-		const QString chosen = config.read(Qdc::Settings::ThemeName);
-		Qdc::applyTheme(Qdc::themeByName(chosen.isEmpty() ? Qdc::defaultTheme().name : chosen));
+		Qdc::applyThemeChoice(config.read(Qdc::Settings::ThemeName));
 	}
 
 	/* Does nothing unless QDC_THEME_WATCH is set; see watchThemes(). */
