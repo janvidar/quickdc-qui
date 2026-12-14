@@ -1,17 +1,15 @@
 # QuickDC privacy notice (draft)
 
 Draft for quickdc.org, written from what the code and the servers do as of
-December 2026. Items in **[brackets]** are for the owner to fill in or confirm
-before publishing. `docs/distribution.md` holds the technical detail behind each
-section.
+December 2026. Only the date of publication is left to fill in.
+`docs/distribution.md` holds the technical detail behind each section.
 
 ---
 
 ## Who we are
 
-QuickDC is a Direct Connect file-sharing client, developed by
-**[name of the controller]**. For anything in this notice, write to
-**[contact address]**.
+QuickDC is a Direct Connect file-sharing client, developed by the QuickDC
+project. For anything in this notice, write to privacy@quickdc.org.
 
 This notice covers what QuickDC itself sends to servers run for the project:
 `download.quickdc.org`, `drop.quickdc.org` and `crash.quickdc.org`. It also says
@@ -37,8 +35,8 @@ nightly) and platform, and, if there is a newer version, the package.
 
 - **Sent:** the request itself, with a User-Agent of `QuickDC/<version>`. Like any
   web request, it reveals your IP address to the server.
-- **Kept:** **[the download server's web log: whether it records IP addresses, and
-  for how long]**.
+- **Kept:** the web server's log records your IP address, the time and what was
+  fetched. It is kept for 14 days and used only to deal with faults and abuse.
 - **Why:** to keep the program secure and up to date (legitimate interest). Turn it
   off under Settings → Updates.
 
@@ -51,7 +49,7 @@ Settings → Connection.
 
 - **Sent:** the ports to try. The server connects back to your IP address, so it
   necessarily sees it.
-- **Kept:** **[what the DROP server logs, if anything, and for how long]**.
+- **Kept:** nothing. The server keeps no record of who asked.
 - **Why:** to set the connection up so that transfers work (legitimate interest).
   The passive mode, and the advanced mode with the check off, contact no one.
 
@@ -67,7 +65,9 @@ been sent yet.
 
 If you agree, QuickDC creates a random **install ID**. It does not identify you,
 only an installation, and it is how reports from the same installation are told
-apart.
+apart. It stays in QuickDC's settings if you turn reporting off, so reports sent
+after you turn it on again carry the same ID. To start afresh, delete the
+`Install ID` setting under `[Diagnostics]` in QuickDC's configuration file.
 
 **When QuickDC crashes**, it sends:
 
@@ -134,6 +134,12 @@ yourself:
 - other users can see your nickname, share size and the files you share, and the
   ones you exchange files with see your IP address.
 
+Boards work the same way. A post is fetched from the users who hold it, and at
+first that is only its author, so fetching a post tells them that you read it.
+QuickDC fetches posts only when you open them, unless you turn on fetching ahead.
+By default, in hubs kept as favourites, it offers the posts you have read to other
+users.
+
 All of this goes to the hubs and users themselves, not to the QuickDC project.
 Each hub has its own rules.
 
@@ -149,13 +155,12 @@ Under the GDPR you may ask to see, correct or delete the data we hold about you,
 or object to its use. We hold no name, email or IP address, so the only way to find
 your crash reports or usage counts is by your install ID. It is the
 `Install ID` setting under `[Diagnostics]` in QuickDC's configuration file.
-Send it to **[contact address]** and we will send or delete what we hold under it.
-If you think we got this wrong, you may complain to your data protection authority
-**[or name the lead authority, e.g. Datatilsynet]**.
+Send it to privacy@quickdc.org and we will send or delete what we hold under it.
+You may also complain to the data protection authority where you live.
 
 ## Where the servers are
 
-**[hosting provider and the country the servers are in]**
+The servers are run on DigitalOcean, in Frankfurt, Germany, inside the EU.
 
 ## Changes
 

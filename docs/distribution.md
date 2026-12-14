@@ -120,7 +120,7 @@ nginx serves `/web/download.quickdc.org` (`nightly/` and `stable/`), feeds with 
 - **Where reports go:** `QUICKDC_QUI_CRASH_DSN`, from the `QUICKDC_CRASH_DSN` secret in CI. Without it, dumps stay in the local crash database and are never sent.
 - **What a report carries:**
   - the minidump;
-  - the version, channel, OS and a random install ID, created at opt-in and resettable;
+  - the version, channel, OS and a random install ID, created at opt-in and kept if reporting is turned off; deleting the setting makes a new one;
   - for non-fatal errors, a Sentry event with the message and a stack.
 - **On the server:** no IP address is written anywhere, by nginx or by the receiver, and the client sends none.
 - **What a report does not carry:** no logs, chat, nicknames or hub addresses beyond what happens to be in the minidump's memory. The opt-in text says that plainly.
