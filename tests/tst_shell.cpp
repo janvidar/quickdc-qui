@@ -6,6 +6,7 @@
 #include <core/corethread.h>
 #include <core/favourites.h>
 #include <gui/homeview.h>
+#include <gui/hubsview.h>
 #include <gui/mainwindow.h>
 #include <gui/navigationrail.h>
 #include <gui/glyphs.h>
@@ -61,6 +62,9 @@ public:
 void TestShell::initTestCase()
 {
 	QVERIFY2(m_dir.isValid(), "could not create a temporary directory");
+
+	/* Nobody is here to answer whether to join a hub without TLS; a test that asks sets its own. */
+	Qdc::HubsView::setClearTextQuestion([](const QString&) { return true; });
 
 	const QDir dir(m_dir.path());
 	m_thread = new Qdc::CoreThread(this);

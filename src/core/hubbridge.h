@@ -103,6 +103,18 @@ public:
 	 */
 	static QString settingsUrl(const QString& url);
 
+	/** Whether a connection to 'url' carries TLS, which only an adcs address does. */
+	static bool isEncryptedUrl(const QString& url);
+
+	/** Whether 'url' names a hub on this computer: localhost, 127.0.0.0/8 or ::1. */
+	static bool isLoopbackUrl(const QString& url);
+
+	/**
+	 * Neither of those: what is said on the hub, and the password, cross the network
+	 * where anybody on the way can read them. What the warnings go by.
+	 */
+	static bool travelsInTheClear(const QString& url);
+
 	/**
 	 * A message as it has to go on the wire so that no hub reads it as a command.
 	 *

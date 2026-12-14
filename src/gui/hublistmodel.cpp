@@ -4,11 +4,40 @@
 
 #include "hublistmodel.h"
 
+#include "glyphs.h"
 #include "richtext.h"
+#include "theme.h"
 
 #include <core/favourites.h>
+#include <core/hubbridge.h>
 
 #include <QLocale>
+
+namespace {
+
+/** Cached against the theme's name, as the stars are; see star_icon() in favouritedelegate.cpp. */
+QIcon open_padlock()
+{
+	constexpr qreal RATIO = 3.0;
+	constexpr int SIZE = 14;
+
+	static QIcon icon;
+	static QString painted;
+
+	if (painted != Qdc::theme().name || icon.isNull())
+	{
+		const QPixmap pixmap = Qdc::glyph_icon(Qdc::Glyph::LockOpen, Qdc::theme().danger, RATIO, SIZE)
+			.pixmap(QSize(SIZE, SIZE) * RATIO);
+		icon = QIcon();
+		icon.addPixmap(pixmap, QIcon::Normal);
+		icon.addPixmap(pixmap, QIcon::Selected);
+		painted = Qdc::theme().name;
+	}
+
+	return icon;
+}
+
+}
 
 Qdc::HubListModel::HubListModel(Favourites* favourites, QObject* parent)
 	: QAbstractTableModel(parent)
@@ -80,10 +109,19 @@ QVariant Qdc::HubListModel::data(const QModelIndex& index, int role) const
 			 * text would take it back out again - and the pair is then escaped in one
 			 * pass, that newline being the only markup a tooltip of two lines needs.
 			 */
-			return RichText::literalHtml(hub.description.isEmpty()
+			return RichText::literalHtml((hub.description.isEmpty()
 				? RichText::displayText(hub.address)
 				: RichText::displayText(hub.description) + QStringLiteral("\n")
-					+ RichText::displayText(hub.address));
+					+ RichText::displayText(hub.address))
+				+ (HubBridge::travelsInTheClear(hub.address)
+					? QStringLiteral("\n") + tr("Not encrypted: what you say there, and your password, "
+					                           "can be read on the way.")
+					: QString()));
+
+		case Qt::DecorationRole:
+			if (index.column() == NameColumn && HubBridge::travelsInTheClear(hub.address))
+				return open_padlock();
+			return QVariant();
 
 		case Qt::AccessibleTextRole:
 			if (index.column() != FavouriteColumn) break;

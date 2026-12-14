@@ -273,6 +273,7 @@ Qdc::HubPane::HubPane(HubBridge* hub, ConfigBridge* config, QWidget* parent)
 		refreshInfo();
 	});
 
+	header()->setLoopback(HubBridge::isLoopbackUrl(hub->url()));
 	header()->setSecure(hub->isSecure());
 	m_hubStatus = hub->hubStatus();
 	applyNetStatus(hub->netStatus());
@@ -445,6 +446,13 @@ void Qdc::HubPane::sendMessage(const QString& message, bool richText)
 
 void Qdc::HubPane::applyNetStatus(NetStatus status)
 {
+	if (status == NetStatus::Connected && m_netStatus != NetStatus::Connected
+	    && HubBridge::travelsInTheClear(hub()->url()))
+	{
+		postNotice(tr("This hub does not use TLS. What you say here, and your password, "
+		              "can be read on the way."));
+	}
+
 	m_netStatus = status;
 	header()->setNetStatus(status);
 	applySendable();
@@ -791,7 +799,10 @@ void Qdc::HubPane::refreshInfo()
 
 	rows << tr("<b>Users</b><br>%1").arg(m_users->count());
 
-	QString encryption = tr("None");
+	QString encryption = HubBridge::isLoopbackUrl(hub()->url())
+		? tr("None, and none needed: the hub is on this computer")
+		: QStringLiteral("<span style=\"color: %1\">%2</span>")
+			.arg(theme().danger.name(), tr("None - not encrypted"));
 	if (hub()->isSecure() && hub()->tlsCipher().isEmpty())
 		encryption = tr("TLS");
 	else if (hub()->isSecure() && hub()->tlsGroup().isEmpty())
@@ -929,6 +940,7 @@ Qdc::DmPane::DmPane(HubBridge* hub, const UserInfo& user,
 
 	m_netStatus = hub->netStatus();
 	m_hubStatus = hub->hubStatus();
+	header()->setLoopback(HubBridge::isLoopbackUrl(hub->url()));
 	header()->setSecure(hub->isSecure());
 	header()->setNetStatus(m_netStatus);
 	applySendable();

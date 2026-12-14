@@ -10,6 +10,7 @@
 #include "corethread.h"
 
 
+#include <QHostAddress>
 #include <QMetaObject>
 #include <QUrl>
 
@@ -630,4 +631,23 @@ Qdc::LocalHubWatch::LocalHubWatch(CoreThread* thread, QObject* parent)
 	connect(thread->channel(), &CoreChannel::received, this, [this](const QuickDC::Api::Event& event) {
 		if (event.as<QuickDC::Api::Events::LocalHubJoin>()) emit changed();
 	});
+}
+
+bool Qdc::HubBridge::isEncryptedUrl(const QString& url)
+{
+	return QUrl(normalisedUrl(url)).scheme().compare(QLatin1String("adcs"), Qt::CaseInsensitive) == 0;
+}
+
+bool Qdc::HubBridge::isLoopbackUrl(const QString& url)
+{
+	const QString host = QUrl(normalisedUrl(url)).host();
+	if (host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0) return true;
+
+	const QHostAddress address(host);
+	return !address.isNull() && address.isLoopback();
+}
+
+bool Qdc::HubBridge::travelsInTheClear(const QString& url)
+{
+	return !normalisedUrl(url).isEmpty() && !isEncryptedUrl(url) && !isLoopbackUrl(url);
 }

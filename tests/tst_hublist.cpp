@@ -34,6 +34,7 @@
 #include <QTextDocument>
 #include <QHeaderView>
 #include <QTemporaryDir>
+#include <QIcon>
 #include <QTest>
 
 /**
@@ -265,12 +266,12 @@ void TestHubList::theDirectoryIsWhatTheCoreAnnounces()
 {
 	Qdc::HubDirectory watching(m_thread);
 	watching.resetSources();
-	QTRY_COMPARE(watching.sources().size(), 3);
-	QCOMPARE(watching.sources().at(0).url, QStringLiteral("https://dchublist.org/hublist.xml.bz2"));
+	QTRY_COMPARE(watching.sources().size(), 1);
+	QCOMPARE(watching.sources().at(0).url, QStringLiteral("https://hublist.uhub.org/hublist.xml.bz2"));
 
 	/* What the core holds is in a bridge built afterwards from the first moment, without asking. */
 	Qdc::HubDirectory later(m_thread);
-	QCOMPARE(later.sources().size(), 3);
+	QCOMPARE(later.sources().size(), 1);
 	QCOMPARE(later.hubCount(), 0);
 	QVERIFY(!later.isFetching());
 }
@@ -284,10 +285,7 @@ void TestHubList::aRefusedConnectionIsShownAsTheSourcesError()
 {
 	Qdc::HubDirectory directory(m_thread);
 	directory.resetSources();
-	for (const QString& url : {QStringLiteral("https://dchublist.org/hublist.xml.bz2"),
-	                           QStringLiteral("https://te-home.net/?do=hublist&get=hublist.xml.bz2"),
-	                           QStringLiteral("https://hublist.eu/hublist.xml.bz2")})
-		directory.removeSource(url);
+	directory.removeSource(QStringLiteral("https://hublist.uhub.org/hublist.xml.bz2"));
 	QTRY_VERIFY(directory.sources().isEmpty());
 
 	const QString url = QStringLiteral("http://127.0.0.1:1/hublist.xml");
@@ -343,6 +341,17 @@ void TestHubList::theModelSortsOnNumbersAndFiltersOnEveryColumn()
 
 	QCOMPARE(model.rowCount(), 2);
 	QCOMPARE(model.columnCount(), int(Qdc::HubListModel::ColumnCount));
+
+	/* A hub without TLS carries an open padlock and says why; one with TLS neither. */
+	QVERIFY(!model.index(0, Qdc::HubListModel::NameColumn).data(Qt::DecorationRole).value<QIcon>().isNull());
+	QVERIFY(model.index(0, Qdc::HubListModel::NameColumn).data(Qt::ToolTipRole).toString()
+		.contains(QStringLiteral("Not encrypted")));
+	Qdc::HubListEntry secure = small;
+	secure.address = QStringLiteral("adcs://small.example.org:412");
+	model.setHubs({secure});
+	QVERIFY(model.index(0, Qdc::HubListModel::NameColumn).data(Qt::DecorationRole).isNull());
+	QVERIFY(!model.index(0, Qdc::HubListModel::NameColumn).data(Qt::ToolTipRole).toString()
+		.contains(QStringLiteral("Not encrypted")));
 
 	/* A hub with no name of its own is identified by its address. */
 	Qdc::HubListEntry nameless;
@@ -909,7 +918,8 @@ void TestHubList::aVisitedRowIsPlainWhereItsTooltipIsMarkup()
 	const QString tooltip = list->item(0)->toolTip();
 
 	QCOMPARE(tooltip.count(QStringLiteral("<html>")), 1);
-	QCOMPARE(asShown(tooltip), QStringLiteral("dchub://visited.example.org:411"));
+	QCOMPARE(asShown(tooltip), QStringLiteral("dchub://visited.example.org:411\nNot encrypted: what you say "
+	                                          "there, and your password, can be read on the way."));
 }
 
 void TestHubList::theHeaderDrawsAHubsDescriptionAsText()

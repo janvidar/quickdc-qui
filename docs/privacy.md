@@ -120,9 +120,9 @@ They never go around a proxy.
 ### Lists of public hubs - third parties
 
 When you open the list of public hubs and the copy QuickDC holds is older than 12
-hours, it downloads hub lists from `dchublist.org`, `te-home.net` and `hublist.eu`,
-or from lists you have added yourself. These are not run by the project. They see
-your IP address and the User-Agent `QuickDC/<version>`, under their own policies.
+hours, it downloads the hub list from `hublist.uhub.org`, and any lists you have
+added yourself. These are not run by the project. They see your IP address and the
+User-Agent `QuickDC/<version>`, under their own policies.
 
 ### Hubs and other users - third parties
 

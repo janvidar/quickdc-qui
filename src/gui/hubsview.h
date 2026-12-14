@@ -87,9 +87,21 @@ public:
 	/**
 	 * Open a hub, or bring the one already open to the front.
 	 *
-	 * @return false only if the address was unusable.
+	 * A hub whose address is neither adcs nor on this computer is asked about first,
+	 * unless it was allowed for good or is being opened again from the last session.
+	 *
+	 * @return false only if the address was unusable; true also when somebody
+	 *         decided not to join, which isOpen() tells apart.
 	 */
 	bool openHub(const QString& url, bool remember = true);
+
+	bool isOpen(const QString& url);
+
+	/**
+	 * What asks whether to join a hub without TLS, in place of the dialog: for
+	 * tests, which have nobody to answer one. Process-wide; empty puts the dialog back.
+	 */
+	static void setClearTextQuestion(std::function<bool(const QString& url)> question);
 
 	/** Close a hub, its conversations, and its connection. */
 	void closeHub(const QString& url);
@@ -495,6 +507,9 @@ private:
 	 * restore would write a list shorter than the one still being read from.
 	 */
 	bool m_restoring = false;
+
+	/** Whether to go on and join 'url', which travels in the clear: allowed for good, or asked. */
+	bool mayJoinInTheClear(const QString& url);
 
 	/** Hashes and offers a file somebody attached to a message. Made here, because
 	    attaching is not a per hub thing even though it is asked for in a

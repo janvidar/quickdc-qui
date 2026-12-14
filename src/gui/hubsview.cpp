@@ -42,6 +42,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QApplication>
+#include <QCheckBox>
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
@@ -486,6 +487,55 @@ Qdc::HubsView::Entry* Qdc::HubsView::entryFor(HubBridge* bridge)
 	return nullptr;
 }
 
+namespace {
+
+std::function<bool(const QString&)>& clear_text_question()
+{
+	static std::function<bool(const QString&)> question;
+	return question;
+}
+
+const QString JOIN_IN_THE_CLEAR = QStringLiteral("Join without TLS");
+
+}
+
+void Qdc::HubsView::setClearTextQuestion(std::function<bool(const QString& url)> question)
+{
+	clear_text_question() = std::move(question);
+}
+
+bool Qdc::HubsView::isOpen(const QString& url)
+{
+	return entryFor(HubBridge::normalisedUrl(url.trimmed())) != nullptr;
+}
+
+bool Qdc::HubsView::mayJoinInTheClear(const QString& url)
+{
+	const QString group = HubBridge::settingsUrl(url);
+	if (m_config && m_config->getBool(ConfigStore::Session, group, JOIN_IN_THE_CLEAR, false)) return true;
+
+	if (clear_text_question()) return clear_text_question()(url);
+
+	QMessageBox question(QMessageBox::Warning, tr("Join a hub without TLS"),
+		tr("%1 does not use TLS.").arg(RichText::displayText(url)),
+		QMessageBox::NoButton, this);
+	question.setInformativeText(tr("What you say there, and your password, can be read by "
+	                               "anybody on the way between you and the hub."));
+	QPushButton* join = question.addButton(tr("Join anyway"), QMessageBox::AcceptRole);
+	question.addButton(QMessageBox::Cancel);
+	question.setDefaultButton(QMessageBox::Cancel);
+
+	QCheckBox* always = new QCheckBox(tr("Do not ask again for this hub"), &question);
+	if (m_config) question.setCheckBox(always);
+
+	question.exec();
+	if (question.clickedButton() != join) return false;
+
+	if (m_config && always->isChecked())
+		m_config->setBool(ConfigStore::Session, group, JOIN_IN_THE_CLEAR, true);
+	return true;
+}
+
 bool Qdc::HubsView::openHub(const QString& url, bool remember)
 {
 	const QString wanted = url.trimmed();
@@ -505,6 +555,9 @@ bool Qdc::HubsView::openHub(const QString& url, bool remember)
 		showPane(existing->pane);
 		return true;
 	}
+
+	if (!m_restoring && HubBridge::travelsInTheClear(normalised) && !mayJoinInTheClear(normalised))
+		return true;
 
 	addHub(new HubBridge(m_thread, normalised, nullptr, remember), true);
 	saveSession();
@@ -1946,9 +1999,10 @@ void Qdc::HubsView::refreshItem(QTreeWidgetItem* item, ChatPane* pane)
 	}
 
 	const bool secure = bridge->isSecure();
+	const bool loopback = HubBridge::isLoopbackUrl(bridge->url());
 
 	item->setData(NameColumn, LockRole, QVariant::fromValue(
-		row_icon(secure ? Glyph::Lock : Glyph::LockOpen, LOCK_GLYPH, ratio)));
+		row_icon((secure || loopback) ? Glyph::Lock : Glyph::LockOpen, LOCK_GLYPH, ratio)));
 
 	/*
 	 * On the row's own tooltip, since the padlock is painted over the row rather than
@@ -1956,7 +2010,8 @@ void Qdc::HubsView::refreshItem(QTreeWidgetItem* item, ChatPane* pane)
 	 */
 	item->setToolTip(NameColumn, RichText::literalHtml(secure
 		? tr("%1\nEncrypted with TLS").arg(about)
-		: tr("%1\nNot encrypted").arg(about)));
+		: loopback ? tr("%1\nOn this computer, so nothing leaves it").arg(about)
+		           : tr("%1\nNot encrypted").arg(about)));
 }
 
 void Qdc::HubsView::changeEvent(QEvent* event)

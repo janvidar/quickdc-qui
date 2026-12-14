@@ -162,6 +162,9 @@ private slots:
 	void theBandOffersToStopWaitingOnlyWhileThereIsAWait();
 	void pressingReconnectNowAsksTheHub();
 	void thePadlockSaysNothingUntilThereIsAConnection();
+	void aHubOnThisComputerNeedsNoTls();
+	void aHubWithoutTlsIsAskedAboutBeforeJoining();
+	void aHubWithoutTlsIsWarnedOfOnceConnected();
 	void theHubInfoSaysWhatTheTlsSettledOn();
 	void theHeaderNamesTheHubAndKeepsTheAddress();
 	void aHubsOwnDescriptionReachesThePane();
@@ -351,6 +354,9 @@ void TestHubs::writeAndSend(Qdc::Composer* composer, const QString& text)
 void TestHubs::initTestCase()
 {
 	QVERIFY2(m_dir.isValid(), "could not create a temporary directory");
+
+	/* Nobody is here to answer whether to join a hub without TLS; a test that asks sets its own. */
+	Qdc::HubsView::setClearTextQuestion([](const QString&) { return true; });
 
 	const QDir dir(m_dir.path());
 
@@ -2956,6 +2962,106 @@ void TestHubs::aPastedPageArrivesAsPlainTextWhereFormattingCannotBeSent()
 	QVERIFY(!Qdc::RichText::hasMarkup(*edit->document()));
 
 	QGuiApplication::clipboard()->clear();
+}
+
+/* Only adcs carries TLS, and only the loopback is safe without it. */
+void TestHubs::aHubOnThisComputerNeedsNoTls()
+{
+	using Qdc::HubBridge;
+
+	QVERIFY(HubBridge::isEncryptedUrl(QStringLiteral("adcs://hub.example.org:412/?kp=SHA256/ABC")));
+	QVERIFY(!HubBridge::isEncryptedUrl(QStringLiteral("adc://hub.example.org:412")));
+
+	for (const QString& url : {QStringLiteral("adc://127.0.0.1:1511"), QStringLiteral("dchub://localhost"),
+	                           QStringLiteral("127.0.0.53:411"), QStringLiteral("adc://[::1]:1511")})
+	{
+		QVERIFY2(HubBridge::isLoopbackUrl(url), qPrintable(url));
+		QVERIFY2(!HubBridge::travelsInTheClear(url), qPrintable(url));
+	}
+
+	for (const QString& url : {QStringLiteral("adc://hub.example.org:1511"), QStringLiteral("hub.example.org"),
+	                           QStringLiteral("dchub://192.0.2.1:411"), QStringLiteral("adc://localhost.example.org")})
+		QVERIFY2(HubBridge::travelsInTheClear(url), qPrintable(url));
+
+	QVERIFY(!HubBridge::travelsInTheClear(QStringLiteral("adcs://hub.example.org:412")));
+	QVERIFY(!HubBridge::travelsInTheClear(QString()));
+
+	Qdc::HubHeader header;
+	header.setLoopback(true);
+	header.setSecure(false);
+	header.setNetStatus(Qdc::NetStatus::Connected);
+	QLabel* lock = header.findChild<QLabel*>(QStringLiteral("hubPadlock"));
+	QVERIFY(lock);
+	QVERIFY(lock->toolTip().contains(QStringLiteral("on this computer")));
+	QVERIFY(!lock->toolTip().contains(QStringLiteral("not using TLS")));
+}
+
+/* Asked unless the address is adcs, on this computer, or allowed for good; declining opens nothing. */
+void TestHubs::aHubWithoutTlsIsAskedAboutBeforeJoining()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+
+	QStringList asked;
+	Qdc::HubsView::setClearTextQuestion([&asked](const QString& url) { asked << url; return false; });
+
+	const QString plain = QStringLiteral("adc://192.0.2.70:1511");
+	QVERIFY(hubs.openHub(plain));
+	QVERIFY(!hubs.isOpen(plain));
+	QCOMPARE(asked, QStringList{plain});
+
+	asked.clear();
+	QVERIFY(hubs.openHub(QStringLiteral("adcs://192.0.2.71:412")));
+	QVERIFY(hubs.openHub(QStringLiteral("adc://127.0.0.1:1")));
+	QVERIFY(hubs.isOpen(QStringLiteral("adcs://192.0.2.71:412")));
+	QVERIFY(hubs.isOpen(QStringLiteral("adc://127.0.0.1:1")));
+
+	const QString allowed = QStringLiteral("adc://192.0.2.72:1511");
+	config.setBool(Qdc::ConfigStore::Session, Qdc::HubBridge::settingsUrl(allowed),
+	               QStringLiteral("Join without TLS"), true);
+	QVERIFY(hubs.openHub(allowed));
+	QVERIFY(hubs.isOpen(allowed));
+	QVERIFY(asked.isEmpty());
+
+	Qdc::HubsView::setClearTextQuestion([](const QString&) { return true; });
+	QVERIFY(hubs.openHub(plain));
+	QVERIFY(hubs.isOpen(plain));
+
+	config.remove(Qdc::ConfigStore::Session, Qdc::HubBridge::settingsUrl(allowed), QStringLiteral("Join without TLS"));
+}
+
+/* A line in the hub's own chat, and the information panel says so in as many words. */
+void TestHubs::aHubWithoutTlsIsWarnedOfOnceConnected()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.73:1511")));
+
+	Qdc::HubPane* pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(pane && pane->hub());
+	Qdc::ChatModel* model = pane->findChild<Qdc::ChatModel*>();
+	QLabel* info = pane->findChild<QLabel*>(QStringLiteral("hubInfo"));
+	QVERIFY(model && info);
+
+	const auto warnings = [model] {
+		int found = 0;
+		for (int n = 0; n < model->rowCount(); ++n)
+		{
+			const Qdc::ChatMessage line = model->data(model->index(n), Qdc::ChatModel::MessageRole)
+				.value<Qdc::ChatMessage>();
+			if (line.text.contains(QStringLiteral("does not use TLS"))) found++;
+		}
+		return found;
+	};
+
+	QCOMPARE(warnings(), 0);
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), true, false);
+	QTRY_COMPARE(warnings(), 1);
+	QVERIFY(info->text().contains(QStringLiteral("None - not encrypted")));
+
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), true, false);
+	QTest::qWait(50);
+	QCOMPARE(warnings(), 1);
 }
 
 void TestHubs::theHubInfoSaysWhatTheTlsSettledOn()

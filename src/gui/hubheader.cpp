@@ -239,6 +239,12 @@ bool Qdc::HubHeader::isFavourite() const
 	return m_favourite;
 }
 
+void Qdc::HubHeader::setLoopback(bool loopback)
+{
+	m_loopback = loopback;
+	refreshLock();
+}
+
 void Qdc::HubHeader::setSecure(bool secure)
 {
 	m_secure = secure;
@@ -397,16 +403,18 @@ void Qdc::HubHeader::refreshLock()
 	const bool live = m_status == NetStatus::Connected
 		|| m_status == NetStatus::TlsConnected;
 
+	const bool safe = m_secure || m_loopback;
+
 	const QColor colour = !live
 		? theme().contentMuted
-		: (m_secure ? theme().success : theme().danger);
+		: (safe ? theme().success : theme().danger);
 
 	QPixmap pixmap(QSize(GLYPH, GLYPH) * ratio);
 	pixmap.setDevicePixelRatio(ratio);
 	pixmap.fill(Qt::transparent);
 
 	QPainter painter(&pixmap);
-	paint_glyph(painter, (live && m_secure) ? Glyph::Lock : Glyph::LockOpen,
+	paint_glyph(painter, (live && safe) ? Glyph::Lock : Glyph::LockOpen,
 	            QRectF(0, 0, GLYPH, GLYPH), colour);
 	painter.end();
 
@@ -420,8 +428,10 @@ void Qdc::HubHeader::refreshLock()
 		? net_status_text(m_status)
 		: (m_secure
 			? tr("The connection to this hub is encrypted")
-			: tr("This hub is not using TLS. Everything sent to it, including "
-			     "your password, travels in the clear."));
+			: m_loopback
+				? tr("This hub is on this computer. Nothing sent to it leaves it.")
+				: tr("This hub is not using TLS. Everything sent to it, including "
+				     "your password, travels in the clear."));
 
 	m_lock->setToolTip(text.isEmpty() ? tr("Not connected") : text);
 	m_lock->setAccessibleName(m_lock->toolTip());

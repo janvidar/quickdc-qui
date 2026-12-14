@@ -9,6 +9,7 @@
 #include "richtext.h"
 
 #include <core/favourites.h>
+#include <core/hubbridge.h>
 #include <core/hubdirectory.h>
 #include <core/recenthubs.h>
 
@@ -86,6 +87,15 @@ QString format_when(const QDateTime& when)
 QString row_address(const QListWidgetItem* item)
 {
 	return item ? item->data(AddressRole).toString() : QString();
+}
+
+/** A tooltip's second line for a hub that is not encrypted, or nothing. */
+QString clear_text_note(const QString& url)
+{
+	return Qdc::HubBridge::travelsInTheClear(url)
+		? QStringLiteral("\n") + QObject::tr("Not encrypted: what you say there, and your password, "
+		                                      "can be read on the way.")
+		: QString();
 }
 
 /** Secondary, and named so that the stylesheet says which colour that is. */
@@ -725,15 +735,17 @@ void Qdc::HubBrowser::refreshFavourites()
 		const QString name = RichText::displayText(names.value(url));
 		const QString where = RichText::displayText(url);
 
+		const QString label = name.isEmpty() ? where : tr("%1  —  %2").arg(name, where);
+
 		QListWidgetItem* item = new QListWidgetItem(
-			name.isEmpty() ? where : tr("%1  —  %2").arg(name, where),
+			HubBridge::travelsInTheClear(url) ? tr("%1  ·  not encrypted").arg(label) : label,
 			m_favouriteList);
 
 		item->setData(AddressRole, url);
 
 		/* Everything on this tab is one, so the star is the way off it. */
 		item->setData(FavouriteRole, true);
-		item->setToolTip(RichText::literalHtml(where));
+		item->setToolTip(RichText::literalHtml(where + clear_text_note(url)));
 
 		if (url == selected) m_favouriteList->setCurrentItem(item);
 	}
@@ -762,14 +774,15 @@ void Qdc::HubBrowser::refreshRecent()
 		const QString name = RichText::displayText(entry.name);
 		const QString where = RichText::displayText(entry.url);
 
-		const QString label = name.isEmpty()
+		QString label = name.isEmpty()
 			? where : tr("%1  —  %2").arg(name, where);
+		if (HubBridge::travelsInTheClear(entry.url)) label = tr("%1  ·  not encrypted").arg(label);
 
 		QListWidgetItem* item = new QListWidgetItem(
 			tr("%1  ·  %2").arg(label, format_when(entry.visited)), m_recentList);
 
 		item->setData(AddressRole, entry.url);
-		item->setToolTip(RichText::literalHtml(where));
+		item->setToolTip(RichText::literalHtml(where + clear_text_note(entry.url)));
 
 		if (entry.url == selected) m_recentList->setCurrentItem(item);
 	}

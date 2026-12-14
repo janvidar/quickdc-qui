@@ -125,7 +125,7 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, QWidget* parent)
 	 * a favourite expects to happen.
 	 */
 	connect(m_home, &HomeView::hubRequested, this, [this](const QString& url) {
-		if (m_hubs->openHub(url)) showView(m_views.indexOf(m_hubs));
+		if (m_hubs->openHub(url) && m_hubs->isOpen(url)) showView(m_views.indexOf(m_hubs));
 	});
 
 	/*
