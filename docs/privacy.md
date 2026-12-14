@@ -12,7 +12,8 @@ QuickDC is a Direct Connect file-sharing client, developed by the QuickDC
 project. For anything in this notice, write to privacy@quickdc.org.
 
 This notice covers what QuickDC itself sends to servers run for the project:
-`download.quickdc.org`, `drop.quickdc.org` and `crash.quickdc.org`. It also says
+`download.quickdc.org`, `drop.quickdc.org`, `crash.quickdc.org` and
+`hublist.uhub.org`. It also says
 what goes to other parties when you use the program, which we do not control.
 
 ## In short
@@ -117,12 +118,20 @@ Crash reports and update checks use the web proxy set under Settings →
 Connection, if any. Without one set, they use the proxy named in the environment.
 They never go around a proxy.
 
-### Lists of public hubs - third parties
+### List of public hubs - hublist.uhub.org
 
 When you open the list of public hubs and the copy QuickDC holds is older than 12
-hours, it downloads the hub list from `hublist.uhub.org`, and any lists you have
-added yourself. These are not run by the project. They see your IP address and the
-User-Agent `QuickDC/<version>`, under their own policies.
+hours, it downloads the list again.
+
+- **Sent:** the request itself, with a User-Agent of `QuickDC/<version>`. Like any
+  web request, it reveals your IP address to the server.
+- **Kept:** the web server's log records your IP address, the time and what was
+  fetched. It is kept for 14 days and used only to deal with faults and abuse.
+- **Why:** to show you which hubs there are (legitimate interest). QuickDC never
+  fetches it unless you open the list of public hubs.
+
+Lists you add yourself are fetched the same way. Their servers are not run by the
+project, and see your IP address under their own policies.
 
 ### Hubs and other users - third parties
 
