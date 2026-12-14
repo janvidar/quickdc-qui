@@ -161,6 +161,9 @@ Qdc::SettingsView::SettingsView(ConfigBridge* config, Shares* shares, DropBridge
 	connect(m_config, &ConfigBridge::changed, reload, [reload](ConfigStore store, const QString&, const QString&) {
 		if (store == ConfigStore::Application) reload->start();
 	});
+	connect(m_config, &ConfigBridge::connectionModeChanged, this, [this] {
+		if (m_modeUnanswered > 0) --m_modeUnanswered;
+	});
 	connect(m_config, &ConfigBridge::connectionModeChanged, reload, qOverload<>(&QTimer::start));
 	connect(m_config, &ConfigBridge::peerPortChanged, this, &SettingsView::showPeerPort);
 
@@ -410,6 +413,8 @@ QWidget* Qdc::SettingsView::buildConnection()
 	connect(m_forceActive, &QCheckBox::toggled, this, &SettingsView::submitConnectionMode);
 
 	m_loaders.push_back([this] {
+		if (m_modeUnanswered > 0) return;
+
 		const ConnectionMode connection = m_config->connectionMode();
 		m_mode->setCurrentIndex(qMax(0, m_mode->findData(static_cast<int>(connection.mode))));
 		m_useUpnp->setChecked(connection.useUpnp);
@@ -425,7 +430,8 @@ void Qdc::SettingsView::submitConnectionMode()
 
 	/* Always sent: what the core last reported may not include a choice still on its way. */
 	const NetworkMode mode = static_cast<NetworkMode>(m_mode->currentData().toInt());
-	m_config->setConnectionMode(mode, m_useUpnp->isChecked(), m_forceActive->isChecked());
+	if (m_config->setConnectionMode(mode, m_useUpnp->isChecked(), m_forceActive->isChecked()))
+		++m_modeUnanswered;
 }
 
 void Qdc::SettingsView::applyConnectionMode()

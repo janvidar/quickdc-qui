@@ -276,15 +276,15 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 	return port;
 }
 
-void Qdc::ConfigBridge::setConnectionMode(NetworkMode mode, bool useUpnp, bool forceActive)
+bool Qdc::ConfigBridge::setConnectionMode(NetworkMode mode, bool useUpnp, bool forceActive)
 {
-	if (!m_thread) return;
+	if (!m_thread) return false;
 
 	QuickDC::Api::Commands::SetConnectionMode command;
 	command.mode = converted(mode);
 	command.useUpnp = useUpnp;
 	command.forceActive = forceActive;
-	m_thread->submit(command);
+	return m_thread->submit(command);
 }
 
 void Qdc::ConfigBridge::onCoreEvent(const QuickDC::Api::Event& event)

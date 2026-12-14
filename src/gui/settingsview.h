@@ -122,6 +122,9 @@ private:
 	QPushButton* m_renameShare = nullptr;
 
 	bool m_loading = false;
+
+	/* Connection modes sent and not yet answered; until then the core's last word is older than the page. */
+	int m_modeUnanswered = 0;
 };
 
 }

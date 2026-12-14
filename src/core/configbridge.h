@@ -121,9 +121,9 @@ public:
 	/**
 	 * Have the core put 'mode' in force and write the settings it decides;
 	 * 'useUpnp' and 'forceActive' count in advanced only. What it settles on
-	 * arrives through connectionModeChanged().
+	 * arrives through connectionModeChanged(), once for each call that returns true.
 	 */
-	void setConnectionMode(NetworkMode mode, bool useUpnp, bool forceActive);
+	bool setConnectionMode(NetworkMode mode, bool useUpnp, bool forceActive);
 
 	PeerPort peerPort() const;
 

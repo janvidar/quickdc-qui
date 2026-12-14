@@ -69,6 +69,7 @@ private slots:
 	void aModeThatHidesThePortDoesNotRewriteIt();
 	void aModeShowsOnlyThePlumbingItIsAbout();
 	void theSwitchesUnderAdvancedApplyWhenTicked();
+	void aTickOnItsWayIsNotUndoneByAReload();
 	void eachModeSaysInAWordWhatItDoesInstead();
 	void thePageSaysWhichPortIsInUse();
 	void noModeOffersAFieldForTheReachabilityServer();
@@ -1147,6 +1148,38 @@ void TestSettings::theSwitchesUnderAdvancedApplyWhenTicked()
 	QTRY_VERIFY(m_config->getBool(ConfigStore::Application, group, QStringLiteral("UseUPnP"), false));
 
 	view.findChild<QCheckBox*>(QStringLiteral("connectionForceActive"))->setChecked(true);
+	QTRY_VERIFY(m_config->getBool(ConfigStore::Application, group, QStringLiteral("Force active mode"), false));
+	QVERIFY(m_config->getBool(ConfigStore::Application, group, QStringLiteral("UseUPnP"), false));
+
+	m_config->setBool(ConfigStore::Application, group, QStringLiteral("UseUPnP"), false);
+	m_config->setBool(ConfigStore::Application, group, QStringLiteral("Force active mode"), false);
+}
+
+/*
+ * A reload before the core has answered a tick would show what it said before the tick,
+ * and the next tick would send that back. Seen on a loaded Windows runner as UPnP
+ * turned off again by ticking the switch under it.
+ */
+void TestSettings::aTickOnItsWayIsNotUndoneByAReload()
+{
+	using Qdc::ConfigStore;
+	const QString group = QStringLiteral("Network");
+
+	m_config->setString(ConfigStore::Application, group, QStringLiteral("Mode"), QStringLiteral("advanced"));
+	m_config->setBool(ConfigStore::Application, group, QStringLiteral("UseUPnP"), false);
+	m_config->setBool(ConfigStore::Application, group, QStringLiteral("Force active mode"), false);
+
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	settle();
+
+	Qdc::Testing::post(m_thread, [] { QThread::msleep(300); });
+	view.findChild<QCheckBox*>(QStringLiteral("connectionUpnp"))->setChecked(true);
+	view.load();
+	QVERIFY(view.findChild<QCheckBox*>(QStringLiteral("connectionUpnp"))->isChecked());
+	view.findChild<QCheckBox*>(QStringLiteral("connectionForceActive"))->setChecked(true);
+
 	QTRY_VERIFY(m_config->getBool(ConfigStore::Application, group, QStringLiteral("Force active mode"), false));
 	QVERIFY(m_config->getBool(ConfigStore::Application, group, QStringLiteral("UseUPnP"), false));
 
