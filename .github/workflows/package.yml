@@ -105,6 +105,8 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev \
             libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
@@ -642,6 +644,8 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev libssl-dev \
             libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \

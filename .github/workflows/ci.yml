@@ -52,6 +52,8 @@ jobs:
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y ninja-build zlib1g-dev libbz2-dev libssl-dev \
             libgl1-mesa-dev libxkbcommon-x11-0 libfontconfig1 libegl1 desktop-file-utils
@@ -168,6 +170,8 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y ninja-build zlib1g-dev libbz2-dev libssl-dev \
             libgl1-mesa-dev libxkbcommon-x11-0 libfontconfig1 libegl1 desktop-file-utils
@@ -218,6 +222,8 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y ninja-build zlib1g-dev libbz2-dev libssl-dev podman
 
