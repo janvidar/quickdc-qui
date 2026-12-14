@@ -48,7 +48,7 @@ jobs:
       flag: ${{ steps.plan.outputs.flag }}
       channel: ${{ steps.plan.outputs.channel }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - id: plan
         env:
@@ -93,7 +93,7 @@ jobs:
     # older than Debian 13 in both, with its own GCC 13 for std::format.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -114,7 +114,7 @@ jobs:
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-linux-openssl-x64-v1
@@ -189,7 +189,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/linux-x86_64"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: crash-capture-linux-x86_64
@@ -204,13 +204,13 @@ jobs:
           packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/quickdc-qui" "$build/quickdc-qui.debug"
           [ ! -f "$build/src/app/crashpad_handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/src/app/crashpad_handler"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: symbols-linux-x86_64
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-x86_64
           path: |
@@ -223,7 +223,7 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -237,7 +237,7 @@ jobs:
         run: brew install ninja
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-macos-openssl-arm64-x64-13.3-v1
@@ -301,7 +301,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/macos-universal"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: crash-capture-macos-universal
@@ -325,13 +325,13 @@ jobs:
             done
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: symbols-macos-universal
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
           path: |
@@ -344,7 +344,7 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -355,7 +355,7 @@ jobs:
           cache: true
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-${{ runner.os }}-openssl-zlib-bzip2-v1
@@ -370,7 +370,22 @@ jobs:
           [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install -y innosetup
           vcpkg install openssl:x64-windows zlib:x64-windows bzip2:x64-windows
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: MSVC environment
+        shell: pwsh
+        # What ilammy/msvc-dev-cmd did, which has no release on Node 24: vcvars64.bat's
+        # changes to the environment, kept for the steps after this one.
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'no Visual Studio with the C++ tools' }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          if ($LASTEXITCODE) { throw "vcvars64.bat failed: $LASTEXITCODE" }
 
       - name: Build
         shell: bash
@@ -408,7 +423,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/windows-x86_64"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: crash-capture-windows-x86_64
@@ -425,13 +440,13 @@ jobs:
           handler=$(find "$build" -name crashpad_handler.pdb | head -n 1)
           [ -z "$handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$handler"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: symbols-windows-x86_64
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x86_64
           path: |
@@ -453,11 +468,11 @@ jobs:
       CHANNEL: ${{ needs.plan.outputs.channel }}
     steps:
       # The core's tools (sign-feed.sh) are in the quickdc submodule.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -566,11 +581,11 @@ jobs:
       CHANNEL: ${{ needs.plan.outputs.channel }}
       FLAG: ${{ needs.plan.outputs.flag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: symbols-*
           path: symbols
@@ -622,17 +637,17 @@ jobs:
       STACKWALK_VERSION: v0.27.0
       STACKWALK_SHA256: 0020324c54cc359596e927ee907204f4c8d4da6718765536edcabaa1622122ad
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ vars.CRASHD_REPOSITORY }}
           path: crashd
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: crashd/go.mod
           cache: false
@@ -708,7 +723,7 @@ jobs:
           sed -n '/^    stack of /,$p' "$RUNNER_TEMP/report.txt" | sed -n '2,4p' | grep -q 'src/app/main.cpp' \
             || { echo "::error::the top of the stack is not in src/app/main.cpp"; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: crash-e2e
