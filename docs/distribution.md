@@ -326,3 +326,11 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   Tried on Linux with the application itself: direct, through HTTP and SOCKS5
   proxies, and with the proxy down and back. macOS and Windows have not been built
   with it yet, and a package of each wants its handler tried.
+- 2026-12-14, phase 6: the nightly of 5 December built all three packages with the
+  samurai transport, and each one's crash test left a minidump. Its symbols were
+  uploaded and it was published, with feeds signed with ML-DSA-87 as well as
+  Ed25519. `crash.quickdc.org` answers, and the `QUICKDC_CRASH_DSN` secret and the
+  `symbols` environment are in place. quickdc-crashd stays off GitHub for now, so
+  `crash-e2e` is skipped. Only the Linux test client in quickdc-crashd has checked
+  the wire format, and no handler on macOS or Windows has sent a report to a
+  receiver yet: the crash test only looks for the dump.
