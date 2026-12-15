@@ -350,12 +350,13 @@ jobs:
   # hour the job above fails without having run. The same build then runs on an
   # Intel one, which makes both halves of the universal binary as well.
   # A macOS job no machine took is cancelled after a while with no steps run; one a
-  # newer run or a person cancelled has usually started. A cancelled dependency
-  # makes cancelled() true in the jobs after it, hence always() in their conditions.
+  # newer run or a person cancelled has usually started. The API lists it as
+  # cancelled, but what needs sees is not, so this asks; always() lets the jobs
+  # after it run whatever the macOS job's result.
   macos_unacquired:
     name: macos not acquired?
     needs: macos
-    if: ${{ always() && needs.macos.result == 'cancelled' }}
+    if: ${{ always() && needs.macos.result != 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -366,7 +367,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           JOB: macos
+          RESULT: ${{ needs.macos.result }}
         run: |
+          echo "the job ended $RESULT"
           fallback=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
             --jq '.jobs[] | select(.name == env.JOB) | ((.steps | length) == 0 and ((.completed_at | fromdate) - (.created_at | fromdate)) >= 840)')
           echo "fallback=${fallback:-false}" >> "$GITHUB_OUTPUT"
