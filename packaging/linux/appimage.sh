@@ -105,6 +105,10 @@ tar -C "$build" -cJf "$symbols" quickdc-qui.debug
 rm -rf "$appdir"
 cp "$here/app.svg" "$build/$app_id.svg"
 
+# Tor mode's own Tor, beside the program where it is looked for (docs/tor.md).
+mkdir -p "$appdir/usr/bin"
+"$root/packaging/tor/fetch.sh" linux-x86_64 "$appdir/usr/bin/tor"
+
 # No FUSE on a CI runner, so the tools unpack themselves instead of mounting.
 export APPIMAGE_EXTRACT_AND_RUN=1
 export QMAKE="$qmake"

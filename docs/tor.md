@@ -174,11 +174,63 @@ hub has to accept users arriving from the loopback without giving them I4
 
 ## Phase 3: Tor included
 
-Start and manage a `tor` process of our own with its own DataDirectory under
-the profile, as OnionShare and Ricochet do, so Tor mode is one click. Most of
-the work is packaging on three platforms and keeping `tor` updated. Embedding
-Arti (Rust) is the alternative. It is in-process, but brings a Rust toolchain
-into the build.
+Tor mode is one click: QuickDC runs a Tor of its own (`network/torprocess.h`),
+on by default (`[Network] Built-in Tor`). Turned off, the proxy and control
+settings of phases 1 and 2 are used for a Tor already running.
+
+**Which Tor.** The Tor Project's expert bundle, the same `tor` that Tor Browser
+runs, unmodified. `packaging/tor/fetch.sh` downloads it for one platform and
+checks it against a SHA-256 pinned in the script; the pins come from the
+release's `sha256sums-signed-build.txt`, whose signature was checked against
+the Tor Browser Developers key. Each package carries `tor` and the libraries it
+loads, about 10 MB, plus its licences. Left out are the pluggable transports
+(bridges are not offered yet) and the GeoIP files (a client needs them only to
+exclude countries).
+
+| Package | Where | Notes |
+|---|---|---|
+| AppImage | `usr/bin/tor/` | Its OpenSSL and libevent beside it, found by `LD_LIBRARY_PATH`, ahead of QuickDC's own OpenSSL |
+| macOS | `Contents/MacOS/tor/` | `lipo` joins the two architectures; libevent by `@executable_path`; licences in `Contents/Resources/tor-licences` |
+| Windows | `tor\` beside `QuickDC.exe` | A single `tor.exe` |
+
+Distribution packages and Flatpak have none, and say so: Tor mode then needs
+the box unticked and a Tor running. This build of Tor is GPLv3, as QuickDC is.
+
+**How it runs.** A child process, never in-process: a Tor that fails cannot
+take QuickDC down, and it can be started again.
+
+- Its directory is `tor/` in the profile, with `torrc` written afresh at each
+  start, `data/` (0700) for Tor's state, and `tor.log`. What Tor says before
+  its log is open goes to `tor.out`.
+- `SocksPort` and `ControlPort` are `127.0.0.1:auto`. Tor writes the control
+  port to a file, the core reads it, authenticates with the cookie, and asks
+  for the SOCKS port.
+- `TAKEOWNERSHIP` on the control connection, and `__OwningControllerProcess`
+  for the time before it: Tor exits when QuickDC does, however QuickDC ends.
+- Bootstrap progress comes from `STATUS_CLIENT` events. The SOCKS port is given
+  to the routes only at 100%; before that nothing connects ("Tor mode is on and
+  Tor is not connected yet"), and hubs are asked again once it has.
+- The onion service is made through the same Tor, as soon as its control port
+  is open.
+- A Tor that exits or does not open its control port within 30 seconds is
+  reported, and started again 10 seconds later. Leaving Tor mode stops it.
+- `CoreStatus` carries `tor` (off, starting, connecting, ready, failed),
+  `torProgress`, `torSummary` and `torProblem`, shown on the Connection page.
+
+Crash reports are held while QuickDC's own Tor is used: its port is not known
+when the crash handler starts, and it exits with a QuickDC that crashed.
+
+**Tests.** `torprocess.tcc` runs `faketorprogram.cpp` in place of tor. That fake
+takes the same arguments, writes the same files and answers the same control
+commands, including `PROTOCOLINFO` and `ADD_ONION` so that the onion service is
+made through it too. Covered: starting and connecting, the torrc, Tor exiting,
+a missing program, a closed control connection, stopping, and the core running
+it in Tor mode only.
+
+Checked by hand against the real Tor network: a `qdc` core in Tor mode with the
+bundled `tor` connects, makes its onion service, and its own peer port answers
+`CSUP` when dialled at `xxxx.onion:port` through Tor. The AppImage starts the
+`tor` inside it, connects, and Tor exits with it.
 
 ## Phase 4: end-to-end
 
@@ -187,6 +239,9 @@ onion-to-onion and onion-to-clearnet transfers driven by `qdc`.
 
 ## Open questions
 
+- Updating the bundled Tor is a new QuickDC release. Tor Browser's cadence is
+  about monthly; security releases should be followed promptly.
+- Bridges (the pluggable transports) for networks that block Tor.
+
 - The names `ONIO` and `OA`, and whether to propose them to the ADC
   extensions list before others ship anything.
-- Nothing has been tried against a real Tor yet.

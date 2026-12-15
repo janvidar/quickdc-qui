@@ -86,6 +86,9 @@ cp "$exe" "$stage/"
 # The crash handler, beside the program where it is looked for, when it was built in.
 [ -f "$build/src/app/crashpad_handler.exe" ] && cp "$build/src/app/crashpad_handler.exe" "$stage/"
 
+# Tor mode's own Tor, beside the program where it is looked for (docs/tor.md).
+packaging/tor/fetch.sh windows-x86_64 "$stage/tor"
+
 # vcpkg's DLLs (OpenSSL, zlib, bzip2), which its toolchain copied beside the executable.
 cp "$build"/src/app/*.dll "$stage/"
 

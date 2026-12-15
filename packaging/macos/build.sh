@@ -214,6 +214,17 @@ set --
 [ -x "$handler" ] && set -- "-executable=$handler"
 "$macdeployqt" "$app" -always-overwrite ${1+"$@"}
 
+# Tor mode's own Tor, beside the program where it is looked for (docs/tor.md). Only
+# code may be in Contents/MacOS, so its licences go with the other resources.
+case "$arch" in
+	universal) tor_platform=macos-universal ;;
+	arm64)     tor_platform=macos-aarch64 ;;
+	*)         tor_platform=macos-x86_64 ;;
+esac
+"$source_root/packaging/tor/fetch.sh" "$tor_platform" "$app/Contents/MacOS/tor"
+rm -rf "$app/Contents/Resources/tor-licences"
+mv "$app/Contents/MacOS/tor/licences" "$app/Contents/Resources/tor-licences"
+
 #
 # Apple Silicon will not load an unsigned binary at all, and macdeployqt has
 # just rewritten load commands in every framework it copied, which invalidates
@@ -222,6 +233,7 @@ set --
 # the thing runnable on the machine that built it.
 #
 echo "Signing ad-hoc"
+codesign --force --sign - "$app"/Contents/MacOS/tor/*
 codesign --force --deep --sign - "$app"
 codesign --verify --verbose=1 "$app" || {
 	echo "$0: the ad-hoc signature did not verify" >&2
