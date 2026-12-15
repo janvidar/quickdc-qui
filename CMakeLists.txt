@@ -52,6 +52,11 @@ option(QUICKDC_QUI_BUILD_TESTS "Build the quickdc-qui tests" ON)
 # handler (docs/distribution.md). Off unless a package asks for it: it is fetched
 # when on, and a development build has nothing to report to.
 option(QUICKDC_QUI_CRASH_REPORTS "Build in crash reporting (fetches sentry-native)" OFF)
+
+# Tor mode's own Tor beside the program in the build tree, as the packages carry
+# it: the Tor Project's expert bundle, fetched and checked by packaging/tor/fetch.sh.
+# Without it, a build run from the tree has Tor mode only with a Tor already running.
+option(QUICKDC_QUI_BUNDLE_TOR "Put the bundled Tor beside the program in the build tree (downloads it)" OFF)
 set(QUICKDC_QUI_CRASH_DSN "" CACHE STRING "Where crash reports go; empty keeps them on disk")
 
 include(GNUInstallDirs)

@@ -124,3 +124,35 @@ endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(quickdc-qui PRIVATE -Wall -Wextra)
 endif()
+
+# QUICKDC_QUI_BUNDLE_TOR: tor/ beside the executable, where TorProcess::bundled()
+# looks - Contents/MacOS in the bundle. Fetched once per Tor version (--keep).
+if(QUICKDC_QUI_BUNDLE_TOR)
+    if(APPLE)
+        if(CMAKE_OSX_ARCHITECTURES MATCHES ";")
+            set(tor_platform macos-universal)
+        elseif(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64"
+               OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+            set(tor_platform macos-x86_64)
+        else()
+            set(tor_platform macos-aarch64)
+        endif()
+    elseif(WIN32)
+        set(tor_platform windows-x86_64)
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+        set(tor_platform linux-x86_64)
+    endif()
+
+    find_program(QUICKDC_QUI_SH NAMES sh bash DOC "A POSIX shell, for packaging/tor/fetch.sh")
+    if(NOT tor_platform)
+        message(WARNING "QUICKDC_QUI_BUNDLE_TOR: the Tor Project has no expert bundle for ${CMAKE_SYSTEM_PROCESSOR}")
+    elseif(NOT QUICKDC_QUI_SH)
+        message(WARNING "QUICKDC_QUI_BUNDLE_TOR: no sh to run packaging/tor/fetch.sh with")
+    else()
+        add_custom_command(TARGET quickdc-qui POST_BUILD
+            COMMAND ${QUICKDC_QUI_SH} ${PROJECT_SOURCE_DIR}/packaging/tor/fetch.sh --keep
+                    ${tor_platform} $<TARGET_FILE_DIR:quickdc-qui>/tor
+            COMMENT "Tor beside quickdc-qui (${tor_platform})"
+            VERBATIM)
+    endif()
+endif()

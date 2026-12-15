@@ -228,7 +228,9 @@ exclude countries).
 | Windows | `tor\` beside `QuickDC.exe` | A single `tor.exe` |
 
 Distribution packages and Flatpak have none, and say so: Tor mode then needs
-the box unticked and a Tor running. This build of Tor is GPLv3, as QuickDC is.
+the box unticked and a Tor running. Neither does a build run from the build
+tree, unless configured with `-DQUICKDC_QUI_BUNDLE_TOR=ON`, which runs the same
+script after each link (`--keep`: only when the version stamp in `tor/` differs). This build of Tor is GPLv3, as QuickDC is.
 
 **How it runs.** A child process, never in-process: a Tor that fails cannot
 take QuickDC down, and it can be started again.

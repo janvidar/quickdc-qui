@@ -7,7 +7,10 @@
 # licences. Not the pluggable transports (bridges are not offered yet) or the
 # GeoIP files, which a client uses only to exclude countries.
 #
-#   packaging/tor/fetch.sh linux-x86_64|macos-universal|macos-aarch64|macos-x86_64|windows-x86_64 DIR
+#   packaging/tor/fetch.sh [--keep] linux-x86_64|macos-universal|macos-aarch64|macos-x86_64|windows-x86_64 DIR
+#
+# DIR is replaced, and a file "version" in it says what it holds; with --keep, a
+# DIR that already holds this version for this platform is left as it is.
 #
 # Updating: take the new version's sha256sums-signed-build.txt and its .asc from
 # https://dist.torproject.org/torbrowser/VERSION/, check the signature against
@@ -29,10 +32,16 @@ sum_for() {
 	esac
 }
 
-[ $# -eq 2 ] || { echo "usage: $0 PLATFORM DIR" >&2; exit 2; }
+keep=
+[ "${1:-}" = --keep ] && { keep=1; shift; }
+[ $# -eq 2 ] || { echo "usage: $0 [--keep] PLATFORM DIR" >&2; exit 2; }
 platform=$1
 dest=$2
 case "$dest" in ""|/) echo "$0: will not replace '$dest'" >&2; exit 2 ;; esac
+
+if [ -n "$keep" ] && [ "$(cat "$dest/version" 2>/dev/null)" = "$VERSION $platform" ]; then
+	exit 0
+fi
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -109,5 +118,6 @@ done
 find "$dest" -type d -exec chmod 755 {} +
 find "$dest" -type f -exec chmod 644 {} +
 for program in "$dest/tor" "$dest/tor.exe"; do [ -f "$program" ] && chmod 755 "$program"; done
+echo "$VERSION $platform" >"$dest/version"
 
 echo "Tor $VERSION ($platform) in $dest"
