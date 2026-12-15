@@ -13,7 +13,7 @@ add_executable(tst_bridge tst_bridge.cpp)
 target_link_libraries(tst_bridge PRIVATE qdcbridge quickdc::quickdc Qt6::Test)
 
 add_executable(tst_shell tst_shell.cpp)
-target_link_libraries(tst_shell PRIVATE qdcgui quickdc::quickdc Qt6::Test)
+target_link_libraries(tst_shell PRIVATE qdcgui Qt6::Test)
 
 add_executable(tst_hubs tst_hubs.cpp)
 target_link_libraries(tst_hubs PRIVATE qdcgui Qt6::Test)
@@ -25,7 +25,15 @@ add_executable(tst_hublist tst_hublist.cpp)
 target_link_libraries(tst_hublist PRIVATE qdcgui Qt6::Test)
 
 add_executable(tst_settings tst_settings.cpp)
-target_link_libraries(tst_settings PRIVATE qdcgui quickdc::quickdc Qt6::Test)
+target_link_libraries(tst_settings PRIVATE qdcgui Qt6::Test)
+
+# These two hand the bridges events of the core's own Api, so they see its headers.
+# Linked only through qdcgui: naming the core's library a second time is a warning
+# from Apple's linker, and a warning fails the build there.
+foreach(target tst_shell tst_settings)
+    target_include_directories(${target} PRIVATE
+        $<TARGET_PROPERTY:quickdc::quickdc,INTERFACE_INCLUDE_DIRECTORIES>)
+endforeach()
 
 add_executable(tst_search tst_search.cpp)
 target_link_libraries(tst_search PRIVATE qdcgui Qt6::Test)
