@@ -468,6 +468,24 @@ QWidget* Qdc::SettingsView::buildConnection()
 	tor->setToolTip(tr("Where Tor's SOCKS port is: 127.0.0.1:9050 for the Tor service, 127.0.0.1:9150 for Tor Browser"));
 	m_torProxy = tor;
 
+	QLineEdit* control = makeText(page, 255);
+	control->setObjectName(QStringLiteral("connectionTorControl"));
+	control->setPlaceholderText(QString::fromUtf8(S::TorControl.fallback));
+	control->setToolTip(tr("Where Tor's control port is, which makes the onion address: 127.0.0.1:9051 "
+	                       "for the Tor service, 127.0.0.1:9151 for Tor Browser"));
+	m_torControl = control;
+
+	QLineEdit* controlPassword = makeText(page, 255);
+	controlPassword->setObjectName(QStringLiteral("connectionTorControlPassword"));
+	controlPassword->setEchoMode(QLineEdit::Password);
+	controlPassword->setPlaceholderText(tr("None; Tor's cookie file is used"));
+	m_torPassword = controlPassword;
+
+	m_onionAddress = new QLabel(page);
+	m_onionAddress->setObjectName(QStringLiteral("connectionOnionAddress"));
+	m_onionAddress->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	m_onionAddress->setWordWrap(true);
+
 	m_reachability = new ReachabilityPanel(page);
 
 	SettingsSection* how = new SettingsSection(tr("How you connect"), page);
@@ -483,6 +501,9 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_connectionForm->addRow(tr("Port"), portRow);
 	m_connectionForm->addRow(QString(), m_useUpnp);
 	m_connectionForm->addRow(tr("Tor proxy"), tor);
+	m_connectionForm->addRow(tr("Tor control"), control);
+	m_connectionForm->addRow(tr("Control password"), controlPassword);
+	m_connectionForm->addRow(tr("Onion address"), m_onionAddress);
 	reach->body()->addWidget(m_diagram);
 	QLabel* says = makeHint(m_diagram->summary(), page);
 	says->setObjectName(QStringLiteral("connectionDiagramSays"));
@@ -515,6 +536,8 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_loaders.push_back(describeProxy);
 
 	bind(tor, S::TorProxy);
+	bind(control, S::TorControl);
+	bind(controlPassword, S::TorControlPassword);
 	bind(m_port, S::Port);
 	bind(bindTo, S::Bind);
 	bind(address, S::Address);
@@ -561,6 +584,9 @@ void Qdc::SettingsView::applyConnectionMode()
 	m_connectionForm->setRowVisible(m_portRow, advanced);
 	m_connectionForm->setRowVisible(m_useUpnp, advanced);
 	m_connectionForm->setRowVisible(m_torProxy, mode == NetworkMode::Tor);
+	m_connectionForm->setRowVisible(m_torControl, mode == NetworkMode::Tor);
+	m_connectionForm->setRowVisible(m_torPassword, mode == NetworkMode::Tor);
+	m_connectionForm->setRowVisible(m_onionAddress, mode == NetworkMode::Tor);
 	m_advancedMore->setVisible(advanced);
 	m_reachability->setShowPorts(mode != NetworkMode::Passive && mode != NetworkMode::Tor);
 	/* Nothing is checked in Tor mode, and the web proxy gives way to Tor. */
@@ -605,6 +631,13 @@ void Qdc::SettingsView::showPeerPort()
 
 	if (port.bound && port.udp && port.udp != port.bound)
 		m_automaticPort->setText(tr("%1, searches on UDP %2").arg(m_automaticPort->text()).arg(port.udp));
+
+	if (!port.onion.isEmpty())
+		m_onionAddress->setText(QStringLiteral("%1:%2").arg(port.onion).arg(port.onionPort));
+	else if (!port.onionProblem.isEmpty())
+		m_onionAddress->setText(tr("None yet: %1").arg(port.onionProblem));
+	else
+		m_onionAddress->setText(port.bound ? tr("Asking Tor for one...") : tr("None: nothing is listening"));
 
 	if (m_hubPicture) m_hubPicture->setPort(port.bound);
 

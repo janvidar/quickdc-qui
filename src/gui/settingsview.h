@@ -129,6 +129,9 @@ private:
 	QLayout* m_portRow = nullptr;
 	QWidget* m_advancedMore = nullptr;
 	QWidget* m_torProxy = nullptr;
+	QWidget* m_torControl = nullptr;
+	QWidget* m_torPassword = nullptr;
+	QLabel* m_onionAddress = nullptr;
 	QWidget* m_webSection = nullptr;
 	QLabel* m_modeHint = nullptr;
 	QSpinBox* m_port = nullptr;
