@@ -5,8 +5,10 @@
 #include "settingsview.h"
 
 #include "reachabilitypanel.h"
+#include "glyphs.h"
 #include "richtext.h"
 #include "theme.h"
+#include "settingspictures.h"
 #include "settingswidgets.h"
 #include "themepicker.h"
 #include "widgets.h"
@@ -32,9 +34,12 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <limits>
 
 namespace {
 
@@ -103,19 +108,15 @@ Qdc::SettingsView::SettingsView(ConfigBridge* config, Shares* shares, DropBridge
 	m_pages->setFrameShape(QFrame::NoFrame);
 	connect(m_pages, &QListWidget::currentRowChanged, m_stack, &QStackedWidget::setCurrentIndex);
 
+	const bool reports = QApplication::instance() && QApplication::instance()->property("quickdcCrashReports").toBool();
 	addPage(tr("Identity"), buildIdentity());
 	addPage(tr("Connection"), buildConnection());
 	addPage(tr("Local hub"), buildLocalHub());
-	addPage(tr("Transfers"), buildTransfers());
-	addPage(tr("Sharing"), buildSharing());
-	addPage(tr("Chat"), buildChat());
-	addPage(tr("Boards"), buildBoards());
+	addPage(tr("Transfers and sharing"), buildTransfers());
+	addPage(tr("Chat and boards"), buildChat());
 	addPage(tr("Notifications"), buildNotifications());
 	addPage(tr("Appearance"), buildAppearance());
-	addPage(tr("Updates"), buildUpdates());
-	/* Only where the program was built able to report: see src/app/diagnostics.h. */
-	if (QApplication::instance() && QApplication::instance()->property("quickdcCrashReports").toBool())
-		addPage(tr("Diagnostics"), buildDiagnostics());
+	addPage(reports ? tr("Updates and diagnostics") : tr("Updates"), buildUpdates());
 	m_pages->setCurrentRow(0);
 
 	m_status->setObjectName(QStringLiteral("mutedText"));
@@ -292,12 +293,22 @@ QWidget* Qdc::SettingsView::buildIdentity()
 {
 	QWidget* page = new QWidget(this);
 
-	QLineEdit* nickname = makeText(page, 63);
+	ProfilePreview* preview = new ProfilePreview(page);
+
+	QWidget* fields = new QWidget(page);
+	QLineEdit* nickname = makeText(fields, 63);
 	nickname->setObjectName(QStringLiteral("identityNickname"));
-	QLineEdit* description = makeText(page);
+	nickname->setPlaceholderText(QString::fromUtf8(S::Nickname.fallback));
+	QLineEdit* description = makeText(fields);
 	description->setObjectName(QStringLiteral("identityDescription"));
-	QLineEdit* email = makeText(page, 127);
+	QLineEdit* email = makeText(fields, 127);
 	email->setObjectName(QStringLiteral("identityEmail"));
+
+	QFormLayout* form = makeForm(fields);
+	form->setContentsMargins(0, 6, 0, 0);
+	form->addRow(tr("Nickname"), nickname);
+	form->addRow(tr("Description"), description);
+	form->addRow(tr("E-mail"), email);
 
 	m_clientId = new QLabel(page);
 	m_clientId->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -308,11 +319,12 @@ QWidget* Qdc::SettingsView::buildIdentity()
 
 	SettingsSection* profile = new SettingsSection(tr("How others see you"), page,
 		tr("Shown to everyone on the hubs you join. A hub can be given another in its own settings."));
-	profile->form()->addRow(tr("Nickname"), nickname);
-	profile->form()->addRow(tr("Description"), description);
-	profile->form()->addRow(tr("E-mail"), email);
+	profile->body()->addWidget(preview);
+	profile->body()->addWidget(fields);
 
-	SettingsSection* installation = new SettingsSection(tr("This installation"), page);
+	SettingsSection* installation = new SettingsSection(tr("This installation"), page,
+		tr("What hubs and users know this copy of QuickDC by, whatever nickname it uses."));
+	installation->setPicture(sectionPicture(SectionArt::Key));
 	installation->form()->addRow(tr("Client ID"), m_clientId);
 
 	QVBoxLayout* column = stack(page);
@@ -322,6 +334,16 @@ QWidget* Qdc::SettingsView::buildIdentity()
 	bind(nickname, S::Nickname);
 	bind(description, S::Description);
 	bind(email, S::Email);
+
+	const auto showProfile = [preview, nickname, description, email] {
+		const QString name = nickname->text().trimmed();
+		preview->setProfile(name.isEmpty() ? nickname->placeholderText() : name,
+		                    description->text().trimmed(), email->text().trimmed());
+	};
+	for (QLineEdit* field : {nickname, description, email})
+		connect(field, &QLineEdit::textChanged, preview, showProfile);
+	m_loaders.push_back(showProfile);
+
 	m_loaders.push_back([this] {
 		const QString cid = m_config->read(S::ClientId);
 		m_clientId->setText(cid.isEmpty() ? tr("assigned on first connection") : cid);
@@ -529,6 +551,8 @@ void Qdc::SettingsView::showPeerPort()
 		m_automaticPort->setText(QString::number(port.bound));
 	}
 
+	if (m_hubPicture) m_hubPicture->setPort(port.bound);
+
 	if (m_localHubHint)
 		m_localHubHint->setText(port.bound
 			? tr("Anyone who can reach port %1 can join; there is no password.").arg(port.bound)
@@ -589,8 +613,20 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 
 	connect(m_localHub, &QCheckBox::toggled, m_localHubFields, &QWidget::setEnabled);
 
+	m_hubPicture = new HubPicture(page);
+	const auto showHub = [this, name, users] {
+		const QString called = name->text().trimmed();
+		m_hubPicture->setName(called.isEmpty() ? name->placeholderText() : called);
+		m_hubPicture->setCapacity(users->value());
+		m_hubPicture->setRunning(m_localHub->isChecked());
+	};
+	connect(m_localHub, &QCheckBox::toggled, m_hubPicture, showHub);
+	connect(name, &QLineEdit::textChanged, m_hubPicture, showHub);
+	connect(users, &QSpinBox::valueChanged, m_hubPicture, showHub);
+
 	SettingsSection* hub = new SettingsSection(tr("A hub of your own"), page,
 		tr("Others on your network, or anyone who can reach you, can join it and chat and share."));
+	hub->body()->addWidget(m_hubPicture);
 	hub->body()->addWidget(m_localHub);
 	hub->body()->addWidget(m_localHubFields);
 
@@ -608,6 +644,7 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 	bind(linger, S::HubLingerTimeout);
 	bind(sendQueue, S::HubMaxSendQueue, KIB);
 	bind(checkClaims, S::HubCheckClaims);
+	m_loaders.push_back(showHub);
 
 	return page;
 }
@@ -616,12 +653,49 @@ QWidget* Qdc::SettingsView::buildTransfers()
 {
 	QWidget* page = new QWidget(this);
 
+	SettingsSection* speed = new SettingsSection(tr("How fast"), page,
+		tr("All uploads together, and all downloads together, are kept under a limit when one is set. "
+		   "Chat and searches are never slowed."));
+	QHBoxLayout* dials = new QHBoxLayout;
+	dials->setContentsMargins(0, 0, 0, 0);
+	dials->setSpacing(24);
+	dials->addLayout(speedLimit(page, true), 1);
+	dials->addLayout(speedLimit(page, false), 1);
+	speed->body()->addLayout(dials);
+
 	QSpinBox* uploadSlots = makeNumber(page, 0, 999);
 	uploadSlots->setObjectName(QStringLiteral("transfersSlots"));
 	uploadSlots->setToolTip(tr("How many people may download from you at once"));
+	uploadSlots->setSpecialValueText(tr("no limit"));
 	QSpinBox* downloads = makeNumber(page, 1, 999);
 	downloads->setObjectName(QStringLiteral("transfersDownloads"));
 	downloads->setToolTip(tr("How many peers to download from at once"));
+
+	SeatsPicture* uploadSeats = new SeatsPicture(SeatsPicture::Kind::Uploads, page);
+	SeatsPicture* downloadSeats = new SeatsPicture(SeatsPicture::Kind::Downloads, page);
+	connect(uploadSlots, &QSpinBox::valueChanged, uploadSeats, &SeatsPicture::setCount);
+	connect(downloads, &QSpinBox::valueChanged, downloadSeats, &SeatsPicture::setCount);
+
+	const auto beside = [](QSpinBox* number, QWidget* picture) {
+		QHBoxLayout* row = new QHBoxLayout;
+		row->setContentsMargins(0, 0, 0, 0);
+		row->setSpacing(14);
+		row->addWidget(number);
+		row->addWidget(picture, 1);
+		return row;
+	};
+
+	QWidget* more = new QWidget(page);
+	QSpinBox* chunk = makeNumber(more, 64, 65536, tr(" KiB"));
+	chunk->setObjectName(QStringLiteral("transfersChunk"));
+	chunk->setSingleStep(64);
+	chunk->setToolTip(tr("The least asked of a peer at a time; fast peers are asked for more"));
+	makeForm(more)->addRow(tr("Smallest chunk"), chunk);
+
+	SettingsSection* pace = new SettingsSection(tr("At the same time"), page);
+	pace->form()->addRow(tr("Upload slots"), beside(uploadSlots, uploadSeats));
+	pace->form()->addRow(tr("Downloads at once"), beside(downloads, downloadSeats));
+	pace->form()->addRow(advancedSection(more));
 
 	m_downloadDir = makeText(page, 4096);
 	m_downloadDir->setObjectName(QStringLiteral("transfersDirectory"));
@@ -634,37 +708,77 @@ QWidget* Qdc::SettingsView::buildTransfers()
 	directoryRow->addWidget(m_downloadDir);
 	directoryRow->addWidget(browse);
 
-	QWidget* more = new QWidget(page);
-	QSpinBox* chunk = makeNumber(more, 64, 65536, tr(" KiB"));
-	chunk->setObjectName(QStringLiteral("transfersChunk"));
-	chunk->setSingleStep(64);
-	chunk->setToolTip(tr("The least asked of a peer at a time; fast peers are asked for more"));
-	makeForm(more)->addRow(tr("Smallest chunk"), chunk);
-
-	SettingsSection* pace = new SettingsSection(tr("At the same time"), page);
-	pace->form()->addRow(tr("Upload slots"), uploadSlots);
-	pace->form()->addRow(tr("Downloads at once"), downloads);
-	pace->form()->addRow(advancedSection(more));
-
 	SettingsSection* where = new SettingsSection(tr("Where downloads go"), page);
+	where->setPicture(sectionPicture(SectionArt::Downloads));
 	where->form()->addRow(tr("Save downloads to"), directoryRow);
 
 	QVBoxLayout* column = stack(page);
+	column->addWidget(speed);
 	column->addWidget(pace);
 	column->addWidget(where);
+	column->addWidget(buildSharedFolders(page));
 
 	bind(uploadSlots, S::Slots);
 	bind(downloads, S::MaxDownloads);
 	bind(chunk, S::ChunkSize, KIB);
 	bind(m_downloadDir, S::DownloadDirectory);
+	m_loaders.push_back([uploadSlots, uploadSeats, downloads, downloadSeats] {
+		uploadSeats->setCount(uploadSlots->value());
+		downloadSeats->setCount(downloads->value());
+	});
 
 	return page;
 }
 
-QWidget* Qdc::SettingsView::buildSharing()
+QLayout* Qdc::SettingsView::speedLimit(QWidget* page, bool upload)
 {
-	QWidget* page = new QWidget(this);
+	const Settings::Number& setting = upload ? S::UploadLimit : S::DownloadLimit;
 
+	SpeedDial* dial = new SpeedDial(upload, page);
+	QCheckBox* limited = new QCheckBox(upload ? tr("Limit uploads to") : tr("Limit downloads to"), page);
+	limited->setObjectName(upload ? QStringLiteral("transfersLimitUploads") : QStringLiteral("transfersLimitDownloads"));
+	QSpinBox* rate = makeNumber(page, 1, 2000000, tr(" KiB/s"));
+	rate->setObjectName(upload ? QStringLiteral("transfersUploadLimit") : QStringLiteral("transfersDownloadLimit"));
+	rate->setMinimumWidth(110);
+	rate->setValue(1024);
+	rate->setEnabled(false);
+
+	QHBoxLayout* controls = new QHBoxLayout;
+	controls->setContentsMargins(0, 0, 0, 0);
+	controls->addStretch(1);
+	controls->addWidget(limited);
+	controls->addWidget(rate);
+	controls->addStretch(1);
+
+	QVBoxLayout* column = new QVBoxLayout;
+	column->setContentsMargins(0, 0, 0, 0);
+	column->addWidget(dial);
+	column->addLayout(controls);
+
+	const auto shown = [limited, rate] { return limited->isChecked() ? quint64(rate->value()) * KIB : 0; };
+	const auto submit = [this, setting, shown, dial] {
+		dial->setLimit(shown());
+		const int value = int(qMin<quint64>(shown(), std::numeric_limits<int>::max()));
+		if (!m_loading && value != m_config->read(setting)) m_config->write(setting, value);
+	};
+
+	connect(limited, &QCheckBox::toggled, rate, &QWidget::setEnabled);
+	connect(limited, &QCheckBox::toggled, this, submit);
+	connect(rate, &QSpinBox::valueChanged, this, submit);
+
+	m_loaders.push_back([this, setting, limited, rate, dial] {
+		const int stored = qMax(0, m_config->read(setting));
+		limited->setChecked(stored > 0);
+		rate->setEnabled(stored > 0);
+		if (stored > 0 && !rate->hasFocus()) rate->setValue(qMax(1, stored / KIB));
+		dial->setLimit(quint64(stored));
+	});
+
+	return column;
+}
+
+Qdc::SettingsSection* Qdc::SettingsView::buildSharedFolders(QWidget* page)
+{
 	m_shareList = new QListWidget(page);
 	m_shareList->setObjectName(QStringLiteral("sharingFolders"));
 	m_shareList->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -694,13 +808,12 @@ QWidget* Qdc::SettingsView::buildSharing()
 
 	SettingsSection* folders = new SettingsSection(tr("Shared folders"), page,
 		tr("Everyone on the hubs you join can browse and download what is in these folders."));
+	folders->setPicture(sectionPicture(SectionArt::Folder));
 	QHBoxLayout* row = new QHBoxLayout;
 	row->setContentsMargins(0, 0, 0, 0);
 	row->addWidget(m_shareList, 1);
 	row->addLayout(buttons);
 	folders->body()->addLayout(row);
-
-	stack(page)->addWidget(folders);
 
 	if (m_shares)
 	{
@@ -715,65 +828,68 @@ QWidget* Qdc::SettingsView::buildSharing()
 	}
 
 	m_loaders.push_back([this] { refreshShareList(); });
-	return page;
+	return folders;
 }
 
 QWidget* Qdc::SettingsView::buildChat()
 {
 	QWidget* page = new QWidget(this);
 
-	QCheckBox* fetch = new QCheckBox(tr("Fetch pictures sent in chat"), page);
+	ChatPicturePreview* preview = new ChatPicturePreview(page);
+
+	QWidget* fields = new QWidget(page);
+	QCheckBox* fetch = new QCheckBox(tr("Fetch pictures sent in chat"), fields);
 	fetch->setObjectName(QStringLiteral("chatFetch"));
-	QSpinBox* limit = makeNumber(page, 0, 1024, tr(" MiB"));
+	QSpinBox* limit = makeNumber(fields, 0, 1024, tr(" MiB"));
 	limit->setSpecialValueText(tr("no limit"));
 	limit->setToolTip(tr("Larger pictures are left for you to fetch by hand"));
-	QSpinBox* keep = makeNumber(page, 0, 3650, tr(" days"));
+	QSpinBox* keep = makeNumber(fields, 0, 3650, tr(" days"));
 	keep->setSpecialValueText(tr("for ever"));
 
-	SettingsSection* pictures = new SettingsSection(tr("Pictures"), page);
-	pictures->form()->addRow(fetch);
-	pictures->form()->addRow(tr("Fetch pictures up to"), limit);
-	pictures->form()->addRow(tr("Keep pictures I send"), keep);
-	pictures->form()->addRow(makeHint(tr("Fetching a picture tells its sender you are online. Each hub can override this."), page));
+	QFormLayout* form = makeForm(fields);
+	form->addRow(fetch);
+	form->addRow(tr("Fetch pictures up to"), limit);
+	form->addRow(tr("Keep pictures I send"), keep);
+	form->addRow(makeHint(tr("Fetching a picture tells its sender you are online. Each hub can override this."), fields));
 
-	stack(page)->addWidget(pictures);
+	connect(fetch, &QCheckBox::toggled, preview, &ChatPicturePreview::setFetching);
+	connect(fetch, &QCheckBox::toggled, limit, &QWidget::setEnabled);
 
-	bind(fetch, S::ChatMediaFetch);
-	bind(limit, S::ChatMediaLimit, MIB);
-	bind(keep, S::ChatMediaKeepDays);
-
-	return page;
-}
-
-QWidget* Qdc::SettingsView::buildBoards()
-{
-	QWidget* page = new QWidget(this);
+	SettingsSection* pictures = new SettingsSection(tr("Pictures in chat"), page);
+	pictures->body()->addWidget(preview);
+	pictures->body()->addWidget(fields);
 
 	QCheckBox* prefetch = new QCheckBox(tr("Fetch the rest of a thread when I open a post"), page);
 	QCheckBox* serve = new QCheckBox(tr("Offer posts I have read to others"), page);
-	QSpinBox* keep = makeNumber(page, 0, 3650, tr(" days"));
-	keep->setSpecialValueText(tr("for ever"));
+	QSpinBox* keepPosts = makeNumber(page, 0, 3650, tr(" days"));
+	keepPosts->setSpecialValueText(tr("for ever"));
 	QSpinBox* cache = makeNumber(page, 0, 2047, tr(" MiB"));
 	cache->setObjectName(QStringLiteral("boardsCache"));
 	cache->setSpecialValueText(tr("no limit"));
 
-	SettingsSection* reading = new SettingsSection(tr("Reading and offering"), page,
+	SettingsSection* reading = new SettingsSection(tr("Boards"), page,
 		tr("Opening or offering a post can tell others you have read it. Each hub can override this."));
+	reading->setPicture(sectionPicture(SectionArt::Board));
 	reading->form()->addRow(prefetch);
 	reading->form()->addRow(serve);
-
-	SettingsSection* keeping = new SettingsSection(tr("Keeping posts"), page);
-	keeping->form()->addRow(tr("Keep posts for"), keep);
-	keeping->form()->addRow(tr("Keep at most"), cache);
+	reading->form()->addRow(tr("Keep posts for"), keepPosts);
+	reading->form()->addRow(tr("Keep at most"), cache);
 
 	QVBoxLayout* column = stack(page);
+	column->addWidget(pictures);
 	column->addWidget(reading);
-	column->addWidget(keeping);
 
+	bind(fetch, S::ChatMediaFetch);
+	bind(limit, S::ChatMediaLimit, MIB);
+	bind(keep, S::ChatMediaKeepDays);
 	bind(prefetch, S::BoardPrefetch);
 	bind(serve, S::BoardServe);
-	bind(keep, S::BoardKeepDays);
+	bind(keepPosts, S::BoardKeepDays);
 	bind(cache, S::BoardCache, MIB);
+	m_loaders.push_back([fetch, preview, limit] {
+		preview->setFetching(fetch->isChecked());
+		limit->setEnabled(fetch->isChecked());
+	});
 
 	return page;
 }
@@ -784,18 +900,20 @@ QWidget* Qdc::SettingsView::buildNotifications()
 
 	SettingsSection* when = new SettingsSection(tr("Tell me when"), page,
 		tr("Never for the conversation or board you are looking at."));
-	const struct { const Settings::Flag& setting; QString name; QString what; const char* object; } events[] = {
+	when->setPicture(sectionPicture(SectionArt::Bell));
+	const struct { const Settings::Flag& setting; QString name; QString what; const char* object; Glyph glyph; } events[] = {
 		{S::NotifyPrivate, tr("Someone sends me a private message"),
-		 tr("On any hub you are in."), "notifyPrivate"},
+		 tr("On any hub you are in."), "notifyPrivate", Glyph::Person},
 		{S::NotifyMention, tr("Someone mentions my nickname"),
-		 tr("Your nickname said in a hub's chat, by anyone but you."), "notifyMention"},
+		 tr("Your nickname said in a hub's chat, by anyone but you."), "notifyMention", Glyph::People},
 		{S::NotifyBoardPost, tr("Someone posts on a board"),
-		 tr("A new post on any board you have open."), "notifyBoardPost"},
+		 tr("A new post on any board you have open."), "notifyBoardPost", Glyph::Board},
 	};
 	for (const auto& event : events)
 	{
 		QCheckBox* box = new QCheckBox(event.name, page);
 		box->setObjectName(QLatin1String(event.object));
+		box->setIcon(glyph_icon(event.glyph, theme().accent, devicePixelRatioF()));
 		QLabel* what = makeHint(event.what, page);
 		what->setContentsMargins(24, 0, 0, 4);
 		when->body()->addWidget(box);
@@ -821,16 +939,28 @@ QWidget* Qdc::SettingsView::buildNotifications()
 	test->setObjectName(QStringLiteral("notifyTest"));
 	connect(test, &QPushButton::clicked, this, &SettingsView::testNotificationRequested);
 
+	NotificationPreview* preview = new NotificationPreview(page);
+	how->body()->addWidget(preview);
 	for (QCheckBox* box : {desktop, sound, attention, text, front}) how->body()->addWidget(box);
 	how->body()->addWidget(test, 0, Qt::AlignLeft);
 
 	connect(desktop, &QCheckBox::toggled, text, &QWidget::setEnabled);
+	connect(desktop, &QCheckBox::toggled, preview, &NotificationPreview::setDesktop);
+	connect(text, &QCheckBox::toggled, preview, &NotificationPreview::setShowText);
+	connect(sound, &QCheckBox::toggled, preview, &NotificationPreview::setSound);
+	connect(attention, &QCheckBox::toggled, preview, &NotificationPreview::setAttention);
 
 	bind(desktop, S::NotifyDesktop);
 	bind(sound, S::NotifySound);
 	bind(attention, S::NotifyAttention);
 	bind(text, S::NotifyShowText);
 	bind(front, S::NotifyInFront);
+	m_loaders.push_back([preview, desktop, text, sound, attention] {
+		preview->setDesktop(desktop->isChecked());
+		preview->setShowText(text->isChecked());
+		preview->setSound(sound->isChecked());
+		preview->setAttention(attention->isChecked());
+	});
 
 	QVBoxLayout* column = stack(page);
 	column->addWidget(when);
@@ -876,8 +1006,16 @@ QWidget* Qdc::SettingsView::buildUpdates()
 		tr("QuickDC looks for a new version a few minutes after it starts and once a day "
 		   "after that, and fetches it quietly. It is put in place when you quit, or at "
 		   "once with the Restart button that appears on the left."));
-	updates->form()->addRow(enabled);
-	updates->form()->addRow(tr("Version"), new QLabel(QApplication::applicationVersion(), page));
+
+	m_updatePicture = new UpdatePicture(page);
+
+	QLabel* version = new QLabel(tr("QuickDC %1").arg(QApplication::applicationVersion()), page);
+	version->setObjectName(QStringLiteral("updateVersion"));
+	version->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	QFont big = version->font();
+	big.setPointSize(big.pointSize() + 2);
+	big.setBold(true);
+	version->setFont(big);
 
 	m_updateState = makeHint(QString(), page);
 	m_updateState->setObjectName(QStringLiteral("updateState"));
@@ -887,13 +1025,27 @@ QWidget* Qdc::SettingsView::buildUpdates()
 		if (m_updates) m_updates->checkNow();
 	});
 
-	QHBoxLayout* check = new QHBoxLayout;
-	check->setContentsMargins(0, 0, 0, 0);
-	check->addWidget(m_checkUpdates);
-	check->addWidget(m_updateState, 1);
-	updates->body()->addLayout(check);
+	QVBoxLayout* words = new QVBoxLayout;
+	words->setContentsMargins(0, 0, 0, 0);
+	words->setSpacing(4);
+	words->addWidget(version);
+	words->addWidget(m_updateState);
 
-	stack(page)->addWidget(updates);
+	QHBoxLayout* status = new QHBoxLayout;
+	status->setContentsMargins(0, 6, 0, 6);
+	status->setSpacing(14);
+	status->addWidget(m_updatePicture);
+	status->addLayout(words, 1);
+	status->addWidget(m_checkUpdates, 0, Qt::AlignVCenter);
+
+	updates->body()->addLayout(status);
+	updates->body()->addWidget(enabled);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(updates);
+	/* Only where the program was built able to report: see src/app/diagnostics.h. */
+	if (QApplication::instance() && QApplication::instance()->property("quickdcCrashReports").toBool())
+		column->addWidget(buildDiagnostics(page));
 
 	bind(enabled, S::UpdatesEnabled);
 	showUpdateState();
@@ -917,6 +1069,7 @@ void Qdc::SettingsView::showUpdateState()
 	const QString detail = m_updates ? m_updates->detail() : QString();
 
 	m_checkUpdates->setEnabled(m_updates && state != State::Checking && state != State::Fetching);
+	m_updatePicture->setState(state);
 
 	switch (state)
 	{
@@ -931,22 +1084,19 @@ void Qdc::SettingsView::showUpdateState()
 	}
 }
 
-QWidget* Qdc::SettingsView::buildDiagnostics()
+Qdc::SettingsSection* Qdc::SettingsView::buildDiagnostics(QWidget* page)
 {
-	QWidget* page = new QWidget(this);
-
 	QCheckBox* enabled = new QCheckBox(tr("Send crash reports and a daily count of use"), page);
 	enabled->setObjectName(QStringLiteral("diagnosticsEnabled"));
 
 	SettingsSection* reports = new SettingsSection(tr("Crash reports"), page,
 		tr("Nothing you share, say or search for is sent on purpose. Turning this off "
 		   "deletes the reports not yet sent."));
+	reports->setPicture(sectionPicture(SectionArt::Shield));
 	reports->form()->addRow(enabled);
 
-	stack(page)->addWidget(reports);
-
 	bind(enabled, S::DiagnosticsEnabled);
-	return page;
+	return reports;
 }
 
 void Qdc::SettingsView::load()
@@ -971,6 +1121,7 @@ void Qdc::SettingsView::refreshShareList()
 	{
 		QListWidgetItem* item = new QListWidgetItem(
 			QStringLiteral("%1  —  %2").arg(folder.name, folder.path), m_shareList);
+		item->setIcon(style()->standardIcon(QStyle::SP_DirIcon));
 
 		/* A tooltip is drawn as markup, and a folder name with an angle bracket should read as typed. */
 		item->setToolTip(RichText::literalHtml(tr("Shown to others as '%1'\n%2")

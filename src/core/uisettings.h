@@ -40,6 +40,8 @@ extern const Flag   UseUpnp;
 extern const Number Slots;
 extern const Number MaxDownloads;
 extern const Number ChunkSize;
+extern const Number UploadLimit;
+extern const Number DownloadLimit;
 extern const Text   DownloadDirectory;
 extern const Flag   HubEnabled;
 extern const Text   HubName;

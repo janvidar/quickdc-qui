@@ -66,6 +66,8 @@ add_library(qdcgui STATIC
     searchmodel.h
     searchview.cpp
     searchview.h
+    settingspictures.cpp
+    settingspictures.h
     settingsview.cpp
     settingsview.h
     settingswidgets.cpp

@@ -28,6 +28,9 @@ namespace Qdc {
 
 class ChoiceCards;
 class ConnectionDiagram;
+class HubPicture;
+class SettingsSection;
+class UpdatePicture;
 class ThemePicker;
 
 class ConfigBridge;
@@ -67,13 +70,14 @@ private:
 	static QString webProxyHint(const QString& proxy);
 	QWidget* buildLocalHub();
 	QWidget* buildTransfers();
-	QWidget* buildSharing();
+	/** One direction's speed limit: its dial, and the switch and figure under it. */
+	QLayout* speedLimit(QWidget* page, bool upload);
+	SettingsSection* buildSharedFolders(QWidget* page);
 	QWidget* buildChat();
-	QWidget* buildBoards();
 	QWidget* buildNotifications();
 	QWidget* buildAppearance();
 	QWidget* buildUpdates();
-	QWidget* buildDiagnostics();
+	SettingsSection* buildDiagnostics(QWidget* page);
 
 	void addPage(const QString& name, QWidget* content);
 
@@ -129,12 +133,14 @@ private:
 	QCheckBox* m_localHub = nullptr;
 	QWidget* m_localHubFields = nullptr;
 	QLabel* m_localHubHint = nullptr;
+	HubPicture* m_hubPicture = nullptr;
 
 	QLineEdit* m_downloadDir = nullptr;
 	ThemePicker* m_theme = nullptr;
 
 	UpdateBridge* m_updates = nullptr;
 	QLabel* m_updateState = nullptr;
+	UpdatePicture* m_updatePicture = nullptr;
 	QPushButton* m_checkUpdates = nullptr;
 
 	QListWidget* m_shareList = nullptr;

@@ -10,6 +10,7 @@
 #include <core/shares.h>
 #include <core/testing.h>
 #include <gui/reachabilitypanel.h>
+#include <gui/settingspictures.h>
 #include <gui/settingsview.h>
 #include <gui/theme.h>
 #include <gui/settingswidgets.h>
@@ -97,6 +98,8 @@ private slots:
 	void notificationsAreKeptAndCanBeTried();
 	void theDiagramDrawsWhatWasMeasured();
 	void updatesCanBeCheckedForAndSayWhereTheyStand();
+	void transferSpeedsAreLimitedInBytesASecond();
+	void thePicturesFollowWhatThePageSays();
 
 private:
 	QString scratch(const QString& name) const;
@@ -1307,10 +1310,10 @@ void TestSettings::thePagesThatDiscloseSaySoInOneLine()
 	settle();
 	Qdc::SettingsView view(m_config, &shares);
 
-	openPage(view, QStringLiteral("Boards"));
+	openPage(view, QStringLiteral("Chat and boards"));
 	QVERIFY(visibleText(view).contains(QStringLiteral("can tell others you have read it")));
 
-	openPage(view, QStringLiteral("Chat"));
+	openPage(view, QStringLiteral("Chat and boards"));
 	QVERIFY(visibleText(view).contains(QStringLiteral("tells its sender you are online")));
 
 	openPage(view, QStringLiteral("Local hub"));
@@ -1460,6 +1463,95 @@ void TestSettings::updatesCanBeCheckedForAndSayWhereTheyStand()
 	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateCurrent{"1.0.0", "1.0.0"}));
 	QCOMPARE(updates.state(), Qdc::UpdateBridge::State::Ready);
 	QCOMPARE(updates.readyVersion(), QStringLiteral("9.9.9"));
+	QCOMPARE(view.findChild<Qdc::UpdatePicture*>()->summary(), QStringLiteral("Ready to restart"));
+}
+
+/* Off until ticked; the core reads bytes a second for all transfers in a direction, 0 for none. */
+void TestSettings::transferSpeedsAreLimitedInBytesASecond()
+{
+	using Qdc::ConfigStore;
+	m_config->setNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Upload limit"), 0);
+	m_config->setNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Download limit"), 0);
+
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Transfers and sharing"));
+
+	QCheckBox* limitUploads = view.findChild<QCheckBox*>(QStringLiteral("transfersLimitUploads"));
+	QSpinBox* uploadRate = view.findChild<QSpinBox*>(QStringLiteral("transfersUploadLimit"));
+	Qdc::SpeedDial* uploadDial = view.findChild<Qdc::SpeedDial*>(QStringLiteral("uploadDial"));
+	QVERIFY(limitUploads && uploadRate && uploadDial);
+	QVERIFY(!limitUploads->isChecked());
+	QVERIFY(!uploadRate->isEnabled());
+	QCOMPARE(uploadDial->limit(), quint64(0));
+
+	limitUploads->setChecked(true);
+	settle();
+	QCOMPARE(m_config->getNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Upload limit")),
+	         uploadRate->value() * 1024);
+
+	uploadRate->setValue(256);
+	settle();
+	QCOMPARE(m_config->getNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Upload limit")), 256 * 1024);
+	QCOMPARE(uploadDial->limit(), quint64(256 * 1024));
+	QVERIFY(uploadDial->summary().contains(QStringLiteral("no faster than")));
+
+	limitUploads->setChecked(false);
+	settle();
+	QCOMPARE(m_config->getNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Upload limit")), 0);
+	QCOMPARE(uploadDial->summary(), QStringLiteral("Uploads are not limited."));
+
+	/* Set from elsewhere, it shows here. */
+	m_config->setNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Download limit"), 512 * 1024);
+	QCheckBox* limitDownloads = view.findChild<QCheckBox*>(QStringLiteral("transfersLimitDownloads"));
+	QTRY_VERIFY(limitDownloads->isChecked());
+	QCOMPARE(view.findChild<QSpinBox*>(QStringLiteral("transfersDownloadLimit"))->value(), 512);
+	QCOMPARE(view.findChild<Qdc::SpeedDial*>(QStringLiteral("downloadDial"))->limit(), quint64(512 * 1024));
+
+	m_config->setNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Download limit"), 0);
+	settle();
+}
+
+/* Each picture is drawn from the fields beside it, as they are typed and ticked. */
+void TestSettings::thePicturesFollowWhatThePageSays()
+{
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+
+	openPage(view, QStringLiteral("Identity"));
+	QLineEdit* nickname = view.findChild<QLineEdit*>(QStringLiteral("identityNickname"));
+	nickname->setText(QStringLiteral("periwinkle"));
+	QVERIFY(view.findChild<Qdc::ProfilePreview*>()->summary().contains(QStringLiteral("periwinkle")));
+
+	openPage(view, QStringLiteral("Local hub"));
+	QCheckBox* hub = view.findChild<QCheckBox*>(QStringLiteral("localHubEnabled"));
+	Qdc::HubPicture* hubPicture = view.findChild<Qdc::HubPicture*>();
+	QCOMPARE(hubPicture->summary().contains(QStringLiteral("is running")), hub->isChecked());
+
+	openPage(view, QStringLiteral("Transfers and sharing"));
+	QSpinBox* uploadSlots = view.findChild<QSpinBox*>(QStringLiteral("transfersSlots"));
+	uploadSlots->setValue(7);
+	QCOMPARE(view.findChild<Qdc::SeatsPicture*>(QStringLiteral("uploadSeats"))->count(), 7);
+
+	openPage(view, QStringLiteral("Chat and boards"));
+	QCheckBox* fetch = view.findChild<QCheckBox*>(QStringLiteral("chatFetch"));
+	Qdc::ChatPicturePreview* picture = view.findChild<Qdc::ChatPicturePreview*>();
+	fetch->setChecked(false);
+	QVERIFY(picture->summary().contains(QStringLiteral("waits for you")));
+	fetch->setChecked(true);
+	QVERIFY(picture->summary().contains(QStringLiteral("shows as it arrives")));
+
+	openPage(view, QStringLiteral("Notifications"));
+	QCheckBox* desktop = view.findChild<QCheckBox*>(QStringLiteral("notifyDesktop"));
+	Qdc::NotificationPreview* toast = view.findChild<Qdc::NotificationPreview*>();
+	desktop->setChecked(true);
+	QVERIFY(toast->summary().contains(QStringLiteral("a notification")));
+	desktop->setChecked(false);
+	QVERIFY(!toast->summary().contains(QStringLiteral("a notification")));
+	desktop->setChecked(true);
+	settle();
 }
 
 QTEST_MAIN(TestSettings)

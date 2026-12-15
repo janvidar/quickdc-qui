@@ -18,6 +18,7 @@
 
 class QButtonGroup;
 class QFormLayout;
+class QHBoxLayout;
 class QLabel;
 class QVBoxLayout;
 
@@ -36,9 +37,13 @@ public:
 	/** Anything that is not a row of the form, under it. */
 	QVBoxLayout* body() const { return m_body; }
 
+	/** A small picture of what the section is about, beside its title. */
+	void setPicture(std::function<void(QPainter&, const QRectF&, const Theme&)> picture);
+
 private:
 	QFormLayout* m_form;
 	QVBoxLayout* m_body;
+	QHBoxLayout* m_header;
 };
 
 /** A small picture for a choice, painted in the theme in force. */

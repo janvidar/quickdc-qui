@@ -41,11 +41,22 @@ Qdc::SettingsSection::SettingsSection(const QString& title, QWidget* parent, con
 	heading->setObjectName(QStringLiteral("settingsSectionTitle"));
 	heading->setFont(scaled(heading->font(), 1, true));
 
+	QVBoxLayout* titles = new QVBoxLayout;
+	titles->setContentsMargins(0, 0, 0, 0);
+	titles->setSpacing(8);
+	titles->addWidget(heading);
+	if (!description.isEmpty()) titles->addWidget(makeNote(description, this));
+	titles->addStretch(1);
+
+	m_header = new QHBoxLayout;
+	m_header->setContentsMargins(0, 0, 0, 0);
+	m_header->setSpacing(14);
+	m_header->addLayout(titles, 1);
+
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(18, 14, 18, 16);
 	layout->setSpacing(8);
-	layout->addWidget(heading);
-	if (!description.isEmpty()) layout->addWidget(makeNote(description, this));
+	layout->addLayout(m_header);
 
 	m_form->setContentsMargins(0, 4, 0, 0);
 	m_form->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
@@ -56,6 +67,45 @@ Qdc::SettingsSection::SettingsSection(const QString& title, QWidget* parent, con
 	m_body->setContentsMargins(0, 0, 0, 0);
 	m_body->setSpacing(8);
 	layout->addLayout(m_body);
+}
+
+namespace {
+
+/* A section's picture, on a tile of its own. */
+class PictureTile final : public QWidget {
+public:
+	PictureTile(Qdc::ChoicePicture picture, QWidget* parent)
+		: QWidget(parent)
+		, m_picture(std::move(picture))
+	{
+		setObjectName(QStringLiteral("sectionPicture"));
+		setFixedSize(56, 48);
+	}
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		painter.setRenderHint(QPainter::Antialiasing);
+		const Qdc::Theme& t = Qdc::theme();
+		const QRectF tile = QRectF(rect()).adjusted(1, 1, -1, -1);
+		painter.setPen(Qt::NoPen);
+		painter.setBrush(t.contentAlt);
+		painter.drawRoundedRect(tile, t.radiusLarge, t.radiusLarge);
+		painter.save();
+		m_picture(painter, tile, t);
+		painter.restore();
+	}
+
+private:
+	Qdc::ChoicePicture m_picture;
+};
+
+}
+
+void Qdc::SettingsSection::setPicture(ChoicePicture picture)
+{
+	m_header->addWidget(new PictureTile(std::move(picture), this), 0, Qt::AlignTop);
 }
 
 Qdc::ChoiceCard::ChoiceCard(int value, const QString& title, const QString& description,
