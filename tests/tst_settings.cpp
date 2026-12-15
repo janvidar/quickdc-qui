@@ -3,6 +3,8 @@
  */
 
 #include <core/configbridge.h>
+#include <core/updatebridge.h>
+#include <api/protocol.h>
 #include <core/corethread.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
@@ -94,6 +96,7 @@ private slots:
 	void aThemeIsChosenFromItsPreview();
 	void notificationsAreKeptAndCanBeTried();
 	void theDiagramDrawsWhatWasMeasured();
+	void updatesCanBeCheckedForAndSayWhereTheyStand();
 
 private:
 	QString scratch(const QString& name) const;
@@ -1418,6 +1421,45 @@ void TestSettings::theDiagramDrawsWhatWasMeasured()
 
 	diagram.setMode(Qdc::NetworkMode::Passive, false);
 	QCOMPARE(diagram.inbound(), Inbound::Refused);
+}
+
+void TestSettings::updatesCanBeCheckedForAndSayWhereTheyStand()
+{
+	Qdc::Shares shares(m_thread);
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Updates"));
+
+	QPushButton* check = view.findChild<QPushButton*>(QStringLiteral("checkForUpdates"));
+	QLabel* state = view.findChild<QLabel*>(QStringLiteral("updateState"));
+	QVERIFY(check);
+	QVERIFY(state);
+
+	/* Nothing to check with: the button cannot do anything. */
+	QVERIFY(!check->isEnabled());
+
+	/* This build has no channel, or updates are off; either way the core says it cannot. */
+	Qdc::UpdateBridge updates(m_thread);
+	view.setUpdates(&updates);
+	QVERIFY(check->isEnabled());
+	QTest::mouseClick(check, Qt::LeftButton);
+	QTRY_COMPARE(updates.state(), Qdc::UpdateBridge::State::Failed);
+	QVERIFY2(state->text().startsWith(QStringLiteral("Could not check")), qPrintable(state->text()));
+	QVERIFY(check->isEnabled());
+
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateCurrent{"1.0.0", "1.0.0"}));
+	QCOMPARE(state->text(), QStringLiteral("Up to date."));
+
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateAvailable{"9.9.9"}));
+	QVERIFY(!check->isEnabled());
+	QVERIFY(state->text().contains(QStringLiteral("9.9.9")));
+
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateReady{"9.9.9", "/nowhere"}));
+	QVERIFY(state->text().contains(QStringLiteral("is ready")));
+
+	/* A later scheduled check does not take the ready one away. */
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateCurrent{"1.0.0", "1.0.0"}));
+	QCOMPARE(updates.state(), Qdc::UpdateBridge::State::Ready);
+	QCOMPARE(updates.readyVersion(), QStringLiteral("9.9.9"));
 }
 
 QTEST_MAIN(TestSettings)

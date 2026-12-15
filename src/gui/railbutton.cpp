@@ -61,6 +61,13 @@ void Qdc::RailButton::setBadgeCount(int count)
 	update();
 }
 
+void Qdc::RailButton::setProminent(bool prominent)
+{
+	m_prominent = prominent;
+	setCheckable(!prominent);
+	update();
+}
+
 int Qdc::RailButton::badgeCount() const
 {
 	return m_badgeCount;
@@ -123,7 +130,17 @@ void Qdc::RailButton::paintEvent(QPaintEvent*)
 	 * pointer. Taken from the theme rather than the palette: the rail is its own
 	 * surface and the palette describes the content area.
 	 */
-	if (selected || (underMouse() && isEnabled()))
+	if (m_prominent)
+	{
+		QColor fill = scheme.notification;
+		if (underMouse() && isEnabled()) fill = fill.lighter(112);
+		if (isDown()) fill = fill.darker(110);
+		painter.setPen(Qt::NoPen);
+		painter.setBrush(fill);
+		painter.drawRoundedRect(rect().adjusted(5, 3, -5, -3),
+		                        SELECTION_RADIUS, SELECTION_RADIUS);
+	}
+	else if (selected || (underMouse() && isEnabled()))
 	{
 		painter.setPen(Qt::NoPen);
 		painter.setBrush(selected ? scheme.railActive : scheme.railHover);
@@ -131,7 +148,8 @@ void Qdc::RailButton::paintEvent(QPaintEvent*)
 		                        SELECTION_RADIUS, SELECTION_RADIUS);
 	}
 
-	QColor ink = selected ? scheme.railTextActive : scheme.railText;
+	QColor ink = m_prominent ? scheme.notificationText
+		: selected ? scheme.railTextActive : scheme.railText;
 	if (!isEnabled()) ink.setAlpha(90);
 
 	const QRectF glyphBox((width() - GLYPH_SIZE) / 2.0, GLYPH_TOP,

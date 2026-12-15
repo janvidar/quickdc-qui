@@ -5,10 +5,13 @@
 #include <core/configbridge.h>
 #include <core/corethread.h>
 #include <core/favourites.h>
+#include <core/updatebridge.h>
+#include <api/protocol.h>
 #include <gui/homeview.h>
 #include <gui/hubsview.h>
 #include <gui/mainwindow.h>
 #include <gui/navigationrail.h>
+#include <gui/railbutton.h>
 #include <gui/glyphs.h>
 #include <gui/view.h>
 
@@ -42,6 +45,7 @@ private slots:
 	void viewBadgesReachTheRail();
 	void windowSurvivesRepeatedConstruction();
 	void homeListsFavouritesAndAsksTheWindowToOpenThem();
+	void aReadyUpdateOffersARestart();
 
 private:
 	QTemporaryDir m_dir;
@@ -309,6 +313,29 @@ void TestShell::homeListsFavouritesAndAsksTheWindowToOpenThem()
 
 	QTRY_VERIFY(!favourites.contains(hub));
 	QCOMPARE(home.favouriteCount(), before - 1);
+}
+
+void TestShell::aReadyUpdateOffersARestart()
+{
+	Qdc::UpdateBridge updates(nullptr);
+	Qdc::MainWindow window(m_thread, &updates);
+	window.show();
+
+	auto* restart = window.findChild<Qdc::RailButton*>(QStringLiteral("restartToUpdate"));
+	QVERIFY(restart);
+	QVERIFY(!restart->isVisible());
+
+	/* Not a destination: the rail still has the five, and the restart takes no index. */
+	QCOMPARE(window.rail()->count(), 5);
+
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateReady{"9.9.9", "/nowhere"}));
+	QVERIFY(restart->isVisible());
+	QVERIFY(restart->toolTip().contains(QStringLiteral("9.9.9")));
+	QVERIFY(!restart->isCheckable());
+
+	QVERIFY(!updates.relaunch());
+	QTest::mouseClick(restart, Qt::LeftButton);
+	QVERIFY(updates.relaunch());
 }
 
 QTEST_MAIN(TestShell)

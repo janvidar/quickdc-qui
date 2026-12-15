@@ -75,3 +75,11 @@ Name: "{autodesktop}\QuickDC"; Filename: "{app}\QuickDC.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\QuickDC.exe"; Description: "{cm:LaunchProgram,QuickDC}"; Flags: nowait postinstall skipifsilent
+; The updater's "Restart to update": silent, and started again once in place.
+Filename: "{app}\QuickDC.exe"; Flags: nowait runasoriginaluser; Check: Relaunching
+
+[Code]
+function Relaunching: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

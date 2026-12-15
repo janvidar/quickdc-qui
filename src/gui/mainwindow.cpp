@@ -11,6 +11,7 @@
 #include "hubsview.h"
 #include "nativewindow.h"
 #include "navigationrail.h"
+#include "railbutton.h"
 #include "searchview.h"
 #include "settingsview.h"
 #include "transfersview.h"
@@ -27,6 +28,9 @@
 #include <core/searchbridge.h>
 #include <core/shares.h>
 #include <core/transferbridge.h>
+#include <core/updatebridge.h>
+
+#include <QApplication>
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -53,7 +57,7 @@ constexpr int CONTENT_INSET = 8;
 
 }
 
-Qdc::MainWindow::MainWindow(CoreThread* thread, QWidget* parent)
+Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* parent)
 	: QMainWindow(parent)
 	, m_thread(thread)
 	, m_config(new ConfigBridge(thread, this))
@@ -146,8 +150,33 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, QWidget* parent)
 
 	/* Settings sits apart from the destinations, at the foot of the rail. */
 	m_rail->addTrailingSpace();
+
+	m_restart = new RailButton(Glyph::Update, tr("Restart"));
+	m_restart->setObjectName(QStringLiteral("restartToUpdate"));
+	m_restart->setProminent(true);
+	m_restart->hide();
+	m_rail->addAction(m_restart);
+
 	SettingsView* settings = new SettingsView(m_config, m_shares, m_drop);
+	settings->setUpdates(updates);
 	addView(settings);
+
+	if (updates)
+	{
+		const auto offer = [this, updates] {
+			const QString version = updates->readyVersion();
+			m_restart->setVisible(!version.isEmpty());
+			m_restart->setToolTip(tr("QuickDC %1 is ready. Restart to start using it.").arg(version));
+			m_restart->setAccessibleName(tr("Restart to update to %1").arg(version));
+		};
+		connect(updates, &UpdateBridge::ready, this, offer);
+		offer();
+
+		connect(m_restart, &QAbstractButton::clicked, this, [updates] {
+			updates->setRelaunch(true);
+			QApplication::quit();
+		});
+	}
 
 	/* Clicking one brings its conversation or board to the front, and the window with it. */
 	m_notifier = new Notifier(m_config, this, this);

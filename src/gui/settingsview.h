@@ -32,6 +32,7 @@ class ThemePicker;
 
 class ConfigBridge;
 class ReachabilityPanel;
+class UpdateBridge;
 class Shares;
 
 /**
@@ -51,6 +52,9 @@ public:
 
 	/** Every field from the configuration as it stands. */
 	void load();
+
+	/** What the Updates page checks with and reports on; none leaves it without. */
+	void setUpdates(UpdateBridge* updates);
 
 signals:
 	/** The Notifications page's button: show one, to see what they look like. */
@@ -81,6 +85,8 @@ private:
 	void bind(QLineEdit* field, const Settings::Text& setting);
 	void bind(QSpinBox* field, const Settings::Number& setting, int scale = 1);
 	void bind(QCheckBox* field, const Settings::Flag& setting);
+
+	void showUpdateState();
 
 	void applyConnectionMode();
 	void submitConnectionMode();
@@ -126,6 +132,10 @@ private:
 
 	QLineEdit* m_downloadDir = nullptr;
 	ThemePicker* m_theme = nullptr;
+
+	UpdateBridge* m_updates = nullptr;
+	QLabel* m_updateState = nullptr;
+	QPushButton* m_checkUpdates = nullptr;
 
 	QListWidget* m_shareList = nullptr;
 	QPushButton* m_removeShare = nullptr;

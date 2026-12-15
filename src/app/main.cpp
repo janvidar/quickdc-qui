@@ -222,7 +222,7 @@ int main(int argc, char** argv)
 	 * sessions and listeners were never unregistered at all.
 	 */
 	{
-		Qdc::MainWindow window(&core);
+		Qdc::MainWindow window(&core, &updates);
 		window.show();
 
 		status = QApplication::exec();
@@ -239,12 +239,14 @@ int main(int argc, char** argv)
 	core.shutdown();
 
 	/* After the core, so nothing of this version is still writing while it is replaced. */
-	if (updatesWanted && !updates.readyVersion().isEmpty())
+	if ((updatesWanted || updates.relaunch()) && !updates.readyVersion().isEmpty())
 	{
 		QString why;
 		if (!updates.installOnQuit(&why))
 			std::fprintf(stderr, "QuickDC: the update to %s was not installed: %s\n",
 				qPrintable(updates.readyVersion()), qPrintable(why));
+		else if (!why.isEmpty())
+			std::fprintf(stderr, "QuickDC: %s\n", qPrintable(why));
 	}
 
 	return status;

@@ -458,6 +458,28 @@ QPainterPath dash_path()
 	return stroker.createStroke(strokes);
 }
 
+QPainterPath update_path()
+{
+	const QRectF ring(4.5, 4.5, 15.0, 15.0);
+
+	QPainterPath arc;
+	arc.arcMoveTo(ring, 110.0);
+	arc.arcTo(ring, 110.0, 270.0);
+
+	QPainterPathStroker stroker;
+	stroker.setWidth(2.4);
+	stroker.setCapStyle(Qt::RoundCap);
+
+	/* At the arc's end, pointing the way it runs. */
+	QPainterPath head;
+	head.moveTo(18.0, 6.2);
+	head.lineTo(22.4, 9.3);
+	head.lineTo(16.4, 11.5);
+	head.closeSubpath();
+
+	return stroker.createStroke(arc).united(head);
+}
+
 QPainterPath glyph_path(Qdc::Glyph glyph)
 {
 	switch (glyph)
@@ -479,6 +501,7 @@ QPainterPath glyph_path(Qdc::Glyph glyph)
 		case Qdc::Glyph::PersonOutline: return person_outline_path();
 		case Qdc::Glyph::Check:       return check_path();
 		case Qdc::Glyph::Dash:        return dash_path();
+		case Qdc::Glyph::Update:      return update_path();
 	}
 
 	return QPainterPath();

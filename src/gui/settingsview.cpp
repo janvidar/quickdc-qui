@@ -14,6 +14,7 @@
 #include <core/configbridge.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
+#include <core/updatebridge.h>
 #include <core/webproxy.h>
 
 #include <QApplication>
@@ -872,14 +873,62 @@ QWidget* Qdc::SettingsView::buildUpdates()
 	enabled->setObjectName(QStringLiteral("updatesEnabled"));
 
 	SettingsSection* updates = new SettingsSection(tr("Updates"), page,
-		tr("Updates are fetched quietly and installed when you quit."));
+		tr("QuickDC looks for a new version a few minutes after it starts and once a day "
+		   "after that, and fetches it quietly. It is put in place when you quit, or at "
+		   "once with the Restart button that appears on the left."));
 	updates->form()->addRow(enabled);
 	updates->form()->addRow(tr("Version"), new QLabel(QApplication::applicationVersion(), page));
+
+	m_updateState = makeHint(QString(), page);
+	m_updateState->setObjectName(QStringLiteral("updateState"));
+	m_checkUpdates = new QPushButton(tr("Check now"), page);
+	m_checkUpdates->setObjectName(QStringLiteral("checkForUpdates"));
+	connect(m_checkUpdates, &QPushButton::clicked, this, [this] {
+		if (m_updates) m_updates->checkNow();
+	});
+
+	QHBoxLayout* check = new QHBoxLayout;
+	check->setContentsMargins(0, 0, 0, 0);
+	check->addWidget(m_checkUpdates);
+	check->addWidget(m_updateState, 1);
+	updates->body()->addLayout(check);
 
 	stack(page)->addWidget(updates);
 
 	bind(enabled, S::UpdatesEnabled);
+	showUpdateState();
 	return page;
+}
+
+void Qdc::SettingsView::setUpdates(UpdateBridge* updates)
+{
+	if (m_updates) disconnect(m_updates, nullptr, this, nullptr);
+	m_updates = updates;
+	if (m_updates) connect(m_updates, &UpdateBridge::stateChanged, this, &SettingsView::showUpdateState);
+	showUpdateState();
+}
+
+void Qdc::SettingsView::showUpdateState()
+{
+	if (!m_updateState) return;
+
+	using State = UpdateBridge::State;
+	const State state = m_updates ? m_updates->state() : State::Idle;
+	const QString detail = m_updates ? m_updates->detail() : QString();
+
+	m_checkUpdates->setEnabled(m_updates && state != State::Checking && state != State::Fetching);
+
+	switch (state)
+	{
+		case State::Idle:     m_updateState->setText(tr("Not checked yet since QuickDC started.")); break;
+		case State::Checking: m_updateState->setText(tr("Checking…")); break;
+		case State::Current:  m_updateState->setText(tr("Up to date.")); break;
+		case State::Fetching: m_updateState->setText(tr("Downloading %1…").arg(detail)); break;
+		case State::Ready:
+			m_updateState->setText(tr("%1 is ready. Restart to start using it.").arg(detail));
+			break;
+		case State::Failed:   m_updateState->setText(tr("Could not check: %1").arg(detail)); break;
+	}
 }
 
 QWidget* Qdc::SettingsView::buildDiagnostics()

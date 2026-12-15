@@ -64,6 +64,13 @@ int Qdc::NavigationRail::addDestination(Glyph glyph, const QString& caption)
 	return index;
 }
 
+void Qdc::NavigationRail::addAction(RailButton* button)
+{
+	button->setParent(this);
+	m_layout->insertWidget(m_insertAt, button);
+	++m_insertAt;
+}
+
 void Qdc::NavigationRail::addTrailingSpace()
 {
 	m_layout->insertStretch(m_insertAt, 1);

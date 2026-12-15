@@ -78,6 +78,9 @@ enum class Glyph {
 	 */
 	Check,
 
+	/** A circling arrow: a new version is ready, and a restart puts it in place. */
+	Update,
+
 	/**
 	 * Nothing measured, in that same grid.
 	 *

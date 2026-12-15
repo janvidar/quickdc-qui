@@ -22,7 +22,18 @@ Qdc::UpdateBridge::~UpdateBridge() = default;
 
 void Qdc::UpdateBridge::checkNow()
 {
-	if (m_thread) m_thread->submit(QuickDC::Api::Commands::CheckForUpdate{});
+	if (!m_thread) return;
+	/* A ready update stays ready: the check only finds the same one again. */
+	if (m_state != State::Ready) enter(State::Checking, {});
+	m_thread->submit(QuickDC::Api::Commands::CheckForUpdate{});
+}
+
+void Qdc::UpdateBridge::enter(State state, const QString& detail)
+{
+	m_detail = detail;
+	if (state == m_state && state != State::Failed) return;
+	m_state = state;
+	emit stateChanged(state);
 }
 
 void Qdc::UpdateBridge::onCoreEvent(const QuickDC::Api::Event& event)
@@ -33,11 +44,26 @@ void Qdc::UpdateBridge::onCoreEvent(const QuickDC::Api::Event& event)
 	{
 		m_version = QString::fromStdString(ready->version);
 		m_package = QString::fromStdString(ready->path);
+		enter(State::Ready, m_version);
 		emit this->ready(m_version);
+	}
+	else if (m_state == State::Ready)
+	{
+		return;
+	}
+	else if (const auto* current = event.as<UpdateCurrent>())
+	{
+		enter(State::Current, QString::fromStdString(current->version));
+	}
+	else if (const auto* available = event.as<UpdateAvailable>())
+	{
+		enter(State::Fetching, QString::fromStdString(available->version));
 	}
 	else if (const auto* failed = event.as<UpdateFailed>())
 	{
-		emit this->failed(QString::fromStdString(failed->reason));
+		const QString reason = QString::fromStdString(failed->reason);
+		enter(State::Failed, reason);
+		emit this->failed(reason);
 	}
 }
 
@@ -51,7 +77,7 @@ bool Qdc::UpdateBridge::installOnQuit(QString* why)
 
 	std::string reason;
 	const bool installed = QuickDC::Update::install(m_package.toStdString(),
-		QuickDC::Update::currentInstallation(), reason);
-	if (!installed && why) *why = QString::fromStdString(reason);
+		QuickDC::Update::currentInstallation(), reason, m_relaunch);
+	if (why) *why = QString::fromStdString(reason);
 	return installed;
 }

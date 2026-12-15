@@ -26,6 +26,9 @@ class RailButton final : public QAbstractButton {
 public:
 	RailButton(Glyph glyph, const QString& caption, QWidget* parent = nullptr);
 
+	/** Drawn in the badge colour, always: something to do rather than somewhere to go. */
+	void setProminent(bool prominent);
+
 	/** Zero draws no badge. Anything over 99 is drawn as "99+". */
 	void setBadgeCount(int count);
 	int badgeCount() const;
@@ -49,6 +52,7 @@ private:
 
 	Glyph m_glyph;
 	int m_badgeCount = 0;
+	bool m_prominent = false;
 };
 
 }

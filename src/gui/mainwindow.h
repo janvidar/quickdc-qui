@@ -31,6 +31,8 @@ class SearchView;
 class Shares;
 class NavigationRail;
 class TransferBridge;
+class RailButton;
+class UpdateBridge;
 class View;
 
 /**
@@ -51,8 +53,10 @@ public:
 	/**
 	 * @param thread a started core thread. A stopped one is accepted - the
 	 *        bridges report their own failures - but nothing will work.
+	 * @param updates what the updater has ready; outlives the window. None
+	 *        offers no restart and no check.
 	 */
-	explicit MainWindow(CoreThread* thread, QWidget* parent = nullptr);
+	explicit MainWindow(CoreThread* thread, UpdateBridge* updates = nullptr, QWidget* parent = nullptr);
 	~MainWindow() override;
 
 	/** For tests; the router is otherwise driven by the rail. */
@@ -133,6 +137,9 @@ private:
 	HubsView* m_hubs;
 
 	Notifier* m_notifier = nullptr;
+
+	/** Shown once an update is ready: quits, installs it and starts it. */
+	RailButton* m_restart = nullptr;
 
 	/** Kept so that it can be destroyed before the stores it was handed. */
 	HomeView* m_home;

@@ -40,6 +40,12 @@ public:
 	 */
 	int addDestination(Glyph glyph, const QString& caption);
 
+	/**
+	 * A button that is not a destination, in the same place in the rail one would go.
+	 * The rail lays it out and nothing more: it takes no index and is never current.
+	 */
+	void addAction(RailButton* button);
+
 	/** Everything added after this sits at the bottom. Call it at most once. */
 	void addTrailingSpace();
 
