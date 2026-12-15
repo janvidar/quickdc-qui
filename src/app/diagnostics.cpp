@@ -38,9 +38,10 @@ Qdc::Diagnostics::Diagnostics(ConfigBridge* config, QString version, QString cha
 		    && key == QLatin1String(Settings::DiagnosticsEnabled.key))
 			apply();
 		else if (group == QLatin1String(Settings::WebProxy.group)
-		         && key == QLatin1String(Settings::WebProxy.key))
+		         && (key == QLatin1String(Settings::WebProxy.key) || key == QLatin1String(Settings::TorProxy.key)))
 			applyRoute();
 	});
+	connect(m_config, &ConfigBridge::connectionModeChanged, this, &Diagnostics::applyRoute);
 }
 
 Qdc::Diagnostics::~Diagnostics()
@@ -116,7 +117,7 @@ void Qdc::Diagnostics::start()
 	const QString handler = QCoreApplication::applicationDirPath() + QStringLiteral("/crashpad_handler");
 #endif
 
-	const CrashRoute route = crashRoute(m_config ? m_config->read(Settings::WebProxy) : QString());
+	const CrashRoute route = currentRoute();
 	if (!m_handlerRoute) m_handlerRoute = route;
 
 	sentry_transport_t* transport = newCrashTransport();
@@ -165,10 +166,17 @@ void Qdc::Diagnostics::start()
 	sentry_start_session(); /* sentry_close() ends it */
 }
 
+Qdc::CrashRoute Qdc::Diagnostics::currentRoute() const
+{
+	if (!m_config) return crashRoute(QString());
+	if (m_config->connectionMode().mode == NetworkMode::Tor) return torCrashRoute(m_config->read(Settings::TorProxy));
+	return crashRoute(m_config->read(Settings::WebProxy));
+}
+
 void Qdc::Diagnostics::applyRoute()
 {
 	if (!m_running) return;
-	const CrashRoute route = crashRoute(m_config ? m_config->read(Settings::WebProxy) : QString());
+	const CrashRoute route = currentRoute();
 	if (route.send && m_handlerRoute && route == *m_handlerRoute) sentry_user_consent_give();
 	else sentry_user_consent_revoke();
 }

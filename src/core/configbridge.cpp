@@ -232,6 +232,7 @@ Qdc::NetworkMode converted(QuickDC::NetworkMode mode)
 		case QuickDC::NetworkMode::Automatic: return Qdc::NetworkMode::Automatic;
 		case QuickDC::NetworkMode::Advanced:  return Qdc::NetworkMode::Advanced;
 		case QuickDC::NetworkMode::Passive:   return Qdc::NetworkMode::Passive;
+		case QuickDC::NetworkMode::Tor:       return Qdc::NetworkMode::Tor;
 	}
 	return Qdc::NetworkMode::Advanced;
 }
@@ -243,6 +244,7 @@ QuickDC::NetworkMode converted(Qdc::NetworkMode mode)
 		case Qdc::NetworkMode::Automatic: return QuickDC::NetworkMode::Automatic;
 		case Qdc::NetworkMode::Advanced:  return QuickDC::NetworkMode::Advanced;
 		case Qdc::NetworkMode::Passive:   return QuickDC::NetworkMode::Passive;
+		case Qdc::NetworkMode::Tor:       return QuickDC::NetworkMode::Tor;
 	}
 	return QuickDC::NetworkMode::Advanced;
 }

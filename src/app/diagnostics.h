@@ -59,6 +59,7 @@ private:
 
 	/** Allow sending while the route is still the handler's, and not otherwise. */
 	void applyRoute();
+	CrashRoute currentRoute() const;
 
 	ConfigBridge* m_config;
 	QString m_version;

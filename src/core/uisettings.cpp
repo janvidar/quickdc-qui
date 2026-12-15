@@ -57,6 +57,7 @@ constinit const Number HubIdleTimeout       = from(QuickDC::Settings::HubIdleTim
 constinit const Number HubLingerTimeout     = from(QuickDC::Settings::HubLingerTimeout);
 constinit const Flag   HubCheckClaims       = from(QuickDC::Settings::HubCheckClaims);
 constinit const Text   WebProxy             = from(QuickDC::Settings::WebProxy);
+constinit const Text   TorProxy             = from(QuickDC::Settings::TorProxy);
 constinit const Flag   UpdatesEnabled       = from(QuickDC::Settings::UpdatesEnabled);
 
 }

@@ -5,6 +5,7 @@
 
 #include "webproxy.h"
 
+#include <network/tor.h>
 #include <network/webproxy.h>
 
 bool Qdc::isWebProxyUsable(const QString& setting)
@@ -28,4 +29,14 @@ Qdc::CrashRoute Qdc::crashRoute(const QString& setting)
 	return CrashRoute{true, (proxy->getKind() == ProxySettings::Kind::Http
 		? QStringLiteral("http://") : QStringLiteral("socks5://"))
 		+ QString::fromStdString(proxy->toString())};
+}
+
+Qdc::CrashRoute Qdc::torCrashRoute(const QString& setting)
+{
+	const CrashRoute held{false, QString()};
+	const auto proxy = QuickDC::parseTorProxy(setting.toStdString());
+	if (!proxy || proxy->hasCredentials()) return held;
+
+	/* socks5h: the name is resolved by Tor, never here. */
+	return CrashRoute{true, QStringLiteral("socks5h://") + QString::fromStdString(proxy->toString())};
 }

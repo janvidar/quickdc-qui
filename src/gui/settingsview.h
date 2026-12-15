@@ -128,6 +128,8 @@ private:
 	QFormLayout* m_connectionForm = nullptr;
 	QLayout* m_portRow = nullptr;
 	QWidget* m_advancedMore = nullptr;
+	QWidget* m_torProxy = nullptr;
+	QWidget* m_webSection = nullptr;
 	QLabel* m_modeHint = nullptr;
 	QSpinBox* m_port = nullptr;
 	QLabel* m_portStatus = nullptr;

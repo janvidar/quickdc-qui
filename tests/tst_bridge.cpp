@@ -52,6 +52,8 @@ class TestBridge : public QObject {
 private slots:
 	void crashReportsKeepToTheProxyOrWait_data();
 	void crashReportsKeepToTheProxyOrWait();
+	void crashReportsInTorModeGoThroughTorOrWait_data();
+	void crashReportsInTorModeGoThroughTorOrWait();
 	void initTestCase();
 	void cleanupTestCase();
 
@@ -900,6 +902,33 @@ void TestBridge::crashReportsKeepToTheProxyOrWait()
 	QFETCH(QString, passedOn);
 
 	const Qdc::CrashRoute route = Qdc::crashRoute(setting);
+	QCOMPARE(route.send ? route.proxy : QStringLiteral("held"), passedOn);
+}
+
+void TestBridge::crashReportsInTorModeGoThroughTorOrWait_data()
+{
+	QTest::addColumn<QString>("setting");
+	QTest::addColumn<QString>("passedOn");
+
+	const QString held = QStringLiteral("held");
+	const auto row = [](const char* name, const char* setting, const QString& passedOn) {
+		QTest::newRow(name) << QString::fromLatin1(setting) << passedOn;
+	};
+
+	/* socks5h, so that the name is Tor's to resolve and never this computer's. */
+	row("the service", "127.0.0.1:9050", QStringLiteral("socks5h://127.0.0.1:9050"));
+	row("with a scheme", "socks5://127.0.0.1:9150", QStringLiteral("socks5h://127.0.0.1:9150"));
+	row("none", "", held);
+	row("an http proxy", "http://127.0.0.1:8118", held);
+	row("with a password", "socks5://user:word@127.0.0.1:9050", held);
+}
+
+void TestBridge::crashReportsInTorModeGoThroughTorOrWait()
+{
+	QFETCH(QString, setting);
+	QFETCH(QString, passedOn);
+
+	const Qdc::CrashRoute route = Qdc::torCrashRoute(setting);
 	QCOMPARE(route.send ? route.proxy : QStringLiteral("held"), passedOn);
 }
 

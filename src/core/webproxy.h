@@ -34,6 +34,9 @@ struct CrashRoute {
  */
 CrashRoute crashRoute(const QString& setting);
 
+/** The same in Tor mode, from Settings::TorProxy: through Tor, or held where that is not usable. */
+CrashRoute torCrashRoute(const QString& setting);
+
 }
 
 #endif // QDC_CORE_WEBPROXY_H

@@ -358,7 +358,7 @@ void Qdc::ConnectionDiagram::setChecking(bool checking)
 
 Qdc::ConnectionDiagram::Inbound Qdc::ConnectionDiagram::inbound() const
 {
-	if (m_mode == NetworkMode::Passive) return Inbound::Refused;
+	if (m_mode == NetworkMode::Passive || m_mode == NetworkMode::Tor) return Inbound::Refused;
 	if (m_checking) return Inbound::Checking;
 
 	bool blocked = false;
@@ -376,7 +376,7 @@ Qdc::ConnectionDiagram::Inbound Qdc::ConnectionDiagram::inbound() const
 QString Qdc::ConnectionDiagram::routerLine() const
 {
 	const QString port = m_port ? QString::number(m_port) : tr("the port");
-	if (m_mode == NetworkMode::Passive) return tr("Forwards nothing");
+	if (m_mode == NetworkMode::Passive || m_mode == NetworkMode::Tor) return tr("Forwards nothing");
 	if (m_mode == NetworkMode::Automatic) return tr("Asked to forward %1").arg(port);
 	return m_upnp ? tr("Asked to forward %1").arg(port) : tr("Forward %1 here yourself").arg(port);
 }
@@ -394,6 +394,9 @@ QString Qdc::ConnectionDiagram::summary() const
 	case Inbound::Checking:
 		return tr("You connect out. Checking whether others can connect in to port %1...").arg(port);
 	case Inbound::Refused:
+		if (m_mode == NetworkMode::Tor)
+			return tr("You only connect out, through Tor: hubs and users see a Tor relay's address, "
+			          "not yours. Nobody can connect in, so transfers with passive users do not work.");
 		return tr("You only connect out. Nobody can connect in, so transfers with other "
 		          "passive users do not work.");
 	case Inbound::Unchecked:
@@ -461,7 +464,8 @@ void Qdc::ConnectionDiagram::paintEvent(QPaintEvent*)
 	for (const ReachabilityVerdict& verdict : m_verdicts)
 		if (publicAddress.isEmpty() && verdict.ran) publicAddress = verdict.publicAddress;
 	const QString nodeLines[3] = {
-		m_mode == NetworkMode::Passive ? tr("Connects out only")
+		m_mode == NetworkMode::Tor ? tr("Connects out through Tor")
+		: m_mode == NetworkMode::Passive ? tr("Connects out only")
 			: m_port ? tr("Port %1").arg(m_port) : tr("Not listening"),
 		routerLine(),
 		publicAddress.isEmpty() ? tr("Hubs and other users") : tr("Seen as %1").arg(publicAddress),
@@ -531,10 +535,17 @@ Qdc::ChoicePicture Qdc::connectionPicture(NetworkMode mode)
 		lane(painter, from, to - 2, c.y() - 3, t.success, false);
 		arrowHead(painter, QPointF(to, c.y() - 3), 1, t.success);
 
-		if (mode == NetworkMode::Passive)
+		if (mode == NetworkMode::Passive || mode == NetworkMode::Tor)
 		{
 			lane(painter, to, from + 12, c.y() + 7, t.contentMuted, true);
 			cross(painter, QPointF(from + 6, c.y() + 7), t.contentMuted);
+			if (mode == NetworkMode::Passive) return;
+
+			/* Layers, one inside the other: an onion. */
+			const QPointF mark(c.x(), box.top() + 6);
+			painter.setBrush(Qt::NoBrush);
+			painter.setPen(QPen(t.accent, 1.4));
+			for (const qreal r : {7.0, 4.6, 2.2}) painter.drawEllipse(mark, r * 0.8, r);
 			return;
 		}
 

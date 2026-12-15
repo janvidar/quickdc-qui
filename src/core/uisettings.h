@@ -67,6 +67,7 @@ extern const Number BoardCache;
 
 extern const Flag   UpdatesEnabled;
 extern const Text   WebProxy;
+extern const Text   TorProxy;
 
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};

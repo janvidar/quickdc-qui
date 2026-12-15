@@ -965,6 +965,7 @@ void chooseMode(Qdc::SettingsView& view, const QString& token)
 {
 	const Qdc::NetworkMode mode = token == QLatin1String("automatic") ? Qdc::NetworkMode::Automatic
 		: token == QLatin1String("passive") ? Qdc::NetworkMode::Passive
+		: token == QLatin1String("tor") ? Qdc::NetworkMode::Tor
 		: Qdc::NetworkMode::Advanced;
 
 	Qdc::ChoiceCards* cards = view.findChild<Qdc::ChoiceCards*>(QStringLiteral("connectionMode"));
@@ -1008,7 +1009,8 @@ QToolButton* moreSettings(Qdc::SettingsView& view, const QWidget* inside)
 
 void TestSettings::eachConnectionModeAppliesWhenChosen()
 {
-	for (const QString& token : {QStringLiteral("automatic"), QStringLiteral("advanced"), QStringLiteral("passive")})
+	for (const QString& token : {QStringLiteral("automatic"), QStringLiteral("advanced"), QStringLiteral("passive"),
+	                             QStringLiteral("tor")})
 	{
 		Qdc::Shares shares(m_thread);
 		settle();
@@ -1142,6 +1144,18 @@ void TestSettings::aModeShowsOnlyThePlumbingItIsAbout()
 	QVERIFY(tcp && address);
 	QVERIFY2(!shown(view, tcp), "passive asked whether an unoffered port was reached");
 	QVERIFY2(shown(view, address), "passive hid the address as well as the ports");
+
+	const QLineEdit* tor = view.findChild<QLineEdit*>(QStringLiteral("connectionTorProxy"));
+	const QLineEdit* web = view.findChild<QLineEdit*>(QStringLiteral("connectionWebProxy"));
+	QVERIFY(tor && web);
+	QVERIFY2(!shown(view, tor), "passive showed where Tor is");
+	QVERIFY2(shown(view, web), "passive hid the web proxy");
+
+	chooseMode(view, QStringLiteral("tor"));
+	QVERIFY2(shown(view, tor), "Tor mode did not show where Tor is");
+	QVERIFY2(!shown(view, web), "Tor mode showed a web proxy it does not use");
+	QVERIFY2(!shown(view, address), "Tor mode showed a check it never makes");
+	QVERIFY2(!shown(view, port) && !shown(view, upnp), "Tor mode showed a port nothing connects to");
 
 	m_config->remove(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"));
 }

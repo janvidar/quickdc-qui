@@ -147,6 +147,11 @@ void Qdc::DropBridge::onCoreEvent(const QuickDC::Api::Event& event)
 					? tr("The reachability check did not complete.")
 					: QString::fromStdString(failed->reason));
 				break;
+
+			case ReachabilityCheckFailed::Why::TorMode:
+				emit checkFailed(tr("In Tor mode nothing is checked: the check would see "
+				                    "this computer's address rather than Tor's."));
+				break;
 		}
 	}
 }

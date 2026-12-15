@@ -410,6 +410,9 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_mode->addChoice(static_cast<int>(NetworkMode::Passive), tr("Passive"),
 	                  tr("Only connects out, with nothing to set up"),
 	                  connectionPicture(NetworkMode::Passive));
+	m_mode->addChoice(static_cast<int>(NetworkMode::Tor), tr("Tor"),
+	                  tr("Only connects out, and only through Tor"),
+	                  connectionPicture(NetworkMode::Tor));
 
 	m_diagram = new ConnectionDiagram(page);
 
@@ -459,6 +462,12 @@ QWidget* Qdc::SettingsView::buildConnection()
 	QLabel* proxyHint = makeHint(QString(), page);
 	proxyHint->setObjectName(QStringLiteral("connectionWebProxyHint"));
 
+	QLineEdit* tor = makeText(page, 255);
+	tor->setObjectName(QStringLiteral("connectionTorProxy"));
+	tor->setPlaceholderText(QString::fromUtf8(S::TorProxy.fallback));
+	tor->setToolTip(tr("Where Tor's SOCKS port is: 127.0.0.1:9050 for the Tor service, 127.0.0.1:9150 for Tor Browser"));
+	m_torProxy = tor;
+
 	m_reachability = new ReachabilityPanel(page);
 
 	SettingsSection* how = new SettingsSection(tr("How you connect"), page);
@@ -473,6 +482,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_connectionForm->addRow(tr("Port"), m_automaticPort);
 	m_connectionForm->addRow(tr("Port"), portRow);
 	m_connectionForm->addRow(QString(), m_useUpnp);
+	m_connectionForm->addRow(tr("Tor proxy"), tor);
 	reach->body()->addWidget(m_diagram);
 	QLabel* says = makeHint(m_diagram->summary(), page);
 	says->setObjectName(QStringLiteral("connectionDiagramSays"));
@@ -489,6 +499,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 		   "login, put user:password@ before the host. Leave it empty to connect directly."));
 	web->form()->addRow(tr("Proxy"), proxy);
 	web->form()->addRow(proxyHint);
+	m_webSection = web;
 
 	QVBoxLayout* column = stack(page);
 	column->addWidget(how);
@@ -503,6 +514,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 	connect(proxy, &QLineEdit::textChanged, this, describeProxy);
 	m_loaders.push_back(describeProxy);
 
+	bind(tor, S::TorProxy);
 	bind(m_port, S::Port);
 	bind(bindTo, S::Bind);
 	bind(address, S::Address);
@@ -548,8 +560,12 @@ void Qdc::SettingsView::applyConnectionMode()
 	m_connectionForm->setRowVisible(m_automaticPort, mode == NetworkMode::Automatic);
 	m_connectionForm->setRowVisible(m_portRow, advanced);
 	m_connectionForm->setRowVisible(m_useUpnp, advanced);
+	m_connectionForm->setRowVisible(m_torProxy, mode == NetworkMode::Tor);
 	m_advancedMore->setVisible(advanced);
-	m_reachability->setShowPorts(mode != NetworkMode::Passive);
+	m_reachability->setShowPorts(mode != NetworkMode::Passive && mode != NetworkMode::Tor);
+	/* Nothing is checked in Tor mode, and the web proxy gives way to Tor. */
+	m_reachability->setVisible(mode != NetworkMode::Tor);
+	m_webSection->setVisible(mode != NetworkMode::Tor);
 	m_diagram->setMode(mode, mode == NetworkMode::Automatic || m_useUpnp->isChecked());
 
 	if (mode == NetworkMode::Automatic)
@@ -557,6 +573,10 @@ void Qdc::SettingsView::applyConnectionMode()
 		                                     : tr("Picks a port, asks the router to forward it, and checks it with %1.").arg(server));
 	else if (mode == NetworkMode::Passive)
 		m_modeHint->setText(tr("Peers cannot connect to you, so transfers with other passive users do not work."));
+	else if (mode == NetworkMode::Tor)
+		m_modeHint->setText(tr("Hubs, users, hub lists, updates and crash reports are all reached through Tor, "
+		                       "which has to be running. If Tor cannot be reached, nothing connects. "
+		                       "Your nickname and share still identify you to anyone who sees them."));
 	m_modeHint->setVisible(mode != NetworkMode::Advanced);
 }
 

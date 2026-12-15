@@ -188,7 +188,10 @@ enum class NetworkMode {
 	Advanced,
 
 	/** Nothing is forwarded and nothing connects in. */
-	Passive
+	Passive,
+
+	/** Every connection out goes through Tor, and nothing connects in. */
+	Tor
 };
 Q_ENUM_NS(NetworkMode)
 
