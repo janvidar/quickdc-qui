@@ -146,7 +146,9 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	addView(m_home);
 	addView(m_hubs);
 	addView(m_search);
-	addView(new TransfersView(m_transfers, m_completed));
+	TransfersView* transfers = new TransfersView(m_transfers, m_completed);
+	transfers->setConfig(m_config);
+	addView(transfers);
 
 	/* Settings sits apart from the destinations, at the foot of the rail. */
 	m_rail->addTrailingSpace();

@@ -58,6 +58,8 @@ add_library(qdcgui STATIC
     glyphs.h
     progressdelegate.cpp
     progressdelegate.h
+    rategraph.cpp
+    rategraph.h
     reachabilitypanel.cpp
     reachabilitypanel.h
     richtext.cpp

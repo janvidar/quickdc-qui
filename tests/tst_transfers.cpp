@@ -8,11 +8,13 @@
 #include <core/testing.h>
 #include <core/transferbridge.h>
 #include <gui/fileactions.h>
+#include <gui/rategraph.h>
 #include <gui/transfermodels.h>
 #include <gui/transfersview.h>
 
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -52,6 +54,10 @@ private slots:
 	void aReadingTakenAsAChunkEndsIsNotAnIdleTransfer();
 
 	void completedShowsWhatTheCoreRecorded();
+
+	void theHistoryKeepsOneReadingASecond();
+	void aShortGapIsBridgedAndALongOneIsNothingMoving();
+	void theGraphDrawsTheLimitsAsTheyAreSet();
 
 	void viewShowsQueueContents();
 	void theBadgeCountsFilesAndNotChunks();
@@ -848,6 +854,86 @@ void TestTransfers::completedShowsWhatTheCoreRecorded()
 	/* Held here and nowhere else: another bridge shows the core's own list. */
 	Qdc::Completed fresh(m_thread);
 	QCOMPARE(fresh.count(), 0);
+}
+
+void TestTransfers::theHistoryKeepsOneReadingASecond()
+{
+	Qdc::RateHistory history(60);
+	QCOMPARE(history.samples().size(), 60);
+	QCOMPARE(history.peak(false), quint64(0));
+
+	history.add(10'000, 100, 5);
+	history.add(10'400, 300, 1);
+	history.add(10'900, 200, 2);
+
+	QCOMPARE(history.samples().size(), 60);
+	QCOMPARE(history.samples().last().down, quint64(300));
+	QCOMPARE(history.samples().last().up, quint64(5));
+
+	history.add(11'000, 50, 0);
+	QCOMPARE(history.samples().last().down, quint64(50));
+	QCOMPARE(history.samples()[58].down, quint64(300));
+	QCOMPARE(history.peak(false), quint64(300));
+	QCOMPARE(history.total(false), quint64(350));
+	QCOMPARE(history.peak(true), quint64(5));
+}
+
+void TestTransfers::aShortGapIsBridgedAndALongOneIsNothingMoving()
+{
+	Qdc::RateHistory history(60);
+	history.add(0, 100, 0);
+	history.add(4'000, 500, 0);
+
+	const auto& samples = history.samples();
+	QCOMPARE(samples[55].down, quint64(100));
+	QCOMPARE(samples[56].down, quint64(200));
+	QCOMPARE(samples[57].down, quint64(300));
+	QCOMPARE(samples[58].down, quint64(400));
+	QCOMPARE(samples[59].down, quint64(500));
+
+	history.add(14'000, 700, 0);
+	QCOMPARE(samples[58].down, quint64(0));
+	QCOMPARE(samples[50].down, quint64(0));
+	QCOMPARE(samples[49].down, quint64(500));
+	QCOMPARE(samples[59].down, quint64(700));
+
+	history.advance(14'000 + 60'000);
+	QCOMPARE(history.peak(false), quint64(0));
+	QCOMPARE(samples.size(), 60);
+}
+
+void TestTransfers::theGraphDrawsTheLimitsAsTheyAreSet()
+{
+	Qdc::Completed completed(m_thread);
+	Qdc::ConfigBridge config(m_thread);
+	config.write(Qdc::Settings::DownloadLimit, 98304);
+	config.write(Qdc::Settings::UploadLimit, 0);
+
+	Qdc::TransfersView view(m_transfers, &completed);
+	view.setConfig(&config);
+	view.resize(800, 500);
+	view.show();
+
+	Qdc::RateGraph* graph = view.rateGraph();
+	QVERIFY(graph);
+	QVERIFY2(graph->summary().contains(QStringLiteral("Nothing downloading")), qPrintable(graph->summary()));
+
+	QImage before(graph->size(), QImage::Format_ARGB32);
+	graph->render(&before);
+
+	config.write(Qdc::Settings::DownloadLimit, 0);
+	QImage after(graph->size(), QImage::Format_ARGB32);
+	graph->render(&after);
+	QVERIFY2(before != after, "the download limit's line went with the limit");
+
+	config.write(Qdc::Settings::DownloadLimit, 98304);
+	QImage again(graph->size(), QImage::Format_ARGB32);
+	graph->render(&again);
+	QCOMPARE(again, before);
+
+	graph->add(1'000, 90'000, 2'000);
+	const QString rate = QLocale().formattedDataSize(90'000, 1) + QStringLiteral("/s");
+	QVERIFY2(graph->summary().startsWith(QStringLiteral("Downloading at ") + rate), qPrintable(graph->summary()));
 }
 
 void TestTransfers::viewShowsQueueContents()

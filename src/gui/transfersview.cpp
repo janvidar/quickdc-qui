@@ -6,15 +6,16 @@
 
 #include "fileactions.h"
 #include "progressdelegate.h"
+#include "rategraph.h"
 #include "transfermodels.h"
 
 #include <core/completed.h>
+#include <core/configbridge.h>
 #include <core/transferbridge.h>
+#include <core/uisettings.h>
 
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QLabel>
-#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSet>
@@ -129,7 +130,7 @@ Qdc::TransfersView::TransfersView(TransferBridge* transfers, Completed* complete
 	, m_activeModel(new ActiveTransfersModel(this))
 	, m_completedTable(new QTableView(this))
 	, m_completedModel(new CompletedModel(this))
-	, m_summary(new QLabel(this))
+	, m_graph(new RateGraph(this))
 	, m_poll(new QTimer(this))
 	, m_endRefresh(new QTimer(this))
 {
@@ -158,15 +159,13 @@ Qdc::TransfersView::TransfersView(TransferBridge* transfers, Completed* complete
 	m_tabs->addTab(m_activeTable, tr("Active"));
 	m_tabs->addTab(m_completedTable, tr("Completed"));
 
-	m_summary->setContentsMargins(8, 2, 8, 4);
-
-	m_summary->setObjectName(QStringLiteral("mutedText"));
-
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
+	layout->addWidget(m_graph);
 	layout->addWidget(m_tabs, 1);
-	layout->addWidget(m_summary);
+
+	m_clock.start();
 
 	connect(m_queueTable, &QTableView::customContextMenuRequested,
 	        this, &TransfersView::showQueueMenu);
@@ -215,18 +214,26 @@ Qdc::TransfersView::TransfersView(TransferBridge* transfers, Completed* complete
 			refreshQueue();
 			refreshActive();
 			refreshCounters();
+
+			quint64 up = 0;
+			quint64 down = 0;
+			for (const TransferInfo& transfer : m_transfers->activeTransfers())
+				(transfer.upload ? up : down) += transfer.bytesPerSecond;
+			m_graph->add(m_clock.elapsed(), down, up);
 		});
 
 		connect(m_transfers, &TransferBridge::transferStarted, this,
 		        [this](const TransferInfo& transfer) {
 			m_live.insert(transfer.id, live_key(transfer));
 			refreshCounters();
+			updatePolling();
 		});
 
 		/* All three endings are the same to a count. */
 		const auto ended = [this](const TransferInfo& transfer) {
 			m_live.remove(transfer.id);
 			refreshCounters();
+			updatePolling();
 
 			/*
 			 * Asked for rather than read: the figures follow on snapshotChanged().
@@ -298,13 +305,46 @@ void Qdc::TransfersView::showEvent(QShowEvent* event)
 
 	refreshQueue();
 	refreshActive();
-	m_poll->start();
+	updatePolling();
 }
 
 void Qdc::TransfersView::hideEvent(QHideEvent* event)
 {
 	View::hideEvent(event);
-	m_poll->stop();
+	updatePolling();
+}
+
+void Qdc::TransfersView::updatePolling()
+{
+	if (isVisible() || !m_live.isEmpty())
+	{
+		if (!m_poll->isActive()) m_poll->start();
+	}
+	else
+	{
+		m_poll->stop();
+	}
+}
+
+void Qdc::TransfersView::setConfig(ConfigBridge* config)
+{
+	m_config = config;
+	if (!m_config) return;
+
+	connect(m_config, &ConfigBridge::changed, this,
+	        [this](ConfigStore, const QString& group, const QString& key) {
+		if (group == QLatin1String(Settings::UploadLimit.group)
+		    && (key == QLatin1String(Settings::UploadLimit.key)
+		        || key == QLatin1String(Settings::DownloadLimit.key)))
+			readLimits();
+	});
+	readLimits();
+}
+
+void Qdc::TransfersView::readLimits()
+{
+	m_graph->setLimits(quint64(qMax(0, m_config->read(Settings::DownloadLimit))),
+	                   quint64(qMax(0, m_config->read(Settings::UploadLimit))));
 }
 
 void Qdc::TransfersView::refreshQueue()
@@ -362,24 +402,6 @@ void Qdc::TransfersView::refreshCounters()
 	m_tabs->setTabText(1, m_activeModel->rowCount() > 0
 		? tr("Active (%1)").arg(m_activeModel->rowCount())
 		: tr("Active"));
-
-	quint64 up = 0;
-	quint64 down = 0;
-
-	for (int n = 0; n < m_activeModel->rowCount(); ++n)
-	{
-		const TransferInfo transfer = m_activeModel->at(n);
-		if (transfer.upload)
-			up += transfer.bytesPerSecond;
-		else
-			down += transfer.bytesPerSecond;
-	}
-
-	const QLocale locale;
-
-	m_summary->setText(tr("↓ %1/s   ↑ %2/s")
-		.arg(locale.formattedDataSize(static_cast<qint64>(down)),
-		     locale.formattedDataSize(static_cast<qint64>(up))));
 }
 
 QVector<Qdc::QueueEntry> Qdc::TransfersView::selectedQueueEntries() const

@@ -9,9 +9,9 @@
 
 #include <core/coretypes.h>
 
+#include <QElapsedTimer>
 #include <QHash>
 
-class QLabel;
 class QTabWidget;
 class QTableView;
 class QTimer;
@@ -19,6 +19,8 @@ class QTimer;
 namespace Qdc {
 
 class ActiveTransfersModel;
+class ConfigBridge;
+class RateGraph;
 class Completed;
 class CompletedModel;
 class QueueModel;
@@ -52,6 +54,11 @@ public:
 	QString title() const override;
 	Glyph glyph() const override;
 
+	/** Where the speed limits drawn on the graph are read from, and kept current. */
+	void setConfig(ConfigBridge* config);
+
+	RateGraph* rateGraph() const { return m_graph; }
+
 	/** For tests: 0 queue, 1 active, 2 completed. */
 	int currentTab() const;
 	void setCurrentTab(int index);
@@ -62,9 +69,9 @@ public:
 
 protected:
 	/**
-	 * Polling runs only while the view is on screen. A rate nobody is looking at
-	 * is not worth a job on the core thread every second; the badge is event
-	 * driven and stays correct regardless.
+	 * Polling runs while the view is on screen, or while something is moving, so
+	 * the graph has the minutes before it was opened. An idle core nobody is
+	 * looking at is not asked; the graph reads that time as nothing moving.
 	 */
 	void showEvent(QShowEvent* event) override;
 	void hideEvent(QHideEvent* event) override;
@@ -76,6 +83,11 @@ private:
 
 	/** Recount the badge and the tab labels from what is known. */
 	void refreshCounters();
+
+	/** Poll while shown or while anything is believed to be moving. */
+	void updatePolling();
+
+	void readLimits();
 
 	/** How many distinct files m_live holds. */
 	int liveFileCount() const;
@@ -123,7 +135,9 @@ private:
 	QTableView* m_completedTable;
 	CompletedModel* m_completedModel;
 
-	QLabel* m_summary;
+	RateGraph* m_graph;
+	ConfigBridge* m_config = nullptr;
+	QElapsedTimer m_clock;
 	QTimer* m_poll;
 
 	/**
