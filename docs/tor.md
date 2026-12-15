@@ -289,11 +289,17 @@ protocol and port; a DNS query shows up as the container's name server on 53.
 - The seal is checked to catch a leak: the same client in passive mode reports
   the hub's address and both name servers.
 
-Not covered automatically yet: onion addresses (the fake exit refuses
-`.onion`). Two Tor users joining an onion hub and transferring to each other
-has been checked by hand against the real network (phase 2c); an automated
-check needs the fake exit to carry onion services, or a private Tor network
-(chutney).
+**Onion to onion.** `cli_net_tor_onions` puts two sealed clients in Tor mode
+behind routers of their own. One runs the hub and joins it; the other joins at
+the hub's onion address; they chat and download from each other, every
+connection to an onion address, and neither seal records anything.
+
+The fake exit carries onion services for this. A client's faketor offers each
+`ADD_ONION` to the exit over a connection that says `SERVE <id>` and stays
+open; for each connection asked for, the exit says `OPEN <ticket> <port>` on
+it, and the client opens one back that says `ACCEPT <ticket>`, spliced to the
+service's target on the loopback. Each fake service has a key and address of
+its own per process, so two clients' onions do not collide.
 
 ## Open questions
 
