@@ -31,6 +31,18 @@ int slot(bool ipv6)
 	return ipv6 ? V6 : V4;
 }
 
+/* The measuring library's word for an outcome, as a user would put it; one it does not know yet is shown as it came. */
+QString plainVerdict(const QString& word)
+{
+	if (word == QLatin1String("open")) return Qdc::ReachabilityPanel::tr("open");
+	if (word == QLatin1String("filtered")) return Qdc::ReachabilityPanel::tr("blocked");
+	if (word == QLatin1String("no_response")) return Qdc::ReachabilityPanel::tr("no answer");
+	if (word == QLatin1String("refused")) return Qdc::ReachabilityPanel::tr("nothing listening");
+	if (word == QLatin1String("occupied")) return Qdc::ReachabilityPanel::tr("another program answered");
+	if (word == QLatin1String("error")) return Qdc::ReachabilityPanel::tr("check failed");
+	return word;
+}
+
 }
 
 Qdc::ReachabilityPanel::ReachabilityPanel(QWidget* parent)
@@ -380,12 +392,7 @@ void Qdc::ReachabilityPanel::refreshFamily(int which)
 			: (port.reach == ReachabilityReach::Blocked ? State::Blocked
 			                                            : State::Unmeasured);
 
-		/*
-		 * The measuring library's own word for the outcome, shown as it arrived.
-		 * Somebody who moves between two clients and is given two different
-		 * accounts of one network concludes that one of them is broken.
-		 */
-		setCell(*port.cell, state, port.named, verdict.reason);
+		setCell(*port.cell, state, plainVerdict(port.named), verdict.reason);
 	}
 }
 

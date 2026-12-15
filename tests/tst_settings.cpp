@@ -787,7 +787,7 @@ void TestSettings::aFamilyNobodyMeasuredIsNotDrawnAsAFailure()
 
 	panel.setVerdict(unclassified);
 
-	QCOMPARE(panel.portText(true, false), QStringLiteral("error"));
+	QCOMPARE(panel.portText(true, false), QStringLiteral("check failed"));
 	QCOMPARE(cellShape(panel, QStringLiteral("reachabilityTcp6")), nothing);
 }
 
@@ -811,7 +811,8 @@ void TestSettings::aVerdictForOneFamilyLeavesTheOtherAlone()
 	QVERIFY(panel.addressText(true).contains(QStringLiteral("2001:db8::1")));
 
 	QCOMPARE(panel.portText(false, false), QStringLiteral("open"));
-	QCOMPARE(panel.portText(true, false), QStringLiteral("filtered"));
+	QCOMPARE(panel.portText(true, false), QStringLiteral("blocked"));
+	QCOMPARE(panel.portText(true, true), QStringLiteral("no answer"));
 }
 
 /**
