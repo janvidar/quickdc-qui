@@ -75,6 +75,7 @@ private slots:
 	void passiveTurnsOffWhatItCannotUse();
 	void aModeThatHidesThePortDoesNotRewriteIt();
 	void aModeShowsOnlyThePlumbingItIsAbout();
+	void theModeCardsAreNeverCutShort();
 	void theSwitchesUnderAdvancedApplyWhenTicked();
 	void aTickOnItsWayIsNotUndoneByAReload();
 	void eachModeSaysInAWordWhatItDoesInstead();
@@ -1096,6 +1097,45 @@ void TestSettings::aModeThatHidesThePortDoesNotRewriteIt()
 	QCOMPARE(m_config->getNumber(ConfigStore::Application, group, QStringLiteral("Port")), 1409);
 	QCOMPARE(m_config->getString(ConfigStore::Application, group, QStringLiteral("Bind")), QStringLiteral("10.0.0.5"));
 	m_config->setString(ConfigStore::Application, group, QStringLiteral("Bind"), QStringLiteral("127.0.0.1"));
+}
+
+/* However the hint under them wraps, at any width, the cards keep the height their words need. */
+void TestSettings::theModeCardsAreNeverCutShort()
+{
+	using Qdc::ConfigStore;
+	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Connection"));
+	view.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+	Qdc::ChoiceCards* cards = view.findChild<Qdc::ChoiceCards*>(QStringLiteral("connectionMode"));
+	QCheckBox* builtIn = view.findChild<QCheckBox*>(QStringLiteral("connectionBuiltInTor"));
+	QVERIFY(cards && builtIn);
+
+	for (const int width : {1100, 820, 700, 600})
+	{
+		view.resize(width, 800);
+		for (const char* mode : {"advanced", "tor", "passive", "automatic", "tor"})
+		{
+			chooseMode(view, QString::fromLatin1(mode));
+			for (const bool own : {true, false})
+			{
+				if (QLatin1String(mode) == QLatin1String("tor")) builtIn->setChecked(own);
+				for (int n = 0; n < 3; n++) QCoreApplication::processEvents();
+				for (const Qdc::ChoiceCard* card : cards->cards())
+					QVERIFY2(card->height() >= card->heightForWidth(card->width()),
+						qPrintable(QStringLiteral("%1 at %2 wide in %3: %4 high, its words need %5")
+							.arg(card->text()).arg(width).arg(QLatin1String(mode))
+							.arg(card->height()).arg(card->heightForWidth(card->width()))));
+			}
+		}
+	}
+	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+	settle();
 }
 
 void TestSettings::aModeShowsOnlyThePlumbingItIsAbout()
