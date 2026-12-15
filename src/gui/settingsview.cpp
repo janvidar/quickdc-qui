@@ -552,6 +552,9 @@ void Qdc::SettingsView::showPeerPort()
 		m_automaticPort->setText(QString::number(port.bound));
 	}
 
+	if (port.bound && port.udp && port.udp != port.bound)
+		m_automaticPort->setText(tr("%1, searches on UDP %2").arg(m_automaticPort->text()).arg(port.udp));
+
 	if (m_hubPicture) m_hubPicture->setPort(port.bound);
 
 	if (m_localHubHint)

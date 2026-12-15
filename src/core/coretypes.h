@@ -196,6 +196,8 @@ Q_ENUM_NS(NetworkMode)
 struct PeerPort {
 	quint16 bound = 0;
 	quint16 configured = 0;
+	/** Where search results arrive; only automatic mode lets it differ from 'bound'. */
+	quint16 udp = 0;
 };
 
 /** The connection mode in force and what the core decided from it. */

@@ -273,6 +273,7 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 
 	port.bound = (status->tcp || status->tcp6) ? status->port : 0;
 	port.configured = status->configuredPort;
+	port.udp = (status->udp || status->udp6) ? status->udpPort : 0;
 	return port;
 }
 
