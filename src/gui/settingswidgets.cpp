@@ -395,8 +395,9 @@ QString Qdc::ConnectionDiagram::summary() const
 		return tr("You connect out. Checking whether others can connect in to port %1...").arg(port);
 	case Inbound::Refused:
 		if (m_mode == NetworkMode::Tor)
-			return tr("You only connect out, through Tor: hubs and users see a Tor relay's address, "
-			          "not yours. Nobody can connect in, so transfers with passive users do not work.");
+			return tr("You connect out through Tor: hubs and users see a Tor relay's address, not yours. "
+			          "Users who also use Tor connect in to your onion address; with other passive "
+			          "users, transfers do not work.");
 		return tr("You only connect out. Nobody can connect in, so transfers with other "
 		          "passive users do not work.");
 	case Inbound::Unchecked:

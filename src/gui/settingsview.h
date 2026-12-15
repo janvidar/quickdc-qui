@@ -128,6 +128,8 @@ private:
 	QFormLayout* m_connectionForm = nullptr;
 	QLayout* m_portRow = nullptr;
 	QWidget* m_advancedMore = nullptr;
+	QCheckBox* m_builtInTor = nullptr;
+	QLabel* m_torStatus = nullptr;
 	QWidget* m_torProxy = nullptr;
 	QWidget* m_torControl = nullptr;
 	QWidget* m_torPassword = nullptr;

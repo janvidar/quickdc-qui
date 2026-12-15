@@ -462,6 +462,17 @@ QWidget* Qdc::SettingsView::buildConnection()
 	QLabel* proxyHint = makeHint(QString(), page);
 	proxyHint->setObjectName(QStringLiteral("connectionWebProxyHint"));
 
+	m_builtInTor = new QCheckBox(tr("Use QuickDC's own Tor"), page);
+	m_builtInTor->setObjectName(QStringLiteral("connectionBuiltInTor"));
+	m_builtInTor->setToolTip(tr("QuickDC starts Tor itself and stops it when it quits. Turn this off to use "
+	                            "a Tor already running on this computer, such as the Tor service or Tor Browser."));
+
+	m_torStatus = new QLabel(page);
+	m_torStatus->setObjectName(QStringLiteral("connectionTorStatus"));
+	m_torStatus->setWordWrap(true);
+	m_torStatus->setMinimumWidth(460);
+	m_torStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
 	QLineEdit* tor = makeText(page, 255);
 	tor->setObjectName(QStringLiteral("connectionTorProxy"));
 	tor->setPlaceholderText(QString::fromUtf8(S::TorProxy.fallback));
@@ -485,6 +496,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_onionAddress->setObjectName(QStringLiteral("connectionOnionAddress"));
 	m_onionAddress->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	m_onionAddress->setWordWrap(true);
+	m_onionAddress->setMinimumWidth(460);
 
 	m_reachability = new ReachabilityPanel(page);
 
@@ -500,6 +512,8 @@ QWidget* Qdc::SettingsView::buildConnection()
 	m_connectionForm->addRow(tr("Port"), m_automaticPort);
 	m_connectionForm->addRow(tr("Port"), portRow);
 	m_connectionForm->addRow(QString(), m_useUpnp);
+	m_connectionForm->addRow(QString(), m_builtInTor);
+	m_connectionForm->addRow(tr("Tor"), m_torStatus);
 	m_connectionForm->addRow(tr("Tor proxy"), tor);
 	m_connectionForm->addRow(tr("Tor control"), control);
 	m_connectionForm->addRow(tr("Control password"), controlPassword);
@@ -535,6 +549,8 @@ QWidget* Qdc::SettingsView::buildConnection()
 	connect(proxy, &QLineEdit::textChanged, this, describeProxy);
 	m_loaders.push_back(describeProxy);
 
+	bind(m_builtInTor, S::BuiltInTor);
+	connect(m_builtInTor, &QCheckBox::toggled, this, [this] { applyConnectionMode(); showPeerPort(); });
 	bind(tor, S::TorProxy);
 	bind(control, S::TorControl);
 	bind(controlPassword, S::TorControlPassword);
@@ -583,9 +599,13 @@ void Qdc::SettingsView::applyConnectionMode()
 	m_connectionForm->setRowVisible(m_automaticPort, mode == NetworkMode::Automatic);
 	m_connectionForm->setRowVisible(m_portRow, advanced);
 	m_connectionForm->setRowVisible(m_useUpnp, advanced);
-	m_connectionForm->setRowVisible(m_torProxy, mode == NetworkMode::Tor);
-	m_connectionForm->setRowVisible(m_torControl, mode == NetworkMode::Tor);
-	m_connectionForm->setRowVisible(m_torPassword, mode == NetworkMode::Tor);
+	const bool tor = mode == NetworkMode::Tor;
+	const bool ownTor = m_builtInTor->isChecked();
+	m_connectionForm->setRowVisible(m_builtInTor, tor);
+	m_connectionForm->setRowVisible(m_torStatus, tor && ownTor);
+	m_connectionForm->setRowVisible(m_torProxy, tor && !ownTor);
+	m_connectionForm->setRowVisible(m_torControl, tor && !ownTor);
+	m_connectionForm->setRowVisible(m_torPassword, tor && !ownTor);
 	m_connectionForm->setRowVisible(m_onionAddress, mode == NetworkMode::Tor);
 	m_advancedMore->setVisible(advanced);
 	m_reachability->setShowPorts(mode != NetworkMode::Passive && mode != NetworkMode::Tor);
@@ -600,9 +620,12 @@ void Qdc::SettingsView::applyConnectionMode()
 	else if (mode == NetworkMode::Passive)
 		m_modeHint->setText(tr("Peers cannot connect to you, so transfers with other passive users do not work."));
 	else if (mode == NetworkMode::Tor)
-		m_modeHint->setText(tr("Hubs, users, hub lists, updates and crash reports are all reached through Tor, "
-		                       "which has to be running. If Tor cannot be reached, nothing connects. "
-		                       "Your nickname and share still identify you to anyone who sees them."));
+		m_modeHint->setText(m_builtInTor->isChecked()
+			? tr("Everything goes through Tor, which QuickDC runs itself; nothing connects until it has, and "
+			     "crash reports wait until you leave Tor mode. Your nickname and share still identify you.")
+			: tr("Hubs, users, hub lists, updates and crash reports are all reached through Tor, "
+			     "which has to be running. If Tor cannot be reached, nothing connects. "
+			     "Your nickname and share still identify you to anyone who sees them."));
 	m_modeHint->setVisible(mode != NetworkMode::Advanced);
 }
 
@@ -631,6 +654,15 @@ void Qdc::SettingsView::showPeerPort()
 
 	if (port.bound && port.udp && port.udp != port.bound)
 		m_automaticPort->setText(tr("%1, searches on UDP %2").arg(m_automaticPort->text()).arg(port.udp));
+
+	if (port.tor == QLatin1String("ready"))
+		m_torStatus->setText(tr("Connected"));
+	else if (port.tor == QLatin1String("connecting"))
+		m_torStatus->setText(tr("Connecting: %1% (%2)").arg(port.torProgress).arg(port.torSummary));
+	else if (port.tor == QLatin1String("failed"))
+		m_torStatus->setText(tr("Not running: %1. Trying again shortly.").arg(port.torProblem));
+	else
+		m_torStatus->setText(tr("Starting..."));
 
 	if (!port.onion.isEmpty())
 		m_onionAddress->setText(QStringLiteral("%1:%2").arg(port.onion).arg(port.onionPort));

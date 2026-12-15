@@ -1151,8 +1151,25 @@ void TestSettings::aModeShowsOnlyThePlumbingItIsAbout()
 	QVERIFY2(!shown(view, tor), "passive showed where Tor is");
 	QVERIFY2(shown(view, web), "passive hid the web proxy");
 
+	QCheckBox* ownTor = view.findChild<QCheckBox*>(QStringLiteral("connectionBuiltInTor"));
+	const QLabel* torStatus = view.findChild<QLabel*>(QStringLiteral("connectionTorStatus"));
+	QVERIFY(ownTor && torStatus);
+	QVERIFY2(!shown(view, ownTor), "passive offered a Tor of its own");
+
 	chooseMode(view, QStringLiteral("tor"));
-	QVERIFY2(shown(view, tor), "Tor mode did not show where Tor is");
+	QVERIFY2(shown(view, ownTor) && ownTor->isChecked(), "Tor mode did not offer QuickDC's own Tor first");
+	QVERIFY2(shown(view, torStatus), "Tor mode did not say how its own Tor is doing");
+	QVERIFY2(!shown(view, tor), "Tor mode asked where a Tor is while running its own");
+
+	ownTor->click();
+	settle();
+	QVERIFY2(shown(view, tor), "Tor mode did not ask where the Tor it is to use is");
+	QVERIFY2(!shown(view, torStatus), "Tor mode reported on a Tor it does not run");
+	QVERIFY2(!m_config->getBool(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Built-in Tor"), true),
+	         "turning off QuickDC's own Tor was not kept");
+	ownTor->click();
+	settle();
+
 	QVERIFY2(!shown(view, web), "Tor mode showed a web proxy it does not use");
 	QVERIFY2(!shown(view, address), "Tor mode showed a check it never makes");
 	QVERIFY2(!shown(view, port) && !shown(view, upnp), "Tor mode showed a port nothing connects to");

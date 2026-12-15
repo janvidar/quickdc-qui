@@ -38,7 +38,8 @@ Qdc::Diagnostics::Diagnostics(ConfigBridge* config, QString version, QString cha
 		    && key == QLatin1String(Settings::DiagnosticsEnabled.key))
 			apply();
 		else if (group == QLatin1String(Settings::WebProxy.group)
-		         && (key == QLatin1String(Settings::WebProxy.key) || key == QLatin1String(Settings::TorProxy.key)))
+		         && (key == QLatin1String(Settings::WebProxy.key) || key == QLatin1String(Settings::TorProxy.key)
+		             || key == QLatin1String(Settings::BuiltInTor.key)))
 			applyRoute();
 	});
 	connect(m_config, &ConfigBridge::connectionModeChanged, this, &Diagnostics::applyRoute);
@@ -169,7 +170,12 @@ void Qdc::Diagnostics::start()
 Qdc::CrashRoute Qdc::Diagnostics::currentRoute() const
 {
 	if (!m_config) return crashRoute(QString());
-	if (m_config->connectionMode().mode == NetworkMode::Tor) return torCrashRoute(m_config->read(Settings::TorProxy));
+	if (m_config->connectionMode().mode == NetworkMode::Tor)
+	{
+		/* QuickDC's own Tor has no port before it starts, and goes with a QuickDC that crashed: kept. */
+		if (m_config->read(Settings::BuiltInTor)) return CrashRoute{false, QString()};
+		return torCrashRoute(m_config->read(Settings::TorProxy));
+	}
 	return crashRoute(m_config->read(Settings::WebProxy));
 }
 

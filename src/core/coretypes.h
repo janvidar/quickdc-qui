@@ -205,6 +205,11 @@ struct PeerPort {
 	QString onion;
 	quint16 onionPort = 0;
 	QString onionProblem;
+	/** QuickDC's own Tor: "off", "starting", "connecting", "ready" or "failed", as CoreStatus says. */
+	QString tor;
+	int torProgress = 0;
+	QString torSummary;
+	QString torProblem;
 };
 
 /** The connection mode in force and what the core decided from it. */
