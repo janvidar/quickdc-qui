@@ -7,6 +7,7 @@
 
 #include "view.h"
 
+class QAbstractButton;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -17,6 +18,7 @@ namespace Qdc {
 
 class Completed;
 class ConfigBridge;
+class DropBridge;
 class Favourites;
 class HubBrowser;
 class HubDirectory;
@@ -47,6 +49,12 @@ public:
 	/** Re-read everything. Called on becoming visible and when a store changes. */
 	void refresh();
 
+	/**
+	 * What the reachability checks found, so that the welcome says whether others can
+	 * connect here rather than what the mode intends. None leaves it at the intent.
+	 */
+	void setReachability(DropBridge* drop);
+
 	/** The hub lists, the favourites and the hubs visited. */
 	HubBrowser* hubs() const;
 
@@ -66,6 +74,9 @@ signals:
 	 */
 	void hubRequested(const QString& url);
 
+	/** The Welcome page's Settings card: show them. Home cannot, for the same reason. */
+	void settingsRequested();
+
 protected:
 	/** The rate line is polled, so the timer only runs while it can be seen. */
 	void showEvent(QShowEvent* event) override;
@@ -82,11 +93,13 @@ private:
 	QWidget* makePage(QWidget* page);
 
 	void refreshGreeting();
+	QString reachabilityText() const;
 	void refreshActivity();
 
 	void connectToTypedAddress();
 
 	ConfigBridge* m_config;
+	DropBridge* m_drop = nullptr;
 	Completed* m_completed;
 	TransferBridge* m_transfers;
 
@@ -95,6 +108,9 @@ private:
 
 	QLineEdit* m_address;
 	QPushButton* m_connect;
+
+	/** Says what to do first while no nickname is chosen. */
+	QAbstractButton* m_settingsCard = nullptr;
 
 	HubBrowser* m_hubs;
 

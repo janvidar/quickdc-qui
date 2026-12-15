@@ -4,15 +4,21 @@
 
 #include "homeview.h"
 
+#include "glyphs.h"
 #include "hubbrowser.h"
 #include "richtext.h"
+#include "theme.h"
 
 #include <core/completed.h>
 #include <core/configbridge.h>
+#include <core/dropbridge.h>
 #include <core/transferbridge.h>
 
+#include <QAbstractButton>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QPainter>
+#include <QPainterPath>
 #include <QTabWidget>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -54,6 +60,89 @@ void fit_list(QListWidget* list, int maxRows)
 
 	list->setFixedHeight(rows * rowHeight + 2 * list->frameWidth() + 6);
 }
+
+/** A way onward from the Welcome page: a glyph on an accent tile, a title and a line saying what is there. */
+class ShortcutCard final : public QAbstractButton {
+public:
+	ShortcutCard(Qdc::Glyph glyph, const QString& title, const QString& description, QWidget* parent)
+		: QAbstractButton(parent)
+		, m_glyph(glyph)
+	{
+		setText(title);
+		setDescription(description);
+		setCursor(Qt::PointingHandCursor);
+		setFocusPolicy(Qt::TabFocus);
+		setAttribute(Qt::WA_Hover);
+		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	}
+
+	void setDescription(const QString& description)
+	{
+		m_description = description;
+		setToolTip(description);
+		setAccessibleDescription(description);
+		update();
+	}
+
+	QSize sizeHint() const override { return QSize(WIDTH, HEIGHT); }
+
+protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		const Qdc::Theme& scheme = Qdc::theme();
+		QPainter painter(this);
+		painter.setRenderHint(QPainter::Antialiasing, true);
+
+		const bool lit = (underMouse() && isEnabled()) || hasFocus();
+		const QRectF card = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+		painter.setPen(QPen(lit ? scheme.accent : scheme.border, lit ? 1.5 : 1.0));
+		painter.setBrush(isDown() ? scheme.contentAlt : scheme.content);
+		painter.drawRoundedRect(card, scheme.radiusLarge, scheme.radiusLarge);
+
+		const QRectF tile(PAD, (height() - TILE) / 2.0, TILE, TILE);
+		painter.setPen(Qt::NoPen);
+		painter.setBrush(scheme.accent);
+		painter.drawRoundedRect(tile, scheme.radiusMedium, scheme.radiusMedium);
+		Qdc::paint_glyph(painter, m_glyph, tile.adjusted(11, 11, -11, -11), scheme.accentText);
+
+		const qreal left = tile.right() + PAD;
+		const qreal room = width() - left - PAD;
+
+		QFont bold = font();
+		bold.setBold(true);
+		bold.setPointSizeF(font().pointSizeF() + 1);
+		const QFontMetricsF titleMetrics(bold);
+
+		QFont small = font();
+		small.setPointSizeF(font().pointSizeF() - 0.5);
+		const QFontMetricsF smallMetrics(small);
+
+		const QRectF words(left, 0, room, height());
+		const QRectF described = smallMetrics.boundingRect(QRectF(0, 0, room, height()),
+			Qt::TextWordWrap, m_description);
+		const qreal block = titleMetrics.height() + 2 + described.height();
+		const qreal top = (height() - block) / 2.0;
+
+		painter.setPen(scheme.contentText);
+		painter.setFont(bold);
+		painter.drawText(QRectF(left, top, room, titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
+			titleMetrics.elidedText(text(), Qt::ElideRight, room));
+
+		painter.setPen(scheme.contentMuted);
+		painter.setFont(small);
+		painter.drawText(QRectF(left, top + titleMetrics.height() + 2, room, words.height()),
+			Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_description);
+	}
+
+private:
+	static constexpr int WIDTH = 300;
+	static constexpr int HEIGHT = 84;
+	static constexpr int TILE = 46;
+	static constexpr int PAD = 16;
+
+	Qdc::Glyph m_glyph;
+	QString m_description;
+};
 
 /** Secondary, and named so that the stylesheet says which colour that is. */
 QLabel* muted(QLabel* label)
@@ -182,8 +271,8 @@ QWidget* Qdc::HomeView::buildGreeting()
 	m_greeting->setTextFormat(Qt::PlainText);
 	m_identity->setTextFormat(Qt::PlainText);
 
-	m_address->setPlaceholderText(
-		tr("dchub://hub.example.org:411 or adcs://hub.example.org:412"));
+	m_address->setObjectName(QStringLiteral("hubAddress"));
+	m_address->setPlaceholderText(tr("adcs://hub.example.org:1511"));
 	m_address->setClearButtonEnabled(true);
 
 	connect(m_address, &QLineEdit::returnPressed,
@@ -196,12 +285,38 @@ QWidget* Qdc::HomeView::buildGreeting()
 	addressRow->addWidget(m_address, 1);
 	addressRow->addWidget(m_connect);
 
+	ShortcutCard* find = new ShortcutCard(Glyph::Hubs, tr("Find a hub"),
+		tr("Browse the public hub lists and join one."), page);
+	find->setObjectName(QStringLiteral("welcomeFindHub"));
+	connect(find, &QAbstractButton::clicked, this, [this] { m_hubs->showTab(HubBrowser::PublicTab); });
+
+	ShortcutCard* favourites = new ShortcutCard(Glyph::Star, tr("Favourites"),
+		tr("The hubs you have starred, a click away."), page);
+	favourites->setObjectName(QStringLiteral("welcomeFavourites"));
+	connect(favourites, &QAbstractButton::clicked, this, [this] { m_hubs->showTab(HubBrowser::FavouritesTab); });
+
+	ShortcutCard* settings = new ShortcutCard(Glyph::Settings, tr("Settings"),
+		tr("Your nickname, connection, sharing and look."), page);
+	settings->setObjectName(QStringLiteral("welcomeSettings"));
+	connect(settings, &QAbstractButton::clicked, this, &HomeView::settingsRequested);
+	m_settingsCard = settings;
+
+	QHBoxLayout* cards = new QHBoxLayout;
+	cards->setContentsMargins(0, 0, 0, 0);
+	cards->setSpacing(12);
+	for (QWidget* card : {static_cast<QWidget*>(find), static_cast<QWidget*>(favourites), static_cast<QWidget*>(settings)})
+		cards->addWidget(card);
+	cards->addStretch(1);
+
 	QVBoxLayout* layout = new QVBoxLayout(page);
 	layout->addWidget(m_greeting);
 	layout->addWidget(m_identity);
-	layout->addSpacing(6);
-	layout->addWidget(new QLabel(tr("Connect to a hub by address:"), page));
+	layout->addSpacing(18);
+	layout->addLayout(cards);
+	layout->addSpacing(22);
+	layout->addWidget(new QLabel(tr("Or connect to a hub by its address:"), page));
 	layout->addLayout(addressRow);
+	layout->addWidget(muted(new QLabel(tr("adc:// and adcs:// hubs; the older dchub:// still works for now."), page)));
 	layout->addStretch(1);
 
 	return page;
@@ -268,11 +383,10 @@ void Qdc::HomeView::refreshGreeting()
 		: tr("Welcome back, %1").arg(nickname));
 
 	const QString description = m_config->read(S::Description).trimmed();
-	const bool active = m_config->connectionMode().activeMode;
 
 	QStringList parts;
 	if (!description.isEmpty()) parts << description;
-	parts << (active ? tr("active mode") : tr("passive mode"));
+	parts << reachabilityText();
 
 	if (nickname.isEmpty())
 	{
@@ -280,6 +394,44 @@ void Qdc::HomeView::refreshGreeting()
 	}
 
 	m_identity->setText(parts.join(QStringLiteral(" · ")));
+
+	static_cast<ShortcutCard*>(m_settingsCard)->setDescription(nickname.isEmpty()
+		? tr("Choose a nickname before you join a hub.")
+		: tr("Your nickname, connection, sharing and look."));
+}
+
+void Qdc::HomeView::setReachability(DropBridge* drop)
+{
+	if (m_drop) disconnect(m_drop, nullptr, this, nullptr);
+	m_drop = drop;
+	if (m_drop)
+	{
+		connect(m_drop, &DropBridge::verdictChanged, this, &HomeView::refreshGreeting);
+		connect(m_drop, &DropBridge::checkFailed, this, &HomeView::refreshGreeting);
+	}
+	refreshGreeting();
+}
+
+QString Qdc::HomeView::reachabilityText() const
+{
+	/* As the core decides what to claim: the intent, withdrawn where a check found the port blocked. */
+	const ConnectionMode mode = m_config->connectionMode();
+	if (!mode.activeMode) return tr("passive mode");
+	if (mode.forceActive || !m_drop) return tr("active mode");
+
+	bool reached = false;
+	bool blocked = false;
+	for (bool ipv6 : {false, true})
+	{
+		const ReachabilityVerdict verdict = m_drop->verdict(ipv6);
+		if (!verdict.ran) continue;
+		reached |= verdict.tcpReached == ReachabilityReach::Reached;
+		blocked |= verdict.tcpReached == ReachabilityReach::Blocked;
+	}
+
+	if (reached) return tr("active mode");
+	if (blocked) return tr("passive mode, as others cannot reach you");
+	return tr("not yet known whether others can reach you");
 }
 
 void Qdc::HomeView::refreshActivity()

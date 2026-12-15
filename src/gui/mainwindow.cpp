@@ -160,6 +160,11 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	SettingsView* settings = new SettingsView(m_config, m_shares, m_drop);
 	settings->setUpdates(updates);
 	addView(settings);
+	m_home->setReachability(m_drop);
+	connect(m_config, &ConfigBridge::connectionModeChanged, m_home, &HomeView::refresh);
+	connect(m_home, &HomeView::settingsRequested, this, [this, settings] {
+		showView(m_views.indexOf(settings));
+	});
 
 	if (updates)
 	{

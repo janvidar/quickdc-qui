@@ -9,6 +9,7 @@
 #include <api/protocol.h>
 #include <gui/homeview.h>
 #include <gui/hubsview.h>
+#include <gui/hubbrowser.h>
 #include <gui/mainwindow.h>
 #include <gui/navigationrail.h>
 #include <gui/railbutton.h>
@@ -16,10 +17,12 @@
 #include <gui/view.h>
 
 #include <QDir>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -46,6 +49,7 @@ private slots:
 	void windowSurvivesRepeatedConstruction();
 	void homeListsFavouritesAndAsksTheWindowToOpenThem();
 	void aReadyUpdateOffersARestart();
+	void theWelcomeLeadsToHubsAndSettings();
 
 private:
 	QTemporaryDir m_dir;
@@ -336,6 +340,34 @@ void TestShell::aReadyUpdateOffersARestart()
 	QVERIFY(!updates.relaunch());
 	QTest::mouseClick(restart, Qt::LeftButton);
 	QVERIFY(updates.relaunch());
+}
+
+void TestShell::theWelcomeLeadsToHubsAndSettings()
+{
+	Qdc::MainWindow window(m_thread);
+	window.show();
+	Qdc::HomeView* home = window.findChild<Qdc::HomeView*>();
+	QVERIFY(home);
+
+	auto* address = home->findChild<QLineEdit*>(QStringLiteral("hubAddress"));
+	QVERIFY(address);
+	QVERIFY(address->placeholderText().startsWith(QStringLiteral("adcs://")));
+
+	auto* find = home->findChild<QAbstractButton*>(QStringLiteral("welcomeFindHub"));
+	auto* favourites = home->findChild<QAbstractButton*>(QStringLiteral("welcomeFavourites"));
+	auto* settings = home->findChild<QAbstractButton*>(QStringLiteral("welcomeSettings"));
+	QVERIFY(find && favourites && settings);
+
+	QTest::mouseClick(find, Qt::LeftButton);
+	QCOMPARE(home->hubs()->currentTab(), Qdc::HubBrowser::PublicTab);
+	home->hubs()->tabs()->setCurrentIndex(0);
+
+	QTest::mouseClick(favourites, Qt::LeftButton);
+	QCOMPARE(home->hubs()->currentTab(), Qdc::HubBrowser::FavouritesTab);
+	home->hubs()->tabs()->setCurrentIndex(0);
+
+	QTest::mouseClick(settings, Qt::LeftButton);
+	QCOMPARE(window.currentIndex(), 4);
 }
 
 QTEST_MAIN(TestShell)
