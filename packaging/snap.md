@@ -103,9 +103,9 @@ straight out of it — including the `<release version="…">` element, which
 with no second mechanism.
 
 One limit to check: a snap version is at most 32 characters and may contain
-only alphanumerics and `.+~-`. `0.1.0~nightly20260811.fe654c9` is 29, so it
-fits, but a longer base version would not. If that ever overflows, shorten the
-date rather than the commit.
+only alphanumerics and `.+~-`. `0.1.0~nightly20260811.1342.fe654c9` is 34, so
+it does not fit: shorten the date (the year to two digits, say) rather than the
+commit or the time.
 
 ---
 

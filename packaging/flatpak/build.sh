@@ -134,7 +134,7 @@ fi
 #
 # There are no tags in this repository, so `git describe` has nothing to
 # describe and a nightly has to name itself. The tilde is what makes
-# 0.1.0~nightly20260811.fe654c9 sort before 0.1.0 rather than after it, so a
+# 0.1.0~nightly20260811.1342.fe654c9 sort before 0.1.0 rather than after it, so a
 # real release supersedes every nightly that led up to it.
 #
 # It reaches the metainfo through the file rather than through an argument:
@@ -144,7 +144,7 @@ fi
 version_file="$source_root/packaging/nightly-version.txt"
 
 if [ "$nightly" = yes ]; then
-	version="0.1.0~nightly$(date -u +%Y%m%d).$(git -C "$source_root" rev-parse --short HEAD)"
+	version=$(cd "$source_root" && packaging/version.sh --nightly)
 	echo "$version" > "$version_file"
 else
 	rm -f "$version_file"

@@ -103,7 +103,7 @@ over them rather than one per level of nesting.
 **`--nightly`** writes `packaging/nightly-version.txt` containing something like
 
 ```
-0.1.0~nightly20260811.fe654c9
+0.1.0~nightly20260811.1342.fe654c9
 ```
 
 and the top-level `CMakeLists.txt` reads that file before it tries anything
@@ -112,7 +112,7 @@ else. It goes through a file rather than a command-line argument because
 version has to arrive as part of the source tree. Without the file, the version
 falls back to `git describe` and then to the bare project version.
 
-The tilde is not decoration. It makes `0.1.0~nightly20260811.fe654c9` sort
+The tilde is not decoration. It makes `0.1.0~nightly20260811.1342.fe654c9` sort
 *before* `0.1.0` under both Debian and AppStream version comparison, so the
 eventual real release supersedes every nightly that led up to it. Without it,
 `0.1.0-nightly…` would sort after and a tester would be pinned on a nightly

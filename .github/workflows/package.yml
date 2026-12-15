@@ -30,6 +30,10 @@ on:
         description: 'Stamp a dated nightly version'
         type: boolean
         default: true
+      intel:
+        description: 'Build the macOS package on Intel as well, to try the fallback'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -222,7 +226,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-15
-    steps:
+    steps: &macos-steps
       - uses: actions/checkout@v7
         with:
           submodules: recursive
@@ -304,6 +308,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
+          overwrite: true
           name: crash-capture-macos-universal
           path: ${{ runner.temp }}/crash-capture
           if-no-files-found: ignore
@@ -327,17 +332,30 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
+          overwrite: true
           name: symbols-macos-universal
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
       - uses: actions/upload-artifact@v7
         with:
+          overwrite: true
           name: macos-universal
           path: |
             dist/QuickDC-*
             dist/*.unsigned.json
           retention-days: 14
+
+  # GitHub often has no Apple silicon machine to give, and after a quarter of an
+  # hour the job above fails without having run. The same build then runs on an
+  # Intel one, which makes both halves of the universal binary as well.
+  macos_intel:
+    needs: [plan, macos]
+    if: >-
+      !cancelled() && needs.plan.outputs.build == 'true'
+      && (needs.macos.result == 'failure' || needs.macos.result == 'cancelled' || inputs.intel)
+    runs-on: macos-15-intel
+    steps: *macos-steps
 
   windows:
     needs: plan
@@ -460,8 +478,11 @@ jobs:
   # release's are not - its packages and unsigned entries go up, and the feeds are
   # signed offline with the stable key and uploaded by hand.
   publish:
-    needs: [plan, appimage, macos, windows]
-    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+    needs: [plan, appimage, macos, macos_intel, windows]
+    if: >-
+      !cancelled() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+      && needs.appimage.result == 'success' && needs.windows.result == 'success'
+      && (needs.macos.result == 'success' || needs.macos_intel.result == 'success')
     runs-on: ubuntu-24.04
     environment: download
     env:
@@ -573,8 +594,11 @@ jobs:
   # of their own held to that directory by rrsync. Skipped, with a warning, until
   # the symbols environment has its secrets.
   symbols:
-    needs: [plan, appimage, macos, windows]
-    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+    needs: [plan, appimage, macos, macos_intel, windows]
+    if: >-
+      !cancelled() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+      && needs.appimage.result == 'success' && needs.windows.result == 'success'
+      && (needs.macos.result == 'success' || needs.macos_intel.result == 'success')
     runs-on: ubuntu-24.04
     environment: symbols
     env:

@@ -102,7 +102,7 @@ the same reasons — see [../flatpak/README.md](../flatpak/README.md), which
 explains both at length. The one macOS-specific wrinkle is the version:
 
 `CFBundleShortVersionString` must be one to three integers separated by dots,
-and Apple enforces it. `0.1.0~nightly20260811.fe654c9` is not a legal value, so
+and Apple enforces it. `0.1.0~nightly20260811.1342.fe654c9` is not a legal value, so
 the plist puts the project version there — the number a person is shown — and
 the nightly string in `CFBundleVersion`, which accepts anything. Both are
 visible in Finder's Get Info panel, and the second is the one to ask a bug

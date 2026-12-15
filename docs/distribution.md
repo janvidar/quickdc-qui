@@ -35,7 +35,7 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 
 ## Versions and channels
 
-- **Versions:** a release is its tag. A nightly is `X.Y.Z~nightlyYYYYMMDD.<sha>`, the scheme the Flatpak bundles already use.
+- **Versions:** a release is its tag. A nightly is `X.Y.Z~nightlyYYYYMMDD.HHMM.<sha>`, stamped with its commit's time in UTC so that every platform's build of a commit names it alike and two nightlies of one day are told apart. Nightlies before the time was added are `X.Y.Z~nightlyYYYYMMDD.<sha>`; a client from then reads `HHMM.<sha>` as the commit and orders by day.
 - **Channels:** each package carries its channel as a build-time constant (`stable` or `nightly`). A hidden setting overrides it for testers. Nobody on stable gets a nightly.
 
 ## The updater
@@ -98,7 +98,7 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
   - a version that is not newer than the running one, so there are no downgrades;
   - a package that is not https, or a relative one that climbs out of the feed's directory;
   - a download whose size or SHA-256 differs from the feed's.
-- **Versions:** `X.Y.Z` releases and `X.Y.Z~nightlyYYYYMMDD.<sha>` nightlies, ordered as Debian orders them: a nightly comes before the release of the same number. So after a release is tagged, `project(VERSION)` moves to the next number at once, or the nightlies that follow would be older than it. A build whose version has a `+` (a local build) has no channel and never updates.
+- **Versions:** `X.Y.Z` releases and `X.Y.Z~nightlyYYYYMMDD.HHMM.<sha>` nightlies, ordered as Debian orders them: a nightly comes before the release of the same number. So after a release is tagged, `project(VERSION)` moves to the next number at once, or the nightlies that follow would be older than it. A build whose version has a `+` (a local build) has no channel and never updates.
 - **Channels:** set by the package as a build-time constant (`QUICKDC_QUI_CHANNEL`): `stable` for a tag, `nightly` for a nightly, empty for anything else. `[Updates] Channel` overrides it for testers.
 - **Keys:** each channel's public keys, Ed25519 and ML-DSA-87, are compiled into the core (`core/update/keys.cpp`). A channel without an ML-DSA-87 key yet takes Ed25519 alone; once it has one, its feeds need both. The nightly seeds are the `NIGHTLY_SIGNING_SEED` and `NIGHTLY_MLDSA_SEED` secrets of the `download` environment, so nightlies sign themselves, and the publish job will not run without the second once the nightly channel has that key. It signs ML-DSA-87 in a Debian 13 container, whose OpenSSL is 3.5. Before anything is uploaded, `quickdc/tools/verify-feed.sh` checks each signed feed against the keys in `keys.cpp`, so a seed that does not match its key stops the job rather than every install's updates; `release-feeds.sh` does the same. The stable seeds stay offline with whoever makes a release (`~/quickdc-keys/stable.seed` and `stable-mldsa.seed`, read by `packaging/release-feeds.sh`). The `test` channel's key belongs to the test suite, whose private half is committed, and is accepted only from a feed on the loopback, which only something already running on the machine can serve.
 - **The package an update fetches:** the AppImage on Linux, the installer on Windows, and on macOS a zip of `QuickDC.app` (the DMG is for people, not for swapping a bundle).
