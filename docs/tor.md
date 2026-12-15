@@ -236,8 +236,28 @@ bundled `tor` connects, makes its onion service, and its own peer port answers
 
 ## Phase 4: end-to-end
 
-A private Tor network (chutney) on the podman test networks, with
-onion-to-onion and onion-to-clearnet transfers driven by `qdc`.
+**Leaks.** `cli_net_tor_leaks` (`ctest -L net`) runs a client in Tor mode on
+the podman test networks, sealed: an nftables output chain in its container
+lets nothing out but loopback and the Tor node's SOCKS port, and records where
+everything else was going. Any entry fails the run and is named, as address,
+protocol and port; a DNS query shows up as the container's name server on 53.
+
+- The Tor network is `faketorprogram.cpp` twice. On the client it is the
+  built-in Tor, started by QuickDC as the real one is, and its SOCKS port
+  forwards to `FAKETOR_UPSTREAM`. On the wan, `faketor --exit` is the exit: it
+  resolves names and connects, and logs every connection it was asked for.
+- The hub is joined as `hub.test`, a name only the exit can resolve, so a
+  lookup made on the client fails the scenario as well as the seal.
+- The scenario (`cli/tests/net/tor-leaks.qdc`) joins, chats, searches,
+  downloads from an active user, is browsed by it (which has the client dial
+  back), and asks for everything that could go out on its own: a hub list, an
+  update check, a reachability check, UPnP on, and a network change.
+- The seal is checked to catch a leak: the same client in passive mode reports
+  the hub's address and both name servers.
+
+Not covered yet: onion addresses (the fake exit refuses `.onion`), so two Tor
+users transferring to each other is still to come - by teaching the fake exit
+to carry onion services, or with a private Tor network (chutney).
 
 ## Open questions
 
