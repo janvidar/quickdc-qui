@@ -51,8 +51,8 @@ exit sees two of them together (`network/tor.h`):
 
 | Connection | Isolation key |
 |---|---|
-| A hub (ADC, ADCS, NMDC) | `hub <canonical url>` |
-| A peer we dial after a CTM | `peer <hub url> <peer SID>` (NMDC: nick) |
+| An ADC or ADCS hub | `hub <canonical url>` |
+| A peer we dial after a CTM | `peer <hub url> <peer SID>` |
 | The local hub's check of a claimed address | `claim check` |
 | Hub lists, the hub directory, updates | `web` (through `webProxy()`, which gives way to Tor) |
 | Crash reports | Through `socks5h://` from the Tor setting. Reports are held where that is unusable or carries a password, which the handler's command line would show. |
@@ -62,8 +62,11 @@ exit sees two of them together (`network/tor.h`):
 - **UDP.** The peer port has no datagram socket (`Endpoint::udp`). Search
   results go back through the hub (DRES), also to an active searcher. Before
   this branch, a client whose UDP port failed to bind dropped those results.
-  The same applies to partial-file offers (DPSR). NMDC has no way to answer an
-  active searcher through the hub, so those searches go unanswered.
+  The same applies to partial-file offers (DPSR).
+- **NMDC hubs.** NMDC can only answer an active searcher over UDP, and can
+  only tell a peer an address to dial. A client hiding its address could only
+  take part in half of it, so NMDC hubs are not connected to: the hub tab says
+  "NMDC hubs are not connected to in Tor mode; use an ADC hub".
 - **The reachability check and the address lookup.** They would measure this
   host rather than Tor, and tell a third party where it is.
   `ReachabilityCheckFailed` says `TorMode`.
@@ -96,6 +99,7 @@ that records what it is asked for and then plays the hub:
 
 - a hub is asked for by name, with its own isolation key;
 - an unusable setting connects nothing and says so;
+- an NMDC hub is not connected to, through Tor or around it;
 - a direct hub connection is let go when the mode changes, and an open hub is
   asked for again through Tor;
 - the peer port is loopback-only, without UDP;
@@ -149,5 +153,3 @@ onion-to-onion and onion-to-clearnet transfers driven by `qdc`.
   the old one links it to everything it did before.
 - The names `ONIO` and `OA`, and whether to propose them to the ADC
   extensions list before others ship anything.
-- Whether NMDC hubs should be refused in Tor mode, since NMDC cannot answer an
-  active searcher through the hub.
