@@ -20,6 +20,14 @@ Tor hides where a connection comes from. It does not hide who is talking:
 Tor mode is therefore a mode for the whole profile, not a per-hub switch, and
 the Connection page says that the nickname and share still identify you.
 
+**An identity of its own.** Tor mode has a CID of its own (`[User] Tor private
+ID`), made the first time Tor mode is used and kept after that. The two
+identities are never sent in the same mode, so nobody can tie a Tor user to
+the same profile's ordinary use. Each stays the same within its mode, so a hub
+still recognises you. `[User] Client ID` holds the CID in use. Switching
+modes takes on the other identity before hubs reconnect, and rebuilds the file
+list, which carries the CID.
+
 ## What is already there
 
 Samurai had most of the client side before this work (`samurai/io/net/proxy.h`):
@@ -102,6 +110,7 @@ that records what it is asked for and then plays the hub:
 - an NMDC hub is not connected to, through Tor or around it;
 - a direct hub connection is let go when the mode changes, and an open hub is
   asked for again through Tor;
+- Tor mode has an identity of its own, kept across switches and restarts;
 - the peer port is loopback-only, without UDP;
 - nothing is measured;
 - web requests take Tor's route.
@@ -149,7 +158,5 @@ onion-to-onion and onion-to-clearnet transfers driven by `qdc`.
 
 ## Open questions
 
-- Whether a profile switching into Tor mode should be offered a new CID, since
-  the old one links it to everything it did before.
 - The names `ONIO` and `OA`, and whether to propose them to the ADC
   extensions list before others ship anything.
