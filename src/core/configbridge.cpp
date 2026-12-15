@@ -279,6 +279,9 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 	port.onion = QString::fromStdString(status->onion);
 	port.onionPort = status->onionPort;
 	port.onionProblem = QString::fromStdString(status->onionProblem);
+	port.hubOnion = QString::fromStdString(status->hubOnion);
+	port.hubOnionPort = status->hubOnionPort;
+	port.hubOnionProblem = QString::fromStdString(status->hubOnionProblem);
 	port.tor = QString::fromStdString(status->tor);
 	port.torProgress = status->torProgress;
 	port.torSummary = QString::fromStdString(status->torSummary);

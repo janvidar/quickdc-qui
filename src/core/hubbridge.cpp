@@ -648,7 +648,12 @@ bool Qdc::HubBridge::isLoopbackUrl(const QString& url)
 	return !address.isNull() && address.isLoopback();
 }
 
+bool Qdc::HubBridge::isOnionUrl(const QString& url)
+{
+	return QUrl(normalisedUrl(url)).host().endsWith(QLatin1String(".onion"), Qt::CaseInsensitive);
+}
+
 bool Qdc::HubBridge::travelsInTheClear(const QString& url)
 {
-	return !normalisedUrl(url).isEmpty() && !isEncryptedUrl(url) && !isLoopbackUrl(url);
+	return !normalisedUrl(url).isEmpty() && !isEncryptedUrl(url) && !isPrivateWithoutTls(url);
 }

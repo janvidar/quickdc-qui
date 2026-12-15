@@ -71,6 +71,8 @@ public:
 
 	/** A hub on this computer: nothing sent to it leaves it, TLS or not. */
 	void setLoopback(bool loopback);
+	/** An onion address: Tor encrypts it end to end, TLS or not. */
+	void setOnion(bool onion);
 
 	/**
 	 * The figure that stands where a hub's star does, for a conversation.
@@ -138,6 +140,7 @@ private:
 	bool m_favourite = false;
 	bool m_secure = false;
 	bool m_loopback = false;
+	bool m_onion = false;
 	bool m_away = false;
 	bool m_op = false;
 	bool m_settingsUnsaved = false;

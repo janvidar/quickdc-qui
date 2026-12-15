@@ -245,6 +245,12 @@ void Qdc::HubHeader::setLoopback(bool loopback)
 	refreshLock();
 }
 
+void Qdc::HubHeader::setOnion(bool onion)
+{
+	m_onion = onion;
+	refreshLock();
+}
+
 void Qdc::HubHeader::setSecure(bool secure)
 {
 	m_secure = secure;
@@ -403,7 +409,7 @@ void Qdc::HubHeader::refreshLock()
 	const bool live = m_status == NetStatus::Connected
 		|| m_status == NetStatus::TlsConnected;
 
-	const bool safe = m_secure || m_loopback;
+	const bool safe = m_secure || m_loopback || m_onion;
 
 	const QColor colour = !live
 		? theme().contentMuted
@@ -430,6 +436,8 @@ void Qdc::HubHeader::refreshLock()
 			? tr("The connection to this hub is encrypted")
 			: m_loopback
 				? tr("This hub is on this computer. Nothing sent to it leaves it.")
+			: m_onion
+				? tr("This hub is an onion address. Tor encrypts everything sent to it.")
 				: tr("This hub is not using TLS. Everything sent to it, including "
 				     "your password, travels in the clear."));
 

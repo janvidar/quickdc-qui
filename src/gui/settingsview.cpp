@@ -561,6 +561,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 	connect(m_mode, &ChoiceCards::activated, this, [this] {
 		applyConnectionMode();
 		submitConnectionMode();
+		showPeerPort();
 	});
 	connect(m_useUpnp, &QCheckBox::toggled, this, &SettingsView::submitConnectionMode);
 	connect(m_useUpnp, &QCheckBox::toggled, this, [this](bool upnp) {
@@ -664,17 +665,39 @@ void Qdc::SettingsView::showPeerPort()
 	else
 		m_torStatus->setText(tr("Starting..."));
 
+	/* Our own Tor not there yet is the reason for no address, rather than Tor taking its time. */
+	const QString waiting = port.tor == QLatin1String("failed") ? tr("None: Tor is not running")
+		: (port.tor == QLatin1String("starting") || port.tor == QLatin1String("connecting"))
+		? tr("None yet: waiting for Tor to connect") : tr("Asking Tor for one...");
+
 	if (!port.onion.isEmpty())
 		m_onionAddress->setText(QStringLiteral("%1:%2").arg(port.onion).arg(port.onionPort));
 	else if (!port.onionProblem.isEmpty())
 		m_onionAddress->setText(tr("None yet: %1").arg(port.onionProblem));
 	else
-		m_onionAddress->setText(port.bound ? tr("Asking Tor for one...") : tr("None: nothing is listening"));
+		m_onionAddress->setText(port.bound ? waiting : tr("None: nothing is listening"));
 
 	if (m_hubPicture) m_hubPicture->setPort(port.bound);
 
+	if (m_hubOnion)
+	{
+		const bool tor = static_cast<NetworkMode>(m_mode->currentValue()) == NetworkMode::Tor;
+		m_hubOnion->setVisible(tor);
+		m_hubOnionLabel->setVisible(tor);
+		/* An address has nowhere to break, and wrapped would lose its port; a reason does. */
+		m_hubOnion->setWordWrap(port.hubOnion.isEmpty());
+		if (!port.hubOnion.isEmpty())
+			m_hubOnion->setText(QStringLiteral("adc://%1:%2").arg(port.hubOnion).arg(port.hubOnionPort));
+		else if (!port.hubOnionProblem.isEmpty())
+			m_hubOnion->setText(tr("None yet: %1").arg(port.hubOnionProblem));
+		else
+			m_hubOnion->setText(m_localHub->isChecked() ? waiting : tr("None: the hub is off"));
+	}
+
 	if (m_localHubHint)
-		m_localHubHint->setText(port.bound
+		m_localHubHint->setText(static_cast<NetworkMode>(m_mode->currentValue()) == NetworkMode::Tor
+			? tr("In Tor mode, anyone given the onion address can join, and this computer can; there is no password.")
+			: port.bound
 			? tr("Anyone who can reach port %1 can join; there is no password.").arg(port.bound)
 			: tr("Anyone who can reach the client's port can join; there is no password."));
 }
@@ -725,9 +748,18 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 
 	m_localHubHint = makeHint(QString(), m_localHubFields);
 
+	m_hubOnion = new QLabel(m_localHubFields);
+	m_hubOnion->setObjectName(QStringLiteral("localHubOnionAddress"));
+	m_hubOnion->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	m_hubOnion->setWordWrap(true);
+	m_hubOnion->setMinimumWidth(460);
+	m_hubOnion->setToolTip(tr("Tor users join at this address. It is the hub's own, and does not lead to you."));
+	m_hubOnionLabel = new QLabel(tr("Onion address"), m_localHubFields);
+
 	QFormLayout* form = makeForm(m_localHubFields);
 	form->addRow(tr("Name"), name);
 	form->addRow(tr("Description"), description);
+	form->addRow(m_hubOnionLabel, m_hubOnion);
 	form->addRow(m_localHubHint);
 	form->addRow(advancedSection(limits));
 

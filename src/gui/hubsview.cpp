@@ -2069,7 +2069,7 @@ void Qdc::HubsView::refreshItem(QTreeWidgetItem* item, ChatPane* pane)
 	}
 
 	const bool secure = bridge->isSecure();
-	const bool loopback = HubBridge::isLoopbackUrl(bridge->url());
+	const bool loopback = HubBridge::isPrivateWithoutTls(bridge->url());
 
 	item->setData(NameColumn, LockRole, QVariant::fromValue(
 		row_icon((secure || loopback) ? Glyph::Lock : Glyph::LockOpen, LOCK_GLYPH, ratio)));

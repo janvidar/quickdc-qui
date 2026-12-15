@@ -146,6 +146,8 @@ private:
 	QCheckBox* m_localHub = nullptr;
 	QWidget* m_localHubFields = nullptr;
 	QLabel* m_localHubHint = nullptr;
+	QLabel* m_hubOnion = nullptr;
+	QLabel* m_hubOnionLabel = nullptr;
 	HubPicture* m_hubPicture = nullptr;
 
 	QLineEdit* m_downloadDir = nullptr;

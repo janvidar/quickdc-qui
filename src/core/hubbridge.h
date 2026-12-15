@@ -109,6 +109,12 @@ public:
 	/** Whether 'url' names a hub on this computer: localhost, 127.0.0.0/8 or ::1. */
 	static bool isLoopbackUrl(const QString& url);
 
+	/** Whether 'url' names an onion address, which Tor encrypts to whoever holds its key. */
+	static bool isOnionUrl(const QString& url);
+
+	/** Either of those two: nothing on the way can read it, TLS or not. */
+	static bool isPrivateWithoutTls(const QString& url) { return isLoopbackUrl(url) || isOnionUrl(url); }
+
 	/**
 	 * Neither of those: what is said on the hub, and the password, cross the network
 	 * where anybody on the way can read them. What the warnings go by.

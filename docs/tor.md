@@ -167,10 +167,44 @@ Tor hanging up, no Tor, and the core keeping a service in Tor mode only.
 `ONIO`, a peer's onion is dialled rather than its address, an `OA` that is not
 an onion is ignored, and an `ONIO` peer's RCM is answered with the onion port.
 
-**Still to do: the local hub as an onion service.** `adcs://xxxx.onion:port`
-is an address that can be shared without showing anyone where the hub is. The
-hub has to accept users arriving from the loopback without giving them I4
-127.0.0.1, and pass `OA` on.
+**The local hub as an onion service (phase 2c).** In Tor mode with the local
+hub on, the hub is an onion service of its own: `adc://xxxx.onion:port`, an
+address that can be shared without saying where the hub is, or whose it is.
+
+- A second `ADD_ONION` with a key of its own, kept as `[Local hub] Onion key`,
+  on the configured port. `CoreStatus` carries `hubOnion`, `hubOnionPort` and
+  `hubOnionProblem`; the Local hub page shows the address in Tor mode.
+- **Doors.** The peer port serves both the hub and peers, so in Tor mode
+  `DCServer` opens two more ports on the loopback, and each onion service
+  delivers to one of its own (`peerDoor()`, `hubDoor()`). The peer door takes
+  ADC peer connections only and the hub door hub logins only: neither onion
+  leads to the other, so the hub's address does not give away its owner's
+  peer onion, and the owner's does not lead to the hub. No reachability check
+  is answered through either.
+- **Users through Tor** arrive from the loopback, which says nothing about
+  them. The hub marks them (`User::viaTor`) and gives them no address: I4, I6,
+  U4 and U6 are dropped rather than filled in, nothing is banned or counted
+  by address, the limit per address does not apply (the handshake and user
+  limits do), and the loopback earns them nothing - not even in a build with
+  `QUICKDC_ALLOW_LOOPBACK_AUTH`, which in Tor mode also no longer authorises
+  peers by the loopback. Their `OA` is passed on like any other field.
+- The owner joins over the loopback as before: in Tor mode a hub at a
+  loopback address written out (127.0.0.0/8, ::1) is dialled directly, since
+  nothing leaves the machine. A name such as `localhost` still goes through
+  Tor, and a peer's address never gets this.
+- Hubs at `.onion` addresses are not warned about as unencrypted: Tor
+  encrypts to the address's key. Their padlock says so.
+
+**Tests.** `adchub.tcc`: users through Tor are not held to the limit per
+address, get no address and no CT, and their OA is passed on. `tor.tcc`: each
+door takes only its protocol, and a hub on the loopback is reached directly.
+`torprocess.tcc`: the core keeps two onions with different keys, delivered to
+their doors, and drops the hub's when the hub is turned off.
+
+Checked against the real Tor network: two `qdc` cores, each with its own
+bundled `tor`. One runs the hub and joins it; the other joins at the hub's
+onion address, finds the first by its peer onion, searches, and downloads 3 MB
+onion to onion, intact.
 
 ## Phase 3: Tor included
 
@@ -255,9 +289,11 @@ protocol and port; a DNS query shows up as the container's name server on 53.
 - The seal is checked to catch a leak: the same client in passive mode reports
   the hub's address and both name servers.
 
-Not covered yet: onion addresses (the fake exit refuses `.onion`), so two Tor
-users transferring to each other is still to come - by teaching the fake exit
-to carry onion services, or with a private Tor network (chutney).
+Not covered automatically yet: onion addresses (the fake exit refuses
+`.onion`). Two Tor users joining an onion hub and transferring to each other
+has been checked by hand against the real network (phase 2c); an automated
+check needs the fake exit to carry onion services, or a private Tor network
+(chutney).
 
 ## Open questions
 

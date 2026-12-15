@@ -274,6 +274,7 @@ Qdc::HubPane::HubPane(HubBridge* hub, ConfigBridge* config, QWidget* parent)
 	});
 
 	header()->setLoopback(HubBridge::isLoopbackUrl(hub->url()));
+	header()->setOnion(HubBridge::isOnionUrl(hub->url()));
 	header()->setSecure(hub->isSecure());
 	m_hubStatus = hub->hubStatus();
 	applyNetStatus(hub->netStatus());
@@ -801,6 +802,8 @@ void Qdc::HubPane::refreshInfo()
 
 	QString encryption = HubBridge::isLoopbackUrl(hub()->url())
 		? tr("None, and none needed: the hub is on this computer")
+		: HubBridge::isOnionUrl(hub()->url())
+		? tr("Tor's, to the onion address")
 		: QStringLiteral("<span style=\"color: %1\">%2</span>")
 			.arg(theme().danger.name(), tr("None - not encrypted"));
 	if (hub()->isSecure() && hub()->tlsCipher().isEmpty())
@@ -941,6 +944,7 @@ Qdc::DmPane::DmPane(HubBridge* hub, const UserInfo& user,
 	m_netStatus = hub->netStatus();
 	m_hubStatus = hub->hubStatus();
 	header()->setLoopback(HubBridge::isLoopbackUrl(hub->url()));
+	header()->setOnion(HubBridge::isOnionUrl(hub->url()));
 	header()->setSecure(hub->isSecure());
 	header()->setNetStatus(m_netStatus);
 	applySendable();
