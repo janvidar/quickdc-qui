@@ -121,6 +121,7 @@ Qdc::UserInfo convert(const QuickDC::Api::User& user)
 	info.userAgent    = from(user.userAgent);
 	info.addressIPv4  = from(user.addressIPv4);
 	info.addressIPv6  = from(user.addressIPv6);
+	info.onion        = from(user.onion);
 	info.keyprint     = from(user.keyprint);
 	info.sourceId     = from(user.sourceId);
 	info.sharedBytes  = user.sharedBytes;

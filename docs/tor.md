@@ -120,28 +120,57 @@ page shows) cover the rest.
 
 ## Phase 2: an onion service
 
-Being reachable without an address:
+Being reachable without an address.
 
-- A client for Tor's control port (cookie authentication, `ADD_ONION
-  ED25519-V3` with a key kept in the profile, so the address stays the same).
-  The service forwards `xxxx.onion:port` to the loopback peer port.
-- **Protocol.** ADC takes the address for a connection from I4/I6. An onion
-  address needs a field of its own: a SUP feature (say `ONIO`) and an INF field
-  (say `OA=xxxx.onion`). A CTM to such a peer dials the onion address through
-  Tor. Hubs pass unknown INF fields on; uhub does. Other clients keep reaching
-  a Tor user through the hub for search and chat, and as a passive peer.
-- **The local hub as an onion service.** `adcs://xxxx.onion:port` is an
-  address that can be shared without showing anyone where the hub is. The hub
-  has to accept users with no IP address and pass `OA` on.
-- An onion address is its own public key, so dialling one authenticates the
-  peer. That is stronger than first-use trust of a TLS certificate, and could
-  replace KEYP for onion peers.
+**The service** (`network/onionservice.h`). In Tor mode, while the peer port
+listens, the core keeps an onion service through Tor's control port:
 
-| You | Peer | Works by |
-|---|---|---|
-| Tor | Tor | Dialling the other's onion |
-| Tor | Active, clearnet | Dialling out through an exit |
-| Tor | Passive, clearnet | Not possible: traversal needs both addresses |
+- `[Network] Tor control`, default 127.0.0.1:9051 (Tor Browser's is
+  127.0.0.1:9151), and `[Network] Tor control password`.
+- Authentication is whatever `PROTOCOLINFO` offers that we can do: none, the
+  cookie file (the user must be allowed to read it; on Debian, be in the
+  `debian-tor` group), or the password. SAFECOOKIE alone is not done.
+- `ADD_ONION NEW:ED25519-V3 Port=<peer port>,127.0.0.1:<bound port>`. Tor's key
+  is kept as `[Network] Onion key` and given back after that, so the address
+  stays the same.
+- The service is ephemeral: it lives as long as the control connection. When
+  Tor lets go, the address is withdrawn and the connection is tried again
+  every 30 seconds.
+- `CoreStatus` carries `onion`, `onionPort` and `onionProblem`. The Connection
+  page shows the address, or why there is none, under the Tor control fields.
+
+**Protocol.** Two additions to the INF, only ever sent in Tor mode:
+
+- `SU` gains `ONIO`: this client dials onion addresses.
+- `OA` is our onion address, `<56 base32>.onion`, once Tor has made it. The
+  port is the one a CTM names, as for I4.
+
+A peer's `OA` is taken only if it is a v3 onion address, so a peer cannot have
+us dial a host of its choosing through Tor. Who dials whom:
+
+| Situation | What happens |
+|---|---|
+| We have an onion, the peer claims `ONIO` | Our CTM (or our answer to its RCM) names the onion's port; it dials our onion |
+| A CTM from a peer with `OA`, we are in Tor mode | We dial its onion through Tor |
+| A CTM from a peer without `OA` | We dial its I4 through an exit, as in phase 1 |
+| Neither can be dialled | Not possible: traversal needs both addresses |
+
+Other clients keep reaching a Tor user through the hub for search and chat,
+and as a passive peer. An onion address is its own public key, so dialling one
+authenticates the peer. That could replace KEYP for onion peers later.
+
+**Tests.** `onionservice.tcc` against a fake control port (`faketor.h`, shared
+with `tor.tcc`): a new key made and kept, a kept key reused, cookie and
+password authentication, an unreadable cookie, a wrong or missing password,
+Tor hanging up, no Tor, and the core keeping a service in Tor mode only.
+`tor.tcc` plays a hub through the fake SOCKS port: the INF names our onion and
+`ONIO`, a peer's onion is dialled rather than its address, an `OA` that is not
+an onion is ignored, and an `ONIO` peer's RCM is answered with the onion port.
+
+**Still to do: the local hub as an onion service.** `adcs://xxxx.onion:port`
+is an address that can be shared without showing anyone where the hub is. The
+hub has to accept users arriving from the loopback without giving them I4
+127.0.0.1, and pass `OA` on.
 
 ## Phase 3: Tor included
 
@@ -160,3 +189,4 @@ onion-to-onion and onion-to-clearnet transfers driven by `qdc`.
 
 - The names `ONIO` and `OA`, and whether to propose them to the ADC
   extensions list before others ship anything.
+- Nothing has been tried against a real Tor yet.

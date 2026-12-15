@@ -238,6 +238,7 @@ struct UserInfo {
 	QString userAgent;
 	QString addressIPv4;
 	QString addressIPv6;
+	QString onion;
 
 	/** The certificate this user announced for peer connections; may be empty. */
 	QString keyprint;
