@@ -16,6 +16,7 @@
 #include <core/configbridge.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
+#include <core/transferbridge.h>
 #include <core/updatebridge.h>
 #include <core/webproxy.h>
 
@@ -735,6 +736,7 @@ QLayout* Qdc::SettingsView::speedLimit(QWidget* page, bool upload)
 	const Settings::Number& setting = upload ? S::UploadLimit : S::DownloadLimit;
 
 	SpeedDial* dial = new SpeedDial(upload, page);
+	m_dials[upload ? 0 : 1] = dial;
 	QCheckBox* limited = new QCheckBox(upload ? tr("Limit uploads to") : tr("Limit downloads to"), page);
 	limited->setObjectName(upload ? QStringLiteral("transfersLimitUploads") : QStringLiteral("transfersLimitDownloads"));
 	QSpinBox* rate = makeNumber(page, 1, 2000000, tr(" KiB/s"));
@@ -1050,6 +1052,32 @@ QWidget* Qdc::SettingsView::buildUpdates()
 	bind(enabled, S::UpdatesEnabled);
 	showUpdateState();
 	return page;
+}
+
+void Qdc::SettingsView::setTransfers(TransferBridge* transfers)
+{
+	if (m_transfers) disconnect(m_transfers, nullptr, this, nullptr);
+	m_transfers = transfers;
+	if (!m_transfers) return;
+
+	connect(m_transfers, &TransferBridge::snapshotChanged, this, [this] {
+		quint64 rates[2] = {0, 0};
+		for (const TransferInfo& transfer : m_transfers->activeTransfers())
+			rates[transfer.upload ? 0 : 1] += transfer.bytesPerSecond;
+		for (int n = 0; n < 2; ++n) m_dials[n]->setCurrent(rates[n]);
+	});
+
+	if (!m_ratePoll)
+	{
+		/* Asked only while the dials can be seen; the answer comes back on snapshotChanged. */
+		m_ratePoll = new QTimer(this);
+		m_ratePoll->setInterval(1000);
+		connect(m_ratePoll, &QTimer::timeout, this, [this] {
+			if (m_transfers && m_dials[0]->isVisible()) m_transfers->refresh();
+		});
+		m_ratePoll->start();
+	}
+	m_transfers->refresh();
 }
 
 void Qdc::SettingsView::setUpdates(UpdateBridge* updates)

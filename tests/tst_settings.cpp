@@ -8,6 +8,7 @@
 #include <core/corethread.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
+#include <core/transferbridge.h>
 #include <core/testing.h>
 #include <gui/reachabilitypanel.h>
 #include <gui/settingspictures.h>
@@ -1511,6 +1512,14 @@ void TestSettings::transferSpeedsAreLimitedInBytesASecond()
 
 	m_config->setNumber(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Download limit"), 0);
 	settle();
+
+	/* With somewhere to read them from, the dials say how fast things move now: nothing, here. */
+	QVERIFY(!uploadDial->current());
+	Qdc::TransferBridge transfers(m_thread);
+	view.setTransfers(&transfers);
+	QTRY_VERIFY(uploadDial->current().has_value());
+	QCOMPARE(*uploadDial->current(), quint64(0));
+	QCOMPARE(view.findChild<Qdc::SpeedDial*>(QStringLiteral("downloadDial"))->current().value_or(1), quint64(0));
 }
 
 /* Each picture is drawn from the fields beside it, as they are typed and ticked. */

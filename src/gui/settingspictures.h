@@ -11,6 +11,8 @@
 
 #include <QWidget>
 
+#include <optional>
+
 namespace Qdc {
 
 /** A section's picture, drawn beside its title. */
@@ -120,6 +122,10 @@ public:
 	void setLimit(quint64 bytesPerSecond);
 	quint64 limit() const { return m_limit; }
 
+	/** How fast that direction moves now, drawn inside the limit; unknown until first given. */
+	void setCurrent(quint64 bytesPerSecond);
+	std::optional<quint64> current() const { return m_current; }
+
 	QString summary() const override;
 
 	QSize sizeHint() const override;
@@ -130,6 +136,7 @@ protected:
 private:
 	bool m_upload;
 	quint64 m_limit = 0;
+	std::optional<quint64> m_current;
 };
 
 /** A picture sent in chat, as it arrives: shown, or waiting for a click. */

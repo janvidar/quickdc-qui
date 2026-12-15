@@ -23,12 +23,15 @@ class QListWidget;
 class QPushButton;
 class QSpinBox;
 class QStackedWidget;
+class QTimer;
 
 namespace Qdc {
 
 class ChoiceCards;
 class ConnectionDiagram;
 class HubPicture;
+class SpeedDial;
+class TransferBridge;
 class SettingsSection;
 class UpdatePicture;
 class ThemePicker;
@@ -58,6 +61,9 @@ public:
 
 	/** What the Updates page checks with and reports on; none leaves it without. */
 	void setUpdates(UpdateBridge* updates);
+
+	/** Where the speed dials read how fast things move now; none leaves them showing the limit alone. */
+	void setTransfers(TransferBridge* transfers);
 
 signals:
 	/** The Notifications page's button: show one, to see what they look like. */
@@ -136,6 +142,9 @@ private:
 	HubPicture* m_hubPicture = nullptr;
 
 	QLineEdit* m_downloadDir = nullptr;
+	SpeedDial* m_dials[2] = {nullptr, nullptr};
+	TransferBridge* m_transfers = nullptr;
+	QTimer* m_ratePoll = nullptr;
 	ThemePicker* m_theme = nullptr;
 
 	UpdateBridge* m_updates = nullptr;

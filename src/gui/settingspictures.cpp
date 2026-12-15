@@ -473,7 +473,7 @@ namespace {
 /* The dial's span, from a trickle to more than a fast line carries, on a scale of powers. */
 constexpr double DIAL_LOW = 16.0 * 1024;
 constexpr double DIAL_HIGH = 1024.0 * 1024 * 1024;
-constexpr int DIAL_HEIGHT = 118;
+constexpr int DIAL_HEIGHT = 136;
 
 double dialFraction(double rate)
 {
@@ -513,6 +513,13 @@ void Qdc::SpeedDial::setLimit(quint64 bytesPerSecond)
 	refresh();
 }
 
+void Qdc::SpeedDial::setCurrent(quint64 bytesPerSecond)
+{
+	if (m_current == bytesPerSecond) return;
+	m_current = bytesPerSecond;
+	update();
+}
+
 QString Qdc::SpeedDial::summary() const
 {
 	if (!m_limit) return m_upload ? tr("Uploads are not limited.") : tr("Downloads are not limited.");
@@ -548,6 +555,17 @@ void Qdc::SpeedDial::paint(QPainter& painter, const Theme& t)
 		painter.drawLine(centre + dir * (radius - thickness), centre + dir * (radius - thickness - 5));
 	}
 
+	/* What moves now, on a thin track inside the limit's. */
+	if (m_current && *m_current)
+	{
+		const qreal inset = thickness / 2 + 5;
+		const QRectF inner = ring.adjusted(inset, inset, -inset, -inset);
+		QColor moving = ink;
+		moving.setAlphaF(0.75);
+		painter.setPen(QPen(moving, 4, Qt::SolidLine, Qt::RoundCap));
+		painter.drawArc(inner, 180 * 16, -int(180 * 16 * dialFraction(double(*m_current))));
+	}
+
 	if (m_limit)
 	{
 		const qreal angle = M_PI * (1.0 - fraction);
@@ -565,8 +583,18 @@ void Qdc::SpeedDial::paint(QPainter& painter, const Theme& t)
 	painter.setFont(figure);
 	painter.setPen(m_limit ? t.contentText : t.contentMuted);
 	const QString text = m_limit ? rateText(m_limit) : tr("No limit");
-	painter.drawText(QRectF(0, centre.y() + 4, width(), height() - centre.y() - 4),
+	const QFontMetricsF figureMetrics(figure);
+	painter.drawText(QRectF(0, centre.y() + 4, width(), figureMetrics.height()),
 	                 Qt::AlignHCenter | Qt::AlignTop, text);
+
+	if (m_current)
+	{
+		painter.setFont(scaled(font(), -1));
+		painter.setPen(t.contentMuted);
+		painter.drawText(QRectF(0, centre.y() + 6 + figureMetrics.height(), width(), height()),
+		                 Qt::AlignHCenter | Qt::AlignTop,
+		                 *m_current ? tr("now %1").arg(rateText(*m_current)) : tr("nothing moving"));
+	}
 }
 
 Qdc::ChatPicturePreview::ChatPicturePreview(QWidget* parent)
