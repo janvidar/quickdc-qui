@@ -349,11 +349,33 @@ jobs:
   # GitHub often has no Apple silicon machine to give, and after a quarter of an
   # hour the job above fails without having run. The same build then runs on an
   # Intel one, which makes both halves of the universal binary as well.
+  # A macOS job no machine took is cancelled after a while with no steps run; one a
+  # newer run or a person cancelled has usually started. A cancelled dependency
+  # makes cancelled() true in the jobs after it, hence always() in their conditions.
+  macos_unacquired:
+    name: macos not acquired?
+    needs: macos
+    if: ${{ always() && needs.macos.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      fallback: ${{ steps.ask.outputs.fallback }}
+    steps:
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: macos
+        run: |
+          fallback=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == env.JOB) | ((.steps | length) == 0 and ((.completed_at | fromdate) - (.created_at | fromdate)) >= 840)')
+          echo "fallback=${fallback:-false}" >> "$GITHUB_OUTPUT"
+
   macos_intel:
-    needs: [plan, macos]
+    needs: [plan, macos, macos_unacquired]
     if: >-
-      !cancelled() && needs.plan.outputs.build == 'true'
-      && (needs.macos.result == 'failure' || needs.macos.result == 'cancelled' || inputs.intel)
+      always() && needs.plan.outputs.build == 'true'
+      && (needs.macos.result == 'failure' || needs.macos_unacquired.outputs.fallback == 'true' || inputs.intel)
     runs-on: macos-15-intel
     steps: *macos-steps
 
@@ -480,7 +502,7 @@ jobs:
   publish:
     needs: [plan, appimage, macos, macos_intel, windows]
     if: >-
-      !cancelled() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+      always() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
       && needs.appimage.result == 'success' && needs.windows.result == 'success'
       && (needs.macos.result == 'success' || needs.macos_intel.result == 'success')
     runs-on: ubuntu-24.04
@@ -596,7 +618,7 @@ jobs:
   symbols:
     needs: [plan, appimage, macos, macos_intel, windows]
     if: >-
-      !cancelled() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
+      always() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
       && needs.appimage.result == 'success' && needs.windows.result == 'success'
       && (needs.macos.result == 'success' || needs.macos_intel.result == 'success')
     runs-on: ubuntu-24.04
