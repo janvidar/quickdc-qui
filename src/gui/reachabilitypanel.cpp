@@ -288,13 +288,19 @@ void Qdc::ReachabilityPanel::refresh()
 
 		const QString family = verdict.ipv6 ? tr("IPv6") : tr("IPv4");
 
-		if (m_showPorts && !verdict.reason.isEmpty())
-			explanation += tr("%1: %2").arg(family, verdict.reason);
+		/* The two families often fail alike; then it is said once, for both. */
+		const ReachabilityVerdict& other = m_verdict[which == V4 ? V6 : V4];
+		const bool alike = other.ran && other.reason == verdict.reason && other.remedies == verdict.remedies;
+		const bool said = alike && which == V6;
 
-		if (m_showPorts)
+		if (m_showPorts && !said && !verdict.reason.isEmpty())
+			explanation += tr("%1: %2").arg(alike ? tr("IPv4 and IPv6") : family, verdict.reason);
+
+		if (m_showPorts && !said)
 		{
 			for (const QString& remedy : verdict.remedies)
-				explanation += QStringLiteral("• ") + remedy;
+				if (!explanation.contains(QStringLiteral("• ") + remedy))
+					explanation += QStringLiteral("• ") + remedy;
 		}
 
 		if (m_showPorts && !verdict.note.isEmpty()) notes += verdict.note;

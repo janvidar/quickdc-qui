@@ -32,6 +32,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QEvent>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -52,6 +53,30 @@ constexpr int MIB = 1024 * 1024;
 
 /* A page is a column this wide at most; a form spread over a wide window is hard to read. */
 constexpr int PAGE_WIDTH = 640;
+
+/*
+ * Keeps a page's content as tall as its text needs at the page's width. The page
+ * around it asks how tall it is at the scroll area's width, where wrapped text takes
+ * fewer lines, and squeezed what wrapped more than that until the end was cut off.
+ */
+class FitsItsText final : public QObject
+{
+public:
+	explicit FitsItsText(QWidget* content) : QObject(content), m_content(content) { }
+
+	bool eventFilter(QObject*, QEvent* event) override
+	{
+		if (event->type() == QEvent::LayoutRequest)
+		{
+			const int height = m_content->heightForWidth(m_content->width());
+			if (height > 0 && height != m_content->minimumHeight()) m_content->setMinimumHeight(height);
+		}
+		return false;
+	}
+
+private:
+	QWidget* m_content;
+};
 constexpr int TEXT_WIDTH = 340;
 constexpr int NUMBER_WIDTH = 140;
 
@@ -213,6 +238,7 @@ void Qdc::SettingsView::addPage(const QString& name, QWidget* content)
 	column->addWidget(heading);
 	column->addWidget(content, 0, Qt::AlignLeft | Qt::AlignTop);
 	column->addStretch(1);
+	holder->installEventFilter(new FitsItsText(content));
 
 	QScrollArea* scroll = new QScrollArea(this);
 	scroll->setWidget(holder);
@@ -357,15 +383,15 @@ QString Qdc::SettingsView::webProxyHint(const QString& proxy)
 {
 	if (proxy.isEmpty()) return QString();
 	if (!isWebProxyUsable(proxy))
-		return tr("Not a proxy address, so hub lists, updates and crash reports are stopped. "
-			"Start it with http:// or socks5://.");
+		return tr("This is not a proxy address, so hub lists, updates and crash reports are stopped "
+			"until it is fixed. Start it with http:// or socks5://.");
 
-	QString hint = tr("For hub lists, updates and crash reports, never going around it. "
-		"Hubs and transfers connect directly.");
+	QString hint = tr("Hub lists, updates and crash reports go through this proxy, and never around it.");
 	if (qApp->property("quickdcCrashReports").toBool())
 		hint += QLatin1Char(' ') + (crashRoute(proxy).send
-			? tr("Crash reports use a change after a restart.")
-			: tr("Crash reports wait on this computer, since other users of it could see the user name and password."));
+			? tr("Crash reports start using a new proxy after a restart.")
+			: tr("Crash reports are kept on this computer instead, since sending them would let "
+			     "other users of it see the user name and password."));
 	return hint;
 }
 
@@ -427,7 +453,8 @@ QWidget* Qdc::SettingsView::buildConnection()
 
 	QLineEdit* proxy = makeText(page, 1024);
 	proxy->setObjectName(QStringLiteral("connectionWebProxy"));
-	proxy->setPlaceholderText(tr("None"));
+	proxy->setPlaceholderText(tr("None, e.g. http://proxy.example:3128"));
+	proxy->setMinimumWidth(320);
 	proxy->setToolTip(tr("http://host:port or socks5://host:port, with user:password@ before the host if it needs one"));
 	QLabel* proxyHint = makeHint(QString(), page);
 	proxyHint->setObjectName(QStringLiteral("connectionWebProxyHint"));
@@ -455,8 +482,12 @@ QWidget* Qdc::SettingsView::buildConnection()
 	reach->body()->addWidget(m_reachability);
 	reach->body()->addWidget(m_advancedMore);
 
-	SettingsSection* web = new SettingsSection(tr("Web proxy"), page);
-	web->form()->addRow(tr("Web proxy"), proxy);
+	SettingsSection* web = new SettingsSection(tr("Web proxy"), page,
+		tr("Hub lists, updates and crash reports can go through a proxy; hubs and transfers always "
+		   "connect directly. For an HTTP proxy write http://host:port, for a SOCKS5 proxy "
+		   "socks5://host:port. The host can be a name or an IP address. If the proxy asks for a "
+		   "login, put user:password@ before the host. Leave it empty to connect directly."));
+	web->form()->addRow(tr("Proxy"), proxy);
 	web->form()->addRow(proxyHint);
 
 	QVBoxLayout* column = stack(page);
