@@ -43,6 +43,18 @@ NAT does from a terminal.
 `cmake -DCMAKE_PREFIX_PATH=/path/to/qt6` if Qt is somewhere CMake will not find
 by itself.
 
+## Running
+
+```sh
+quickdc-qui [--home <directory>] [links...]
+```
+
+Everything the client keeps is under `~/.quickdc`, or under the directory
+`--home` names. One client runs per home: starting it again brings the running
+one to the front and hands it any hub addresses (`adc://`, `adcs://`,
+`dchub://`) or magnets given, which is how a link clicked in a browser arrives.
+A start with a home of its own runs beside it.
+
 ## Packaging
 
 On Linux, as a Flatpak:

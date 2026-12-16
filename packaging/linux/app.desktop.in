@@ -1,10 +1,10 @@
 #
 ## The desktop entry, configured with the application id.
 ##
-## No MimeType line. The schemes this client understands - adc, adcs, dchub and
-## magnet - are recognised inside chat text and nowhere else: main.cpp never
-## looks at argv, so declaring them here would make QuickDC the system handler
-## for a link and then drop it on the floor.
+## The hub schemes are declared, and a link to one in a browser opens it here: a
+## second start hands it to the running one (src/core/instance.h). Magnets are
+## understood on the command line but not declared, because nearly every magnet
+## a browser meets is a torrent's, and QuickDC would only have to refuse it.
 #
 
 [Desktop Entry]
@@ -13,10 +13,11 @@ Version=1.5
 Name=QuickDC
 GenericName=Direct Connect Client
 Comment=Share and download files on ADC and NMDC hubs
-Exec=quickdc-qui
+Exec=quickdc-qui %U
 Icon=@QUICKDC_QUI_APP_ID@
 Terminal=false
 Categories=Network;FileTransfer;P2P;
 Keywords=Direct Connect;DC;ADC;NMDC;hub;peer-to-peer;file sharing;
 StartupNotify=true
 StartupWMClass=quickdc-qui
+MimeType=x-scheme-handler/adc;x-scheme-handler/adcs;x-scheme-handler/dchub;

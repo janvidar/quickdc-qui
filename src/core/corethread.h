@@ -72,6 +72,13 @@ public:
 	                        const QString& queueFile = QString());
 
 	/**
+	 * Build the full core over 'directory' instead of ~/.quickdc: everything it
+	 * reads and writes is under it, made if absent. Empty is ~/.quickdc. Has to
+	 * be called before startAndWait().
+	 */
+	void setHomeDirectory(const QString& directory);
+
+	/**
 	 * Start the thread and wait for the core to finish constructing - which
 	 * reads the configuration, scans the shares and opens the listening socket,
 	 * so it is not instant.
@@ -191,6 +198,7 @@ private:
 	QString m_sessionFile;
 	QString m_queueFile;
 	bool m_useExplicitFiles = false;
+	QString m_home;
 };
 
 }

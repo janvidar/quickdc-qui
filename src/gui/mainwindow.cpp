@@ -12,6 +12,7 @@
 #include "nativewindow.h"
 #include "navigationrail.h"
 #include "railbutton.h"
+#include "richtext.h"
 #include "searchview.h"
 #include "settingsview.h"
 #include "setupview.h"
@@ -36,11 +37,15 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QPointer>
 #include <QTimer>
+#include <QUrl>
+
+#include <utility>
 
 namespace {
 
@@ -227,6 +232,49 @@ void Qdc::MainWindow::restoreSession()
 	 * rather than behind the home page.
 	 */
 	if (m_hubs->restoreSession()) showView(m_views.indexOf(m_hubs));
+
+	m_sessionRestored = true;
+	openLinks(std::exchange(m_pendingLinks, {}));
+}
+
+void Qdc::MainWindow::openLinks(const QStringList& links)
+{
+	if (!m_sessionRestored)
+	{
+		m_pendingLinks += links;
+		return;
+	}
+
+	QStringList refused;
+
+	for (const QString& link : links)
+	{
+		const QUrl url(link.trimmed(), QUrl::StrictMode);
+
+		if (!m_hubs->openExternalLink(url))
+			refused.append(link);
+		else if (RichText::isHubUrl(url) && m_hubs->isOpen(url.toString()))
+			showView(m_views.indexOf(m_hubs));
+	}
+
+	if (!refused.isEmpty())
+	{
+		QMessageBox::warning(this, tr("Open"),
+			tr("QuickDC opens hub addresses and the magnets of files, and not this:\n\n%1")
+				.arg(RichText::displayText(refused.join(QLatin1Char('\n')))));
+	}
+}
+
+void Qdc::MainWindow::present(const QString& activation)
+{
+	/* Read by Qt's Wayland plugin when the window next asks to be activated. */
+	if (!activation.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", activation.toUtf8());
+
+	if (isMinimized()) showNormal();
+	else show();
+
+	raise();
+	activateWindow();
 }
 
 /*

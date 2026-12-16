@@ -13,6 +13,7 @@
 #include <core/filelistbridge.h>
 #include <core/searchbridge.h>
 #include <core/transferbridge.h>
+#include <core/home.h>
 
 #include <QComboBox>
 #include <QCompleter>
@@ -39,8 +40,6 @@
 #include <QVBoxLayout>
 
 namespace {
-
-const QString DEFAULT_DOWNLOAD_DIR = QString::fromUtf8(Qdc::Settings::DownloadDirectory.fallback);
 
 /** A megabyte in the size filter is a mebibyte, as everywhere else here. */
 constexpr quint64 MIB = 1024 * 1024;
@@ -572,7 +571,7 @@ void Qdc::SearchView::browse(const SearchHit& hit)
 
 QString Qdc::SearchView::downloadDirectory() const
 {
-	if (!m_config) return DEFAULT_DOWNLOAD_DIR;
+	if (!m_config) return Qdc::Home::downloads();
 
 	/*
 	 * Read now rather than kept: this is one blocking trip to the core thread per
@@ -581,5 +580,5 @@ QString Qdc::SearchView::downloadDirectory() const
 	 */
 	const QString directory = m_config->read(Qdc::Settings::DownloadDirectory).trimmed();
 
-	return directory.isEmpty() ? DEFAULT_DOWNLOAD_DIR : directory;
+	return directory.isEmpty() ? Qdc::Home::downloads() : directory;
 }

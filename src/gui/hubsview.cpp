@@ -24,6 +24,7 @@
 #include <core/transferbridge.h>
 #include <core/hubbridge.h>
 #include <core/mediabridge.h>
+#include <core/home.h>
 
 #include <QDateTime>
 #include <QDebug>
@@ -1907,6 +1908,37 @@ void Qdc::HubsView::awaitOffer(const QPointer<QWidget>& pane, const QString& pat
 	});
 }
 
+bool Qdc::HubsView::openExternalLink(const QUrl& url)
+{
+	if (!RichText::isLinkable(url)) return false;
+
+	if (RichText::isHubUrl(url))
+	{
+		followLink(url);
+		return true;
+	}
+
+	const RichText::Attachment file = RichText::readMagnet(url);
+	if (!file.isValid()) return false;
+
+	/* Said rather than opened: that would let any page run what it knows the hash of. */
+	if (const QString here = localFileFor(file.tth); !here.isEmpty())
+	{
+		QMessageBox::information(this, tr("Download"),
+			tr("'%1' is already here, at %2.")
+				.arg(RichText::displayText(file.name), QDir::toNativeSeparators(here)));
+		return true;
+	}
+
+	const QString size = file.size ? tr(" (%1)").arg(RichText::describeSize(file.size)) : QString();
+	const QMessageBox::StandardButton answer = QMessageBox::question(this, tr("Download"),
+		tr("Download '%1'%2 from whoever on your hubs has it?")
+			.arg(RichText::displayText(file.name), size));
+
+	if (answer == QMessageBox::Yes) followLink(url);
+	return true;
+}
+
 void Qdc::HubsView::followLink(const QUrl& url)
 {
 	/* Nothing else may be followed, whatever a message claimed. */
@@ -2148,8 +2180,7 @@ void Qdc::HubsView::reloadDownloadDirectory()
 	if (!m_config) return;
 
 	const QString configured = m_config->read(S::DownloadDirectory).trimmed();
-	m_downloadDir = configured.isEmpty() ? QString::fromUtf8(S::DownloadDirectory.fallback)
-	                                     : configured;
+	m_downloadDir = configured.isEmpty() ? Home::downloads() : configured;
 }
 
 Qdc::HubsView::Entry* Qdc::HubsView::localJoinEntry()
@@ -2428,8 +2459,7 @@ QString Qdc::HubsView::localFileFor(const QString& tth) const
 QString Qdc::HubsView::downloadDirectory() const
 {
 	/* Read when the settings change rather than per download; see reloadDownloadDirectory(). */
-	return m_downloadDir.isEmpty() ? QStringLiteral("~/.quickdc/downloads")
-	                               : m_downloadDir;
+	return m_downloadDir.isEmpty() ? Home::downloads() : m_downloadDir;
 }
 
 void Qdc::HubsView::promptForHub()

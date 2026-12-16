@@ -66,6 +66,21 @@ public:
 
 	NavigationRail* rail() const;
 
+	/**
+	 * Open hub addresses and files' magnets from outside: the command line, another
+	 * start of this program or the desktop. Kept until the setup is finished and
+	 * the last session is back, so they open after it and not in its place.
+	 */
+	void openLinks(const QStringList& links);
+
+	/**
+	 * Bring the window to the front, as a second start asks for.
+	 *
+	 * @param activation the token the desktop handed that start, which is what
+	 *        lets a Wayland compositor put this window forward; may be empty.
+	 */
+	void present(const QString& activation = QString());
+
 protected:
 	/** Keeps the corner mask over the content stack as the window is resized. */
 	bool eventFilter(QObject* watched, QEvent* event) override;
@@ -152,6 +167,10 @@ private:
 	HomeView* m_home;
 
 	SetupView* m_setup = nullptr;
+
+	/** Links asked for before the session was back; see openLinks(). */
+	QStringList m_pendingLinks;
+	bool m_sessionRestored = false;
 
 	/** Kept so that hub replies can be routed to it; see the constructor. */
 	SearchView* m_search;

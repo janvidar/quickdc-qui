@@ -206,7 +206,8 @@ QList<Theme> availableThemes();
 Theme themeByName(const QString& name);
 
 /**
- * Where a theme file or a stylesheet override may be dropped: ~/.quickdc/themes.
+ * Where a theme file or a stylesheet override may be dropped: themes in the home
+ * directory, ~/.quickdc/themes unless --home named another.
  *
  * Alongside the core's own configuration, since that is where a user of this
  * application already keeps its files. Need not exist.

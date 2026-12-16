@@ -4,6 +4,8 @@
 
 #include "theme.h"
 
+#include <core/home.h>
+
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -330,7 +332,7 @@ void Qdc::setTheme(const Theme& theme)
 
 QString Qdc::themeDirectory()
 {
-	return QDir::homePath() + QStringLiteral("/.quickdc/themes");
+	return Home::absolute() + QStringLiteral("/themes");
 }
 
 Qdc::Theme Qdc::defaultTheme()

@@ -100,6 +100,16 @@ public:
 	bool isOpen(const QString& url);
 
 	/**
+	 * Follow a link from outside the application: a hub address, opened as one
+	 * clicked in chat is, or a file's magnet, fetched once somebody agrees to it -
+	 * a page in a browser can send one without being asked.
+	 *
+	 * @return false for anything else, which is left alone: handing it to the
+	 *         desktop could hand it straight back here.
+	 */
+	bool openExternalLink(const QUrl& url);
+
+	/**
 	 * What asks whether to join a hub without TLS, in place of the dialog: for
 	 * tests, which have nobody to answer one. Process-wide; empty puts the dialog back.
 	 */

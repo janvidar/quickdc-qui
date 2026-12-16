@@ -4,6 +4,8 @@
 
 #include <core/configbridge.h>
 #include <core/corethread.h>
+#include <core/home.h>
+#include <core/instance.h>
 #include <core/updatebridge.h>
 
 #include "diagnostics.h"
@@ -11,10 +13,17 @@
 #include <gui/theme.h>
 
 #include <QApplication>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileOpenEvent>
 #include <QIcon>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSocketNotifier>
 #include <QTimer>
+
+#include <functional>
+#include <utility>
 
 #include <csignal>
 #include <cstdio>
@@ -102,6 +111,35 @@ bool install_signal_handlers(QObject*)
 }
 #endif
 
+/** macOS opens a link in the running application by sending it this, not by starting another. */
+class LinkEvents final : public QObject {
+public:
+	explicit LinkEvents(std::function<void(const QString&)> open)
+		: m_open(std::move(open))
+	{
+	}
+
+protected:
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if (event->type() == QEvent::FileOpen)
+		{
+			const QUrl url = static_cast<QFileOpenEvent*>(event)->url();
+
+			if (url.isValid() && !url.isLocalFile())
+			{
+				m_open(url.toString());
+				return true;
+			}
+		}
+
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	std::function<void(const QString&)> m_open;
+};
+
 }
 
 int main(int argc, char** argv)
@@ -140,6 +178,83 @@ int main(int argc, char** argv)
 	 */
 	Qdc::applyTheme(Qdc::defaultTheme());
 
+	QCommandLineParser arguments;
+	arguments.setApplicationDescription(QApplication::translate("main", "A client for the Direct Connect file sharing networks."));
+	arguments.addHelpOption();
+	arguments.addVersionOption();
+
+	const QCommandLineOption homeOption(QStringLiteral("home"),
+		QApplication::translate("main", "Keep configuration, shares, queue and downloads in <directory> "
+		                                "rather than ~/.quickdc. A start over another home runs beside this one."),
+		QApplication::translate("main", "directory"));
+	arguments.addOption(homeOption);
+
+	/* Hidden: reports this run whatever was chosen, and crashes a few seconds in. */
+	QCommandLineOption testCrash(QStringLiteral("test-crash"));
+	testCrash.setFlags(QCommandLineOption::HiddenFromHelp);
+	arguments.addOption(testCrash);
+
+	arguments.addPositionalArgument(QStringLiteral("links"),
+		QApplication::translate("main", "Hub addresses (adc://, adcs://, dchub://) or magnets to open."),
+		QStringLiteral("[links...]"));
+	arguments.process(application);
+
+	if (arguments.isSet(homeOption))
+	{
+		const QString home = arguments.value(homeOption).trimmed();
+		if (home.isEmpty()) arguments.showHelp(1);
+		Qdc::Home::set(home.startsWith(QStringLiteral("~/")) ? QDir::homePath() + home.mid(1) : home);
+	}
+
+	/*
+	 * Before the core, which would otherwise be built a second time over files the
+	 * first is writing. A second start hands its links over and is done.
+	 */
+	Qdc::Instance instance(Qdc::Home::resolved());
+
+	switch (instance.claim(arguments.positionalArguments()))
+	{
+		case Qdc::Instance::Outcome::Primary:
+			break;
+
+		case Qdc::Instance::Outcome::Forwarded:
+			return 0;
+
+		case Qdc::Instance::Outcome::Unreachable:
+			QMessageBox::critical(nullptr, QApplication::applicationName(),
+				QApplication::translate("main", "QuickDC is already running over %1 and is not answering.\n\n"
+				                                "To run another beside it, start it with --home and a directory of its own.")
+					.arg(QDir::toNativeSeparators(Qdc::Home::resolved())));
+			return 1;
+	}
+
+	/* Collected until there is a window to open them in. */
+	QPointer<Qdc::MainWindow> shown;
+	QStringList early = arguments.positionalArguments();
+
+	QObject::connect(&instance, &Qdc::Instance::requested, &application,
+		[&shown, &early](const QStringList& links, const QString& activation) {
+			if (!shown)
+			{
+				early += links;
+				return;
+			}
+
+			shown->present(activation);
+			shown->openLinks(links);
+		});
+
+	LinkEvents linkEvents([&shown, &early](const QString& link) {
+		if (!shown)
+		{
+			early.append(link);
+			return;
+		}
+
+		shown->openLinks({link});
+	});
+	application.installEventFilter(&linkEvents);
+
 	/*
 	 * Declared before the window so that it outlives it. The window's bridges
 	 * unregister themselves from the core as they go, which means the core has
@@ -147,6 +262,7 @@ int main(int argc, char** argv)
 	 * reverse order of declaration.
 	 */
 	Qdc::CoreThread core;
+	if (!Qdc::Home::isDefault()) core.setHomeDirectory(Qdc::Home::directory());
 
 	/*
 	 * Blocks: the core reads the configuration, scans the shares and opens a
@@ -194,11 +310,8 @@ int main(int argc, char** argv)
 		diagnostics.report(QStringLiteral("An update failed: ") + why);
 	});
 
-	/*
-	 * Hidden: reports this run whatever was chosen, and crashes a few seconds in, to
-	 * see a report through from the crash to the server.
-	 */
-	if (QCoreApplication::arguments().contains(QStringLiteral("--test-crash")))
+	/* To see a report through from the crash to the server. */
+	if (arguments.isSet(testCrash))
 	{
 		diagnostics.startForTest();
 		QTimer::singleShot(3000, [] {
@@ -225,6 +338,9 @@ int main(int argc, char** argv)
 	{
 		Qdc::MainWindow window(&core, &updates);
 		window.show();
+
+		shown = &window;
+		window.openLinks(std::exchange(early, {}));
 
 		status = QApplication::exec();
 	}

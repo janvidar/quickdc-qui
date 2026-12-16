@@ -12,6 +12,9 @@ add_executable(tst_bridge tst_bridge.cpp)
 # themselves still matches what the core decided.
 target_link_libraries(tst_bridge PRIVATE qdcbridge quickdc::quickdc Qt6::Test)
 
+add_executable(tst_instance tst_instance.cpp)
+target_link_libraries(tst_instance PRIVATE qdcbridge Qt6::Network Qt6::Test)
+
 add_executable(tst_shell tst_shell.cpp)
 target_link_libraries(tst_shell PRIVATE qdcgui Qt6::Test)
 
@@ -55,7 +58,7 @@ target_link_libraries(tst_theme PRIVATE qdcgui Qt6::Test)
 add_executable(tst_boards tst_boards.cpp)
 target_link_libraries(tst_boards PRIVATE qdcgui Qt6::Test)
 
-foreach(target tst_bridge tst_shell tst_hubs tst_hublist tst_transfers tst_settings tst_search tst_richtext tst_markdown tst_theme tst_boards)
+foreach(target tst_bridge tst_instance tst_shell tst_hubs tst_hublist tst_transfers tst_settings tst_search tst_richtext tst_markdown tst_theme tst_boards)
     set_target_properties(${target} PROPERTIES
         AUTOMOC ON
         CXX_STANDARD 20
@@ -69,7 +72,7 @@ endforeach()
 
 # QtTest's output does not reach ctest on Windows, so there it goes to a file
 # beside the test, which CI shows and keeps.
-foreach(name bridge shell hubs hublist transfers settings search richtext markdown theme boards)
+foreach(name bridge instance shell hubs hublist transfers settings search richtext markdown theme boards)
     if(WIN32)
         add_test(NAME ${name} COMMAND tst_${name} -o tst_${name}.txt,txt)
     else()

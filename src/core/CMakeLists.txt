@@ -29,6 +29,10 @@ add_library(qdcbridge STATIC
     hubbridge.h
     hubdirectory.cpp
     hubdirectory.h
+    home.cpp
+    home.h
+    instance.cpp
+    instance.h
     mediabridge.cpp
     mediabridge.h
     networkwatch.cpp

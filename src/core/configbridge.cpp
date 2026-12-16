@@ -6,6 +6,7 @@
 
 #include "corechannel.h"
 #include "corethread.h"
+#include "home.h"
 
 #include <network/torprocess.h>
 
@@ -112,8 +113,14 @@ void Qdc::ConfigBridge::setBool(ConfigStore store, const QString& group,
 
 QString Qdc::ConfigBridge::read(const Settings::Text& setting) const
 {
+	/* A default under ~/.quickdc is under whichever home this process was given. */
+	static const QString DEFAULT_HOME = QStringLiteral("~/.quickdc/");
+	QString fallback = QString::fromUtf8(setting.fallback);
+	if (fallback.startsWith(DEFAULT_HOME))
+		fallback = Home::directory() + fallback.mid(DEFAULT_HOME.size() - 1);
+
 	return getString(ConfigStore::Application, QString::fromUtf8(setting.group),
-	                 QString::fromUtf8(setting.key), QString::fromUtf8(setting.fallback));
+	                 QString::fromUtf8(setting.key), fallback);
 }
 
 int Qdc::ConfigBridge::read(const Settings::Number& setting) const

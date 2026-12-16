@@ -47,6 +47,8 @@ WizardStyle=modern
 ; Closes a running QuickDC before replacing it, and starts it again after a silent update.
 CloseApplications=yes
 RestartApplications=yes
+; The hub schemes below; tells Explorer to look again.
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -68,6 +70,22 @@ Type: filesandordirs; Name: "{app}\tls"
 Type: filesandordirs; Name: "{app}\networkinformation"
 Type: filesandordirs; Name: "{app}\generic"
 Type: filesandordirs; Name: "{app}\translations"
+
+[Registry]
+; Hub addresses open here, from a browser or anywhere else. Magnets are left out:
+; nearly every one a browser meets is a torrent's.
+Root: HKA; Subkey: "Software\Classes\adc"; ValueType: string; ValueName: ""; ValueData: "URL:Direct Connect hub"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\adc"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\adc\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"",0"
+Root: HKA; Subkey: "Software\Classes\adc\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\adcs"; ValueType: string; ValueName: ""; ValueData: "URL:Direct Connect hub"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\adcs"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\adcs\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"",0"
+Root: HKA; Subkey: "Software\Classes\adcs\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\dchub"; ValueType: string; ValueName: ""; ValueData: "URL:Direct Connect hub"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\dchub"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\dchub\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"",0"
+Root: HKA; Subkey: "Software\Classes\dchub\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickDC.exe"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\QuickDC"; Filename: "{app}\QuickDC.exe"

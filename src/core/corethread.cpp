@@ -91,6 +91,11 @@ void Qdc::CoreThread::setPreferenceFiles(const QString& configFile,
 	m_useExplicitFiles = true;
 }
 
+void Qdc::CoreThread::setHomeDirectory(const QString& directory)
+{
+	m_home = directory;
+}
+
 bool Qdc::CoreThread::startAndWait()
 {
 	{
@@ -294,6 +299,11 @@ void Qdc::CoreThread::run()
 			built = new QuickDC::Core(m_configFile.toStdString(),
 			                          m_sessionFile.toStdString(),
 			                          m_queueFile.toStdString());
+		}
+		else if (!m_home.isEmpty())
+		{
+			/* Asks first when new, as ~/.quickdc does: a fresh home goes through the setup. */
+			built = new QuickDC::Core(QuickDC::Core::Home{m_home.toStdString(), {}, {}, true});
 		}
 		else
 		{

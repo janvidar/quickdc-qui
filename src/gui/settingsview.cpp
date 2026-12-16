@@ -19,6 +19,7 @@
 #include <core/transferbridge.h>
 #include <core/updatebridge.h>
 #include <core/webproxy.h>
+#include <core/home.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -828,7 +829,7 @@ QWidget* Qdc::SettingsView::buildTransfers()
 
 	m_downloadDir = makeText(page, 4096);
 	m_downloadDir->setObjectName(QStringLiteral("transfersDirectory"));
-	m_downloadDir->setPlaceholderText(QString::fromUtf8(S::DownloadDirectory.fallback));
+	m_downloadDir->setPlaceholderText(Home::downloads());
 	QPushButton* browse = new QPushButton(tr("Browse…"), page);
 	connect(browse, &QPushButton::clicked, this, &SettingsView::chooseDownloadDirectory);
 

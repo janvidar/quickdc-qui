@@ -50,6 +50,7 @@ private slots:
 	void homeListsFavouritesAndAsksTheWindowToOpenThem();
 	void aReadyUpdateOffersARestart();
 	void theWelcomeLeadsToHubsAndSettings();
+	void linksFromOutsideWaitForTheSession();
 
 private:
 	QTemporaryDir m_dir;
@@ -368,6 +369,32 @@ void TestShell::theWelcomeLeadsToHubsAndSettings()
 
 	QTest::mouseClick(settings, Qt::LeftButton);
 	QCOMPARE(window.currentIndex(), 4);
+}
+
+/*
+ * A link handed over by a second start may arrive before the last session is back,
+ * and is opened after it, on the hubs view, rather than lost or raced with it.
+ */
+void TestShell::linksFromOutsideWaitForTheSession()
+{
+	const QString hub = QStringLiteral("dchub://192.0.2.7:411");
+
+	Qdc::MainWindow window(m_thread);
+	Qdc::HubsView* hubs = window.findChild<Qdc::HubsView*>();
+	QVERIFY(hubs);
+
+	window.openLinks({hub});
+	QVERIFY(!hubs->isOpen(hub));
+
+	QTRY_VERIFY(hubs->isOpen(hub));
+	QCOMPARE(window.currentIndex(), 1);
+
+	/* What a browser could send that is neither is refused, not handed back to the desktop. */
+	QVERIFY(!hubs->openExternalLink(QUrl(QStringLiteral("https://example.org/"))));
+	QVERIFY(!hubs->openExternalLink(QUrl(QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef"))));
+
+	/* Or the next window to start here would join it again. */
+	hubs->closeHub(hub);
 }
 
 QTEST_MAIN(TestShell)
