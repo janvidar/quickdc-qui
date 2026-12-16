@@ -77,6 +77,9 @@ extern const Flag   SetupDone;
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 
+/** The window's size, place and state as Qt saves them, base64; empty for the first start's. */
+inline constexpr Text   WindowGeometry    {"Interface", "Window geometry", ""};
+
 /** What to be told of while QuickDC is open, and how. */
 inline constexpr Flag   NotifyPrivate        {"Notifications", "Private messages", true};
 inline constexpr Flag   NotifyMention        {"Notifications", "Mentions", true};

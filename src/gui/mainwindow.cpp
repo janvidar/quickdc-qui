@@ -222,7 +222,10 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	        this, &MainWindow::showView);
 
 	showView(m_rail->currentIndex());
-	resize(1100, 720);
+
+	/* Qt moves a window whose screen has gone onto one that is still there. */
+	const QByteArray geometry = QByteArray::fromBase64(m_config->read(Settings::WindowGeometry).toLatin1());
+	if (geometry.isEmpty() || !restoreGeometry(geometry)) resize(1100, 720);
 
 	/*
 	 * Last, and queued rather than called: opening a hub connects to it, and the
@@ -467,6 +470,9 @@ Qdc::MainWindow::~MainWindow()
 	 * somebody, and would not come back.
 	 */
 	if (m_hubs) m_hubs->saveSession();
+
+	/* Here rather than on close, which a quit from the keyboard or a signal never passes. */
+	m_config->write(Settings::WindowGeometry, QString::fromLatin1(saveGeometry().toBase64()));
 
 	delete m_hubs;
 	m_hubs = nullptr;

@@ -59,6 +59,7 @@ private slots:
 	void theKeysGoWhereTheyAreListed();
 	void noTwoCommandsShareAKey();
 	void aboutSaysWhatAndWhere();
+	void theWindowComesBackAsItWasLeft();
 
 private:
 	QTemporaryDir m_dir;
@@ -466,6 +467,34 @@ void TestShell::aboutSaysWhatAndWhere()
 
 	Qdc::AboutDialog about;
 	QVERIFY(about.findChild<QLabel*>(QStringLiteral("aboutLinks")));
+}
+
+void TestShell::theWindowComesBackAsItWasLeft()
+{
+	/* Every window before this one left its own; and the offscreen screen is 800 by 600. */
+	Qdc::ConfigBridge config(m_thread);
+	config.write(Qdc::Settings::WindowGeometry, QString());
+	QTRY_VERIFY(config.read(Qdc::Settings::WindowGeometry).isEmpty());
+
+	{
+		Qdc::MainWindow first(m_thread);
+		QCOMPARE(first.size(), QSize(1100, 720));
+		first.show();
+		first.resize(640, 480);
+		QTRY_COMPARE(first.size(), QSize(640, 480));
+	}
+
+	{
+		Qdc::MainWindow second(m_thread);
+		QCOMPARE(second.size(), QSize(640, 480));
+	}
+
+	/* What cannot be read is the first start's size, not a broken window. */
+	config.write(Qdc::Settings::WindowGeometry, QStringLiteral("not a geometry"));
+	QTRY_COMPARE(config.read(Qdc::Settings::WindowGeometry), QStringLiteral("not a geometry"));
+
+	Qdc::MainWindow third(m_thread);
+	QCOMPARE(third.size(), QSize(1100, 720));
 }
 
 QTEST_MAIN(TestShell)
