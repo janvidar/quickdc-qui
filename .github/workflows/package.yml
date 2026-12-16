@@ -140,7 +140,8 @@ jobs:
       - name: OpenSSL linked in
         run: |
           appdir=build/appimage/AppDir
-          if find "$appdir" -name 'libssl.so*' -o -name 'libcrypto.so*' | grep -q .; then
+          # Tor's own directory aside: the expert bundle's Tor is a process of its own, with its own OpenSSL.
+          if find "$appdir" -path "$appdir/usr/bin/tor" -prune -o \( -name 'libssl.so*' -o -name 'libcrypto.so*' \) -print | grep -q .; then
             echo "::error::the AppImage carries a shared OpenSSL, not the one linked in"; exit 1
           fi
           strings -a "$appdir/usr/bin/quickdc-qui" | grep -m 1 -E '^OpenSSL 3\.[5-9]' \
