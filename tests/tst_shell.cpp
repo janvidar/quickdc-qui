@@ -645,11 +645,20 @@ void TestShell::aLanguageIsSpokenWhereThereIsOne()
 	QSKIP("built without Qt's Linguist tools");
 #else
 	const QString directory = QStringLiteral(QDC_TEST_I18N);
-	QCOMPARE(Qdc::Translations::available(directory), QStringList{QStringLiteral("de")});
+	QCOMPARE(Qdc::Translations::available(directory),
+	         (QStringList{QStringLiteral("de"), QStringLiteral("pt_BR"), QStringLiteral("zh_CN")}));
 
 	/* A region is spoken by its language; and English is English, whatever else there is. */
 	QCOMPARE(Qdc::Translations::install(QStringLiteral("de_AT"), directory), QStringLiteral("de"));
 	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("Über QuickDC"));
+
+	/* A language that is there for one place only is spoken there, under whatever name a system gives it. */
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("pt-BR"), directory), QStringLiteral("pt_BR"));
+	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("Sobre o QuickDC"));
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("pt-PT"), directory), QString());
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("zh-Hans-CN"), directory), QStringLiteral("zh_CN"));
+	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("关于 QuickDC"));
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("zh-Hant-TW"), directory), QString());
 
 	QCOMPARE(Qdc::Translations::install(QStringLiteral("en"), directory), QString());
 	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("About QuickDC"));

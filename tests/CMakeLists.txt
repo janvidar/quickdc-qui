@@ -22,7 +22,8 @@ target_link_libraries(tst_shell PRIVATE qdcgui Qt6::Test)
 # and English's plural forms, the real ones.
 find_package(Qt6 COMPONENTS LinguistTools QUIET)
 if(Qt6LinguistTools_FOUND)
-    qt_add_lrelease(tst_shell TS_FILES data/i18n/quickdc_de.ts ${PROJECT_SOURCE_DIR}/translations/quickdc_en.ts
+    qt_add_lrelease(tst_shell TS_FILES data/i18n/quickdc_de.ts data/i18n/quickdc_pt_BR.ts data/i18n/quickdc_zh_CN.ts
+        ${PROJECT_SOURCE_DIR}/translations/quickdc_en.ts
         NO_GLOBAL_TARGET)
     target_compile_definitions(tst_shell PRIVATE QDC_TEST_I18N="${CMAKE_CURRENT_BINARY_DIR}")
 endif()

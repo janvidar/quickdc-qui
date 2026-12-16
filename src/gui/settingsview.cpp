@@ -47,6 +47,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <limits>
 
 namespace {
@@ -1127,11 +1128,19 @@ QWidget* Qdc::SettingsView::buildAppearance()
 		language->setObjectName(QStringLiteral("language"));
 		language->addItem(tr("As the system's"), QString());
 		language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+		const auto base = [](const QString& name) { return name.section(QLatin1Char('_'), 0, 0); };
 		for (const QString& name : languages)
 		{
 			const QLocale locale(name);
 			QString native = locale.nativeLanguageName();
 			if (!native.isEmpty()) native[0] = native[0].toUpper();
+
+			/* Portuguese twice is told apart by where each is spoken. */
+			const bool shared = std::count_if(languages.cbegin(), languages.cend(),
+				[&](const QString& other) { return base(other) == base(name); }) > 1;
+			if (shared && !native.isEmpty())
+				native = QStringLiteral("%1 (%2)").arg(native, locale.nativeTerritoryName());
+
 			language->addItem(native.isEmpty() ? name : native, name);
 		}
 

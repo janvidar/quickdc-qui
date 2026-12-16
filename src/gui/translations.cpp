@@ -53,7 +53,11 @@ QString Qdc::Translations::install(const QString& language, const QString& direc
 
 	const QStringList offered = available(directory);
 
-	/* "nb_NO" is spoken by "nb"; and a system preferring English is not given a second choice. */
+	/*
+	 * "pt_BR" is spoken by pt_BR, "zh-Hans-CN" by zh_CN, which only QLocale knows is
+	 * the same, and "nb_NO" by nb; and a system preferring English is not given a
+	 * second choice.
+	 */
 	QString chosen;
 	const QStringList wanted = language.isEmpty() ? QLocale::system().uiLanguages() : QStringList{language};
 	for (QString candidate : wanted)
@@ -61,8 +65,12 @@ QString Qdc::Translations::install(const QString& language, const QString& direc
 		candidate.replace(QLatin1Char('-'), QLatin1Char('_'));
 		if (candidate.startsWith(QStringLiteral("en"))) break;
 
-		if (offered.contains(candidate)) chosen = candidate;
-		else if (offered.contains(candidate.section(QLatin1Char('_'), 0, 0))) chosen = candidate.section(QLatin1Char('_'), 0, 0);
+		for (const QString& tried : {candidate, QLocale(candidate).name(), candidate.section(QLatin1Char('_'), 0, 0)})
+		{
+			if (!offered.contains(tried)) continue;
+			chosen = tried;
+			break;
+		}
 		if (!chosen.isEmpty()) break;
 	}
 
