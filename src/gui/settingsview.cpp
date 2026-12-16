@@ -1175,9 +1175,18 @@ QWidget* Qdc::SettingsView::buildStartup()
 		m_status->show();
 	});
 
+	SettingsSection* moving = new SettingsSection(tr("While files are moving"), page);
+	QCheckBox* awake = new QCheckBox(tr("Keep the computer from going to sleep"), page);
+	awake->setObjectName(QStringLiteral("keepAwake"));
+	moving->body()->addWidget(awake);
+	moving->body()->addWidget(makeHint(
+		tr("Only from sleeping by itself: the screen still locks, and you can still put it to sleep."), page));
+	bind(awake, S::KeepAwake);
+
 	QVBoxLayout* column = stack(page);
 	column->addWidget(closing);
 	column->addWidget(login);
+	column->addWidget(moving);
 	return page;
 }
 

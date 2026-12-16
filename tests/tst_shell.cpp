@@ -8,7 +8,10 @@
 #include <core/updatebridge.h>
 #include <api/protocol.h>
 #include <core/home.h>
+#include <core/transferbridge.h>
 #include <gui/about.h>
+#include <gui/activity.h>
+#include <gui/sleepinhibitor.h>
 #include <gui/autostart.h>
 #include <gui/settingsview.h>
 #include <gui/homeview.h>
@@ -70,6 +73,8 @@ private slots:
 	void startingAtLoginIsTheSystemsOwnEntry();
 	void backgroundIsOfferedOnlyWhereItCanComeBack();
 	void closingWithNothingMovingAsksNothing();
+	void movingStartsWithATransferAndStopsAfterIt();
+	void theComputerIsKeptAwakeOnlyWhileMoving();
 
 private:
 	QTemporaryDir m_dir;
@@ -591,6 +596,38 @@ void TestShell::closingWithNothingMovingAsksNothing()
 	QCOMPARE(asked, 0);
 
 	Qdc::MainWindow::setQuitQuestion({});
+}
+
+void TestShell::movingStartsWithATransferAndStopsAfterIt()
+{
+	Qdc::TransferBridge transfers(m_thread);
+	Qdc::TransferActivity activity(&transfers);
+	QSignalSpy changes(&activity, &Qdc::TransferActivity::movingChanged);
+	QVERIFY(!activity.moving());
+
+	/* The core says when one starts; nothing here makes a real one, so it is said for it. */
+	activity.setGrace(200);
+	emit transfers.transferStarted(Qdc::TransferInfo());
+	QVERIFY(activity.moving());
+	QCOMPARE(changes.count(), 1);
+
+	/* Nothing moves after it, and once the grace is out that is stopping. */
+	QTRY_VERIFY(!activity.moving());
+	QCOMPARE(changes.count(), 2);
+}
+
+void TestShell::theComputerIsKeptAwakeOnlyWhileMoving()
+{
+	Qdc::SleepInhibitor inhibitor;
+	inhibitor.hold(QStringLiteral("QuickDC's tests"));
+	const bool held = inhibitor.held();
+	inhibitor.hold(QStringLiteral("QuickDC's tests, again"));
+	QCOMPARE(inhibitor.held(), held);
+	inhibitor.release();
+	QVERIFY(!inhibitor.held());
+
+	Qdc::MainWindow window(m_thread);
+	QVERIFY(!window.keepingAwake());
 }
 
 QTEST_MAIN(TestShell)

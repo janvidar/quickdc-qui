@@ -8,8 +8,12 @@
 add_library(qdcgui STATIC
     about.cpp
     about.h
+    activity.cpp
+    activity.h
     autostart.cpp
     autostart.h
+    sleepinhibitor.cpp
+    sleepinhibitor.h
     boardmodel.cpp
     boardmodel.h
     boardpane.cpp
@@ -130,7 +134,7 @@ endif()
 
 if(APPLE)
     target_sources(qdcgui PRIVATE nativewindow_mac.mm)
-    target_link_libraries(qdcgui PRIVATE "-framework AppKit")
+    target_link_libraries(qdcgui PRIVATE "-framework AppKit" "-framework IOKit")
 else()
     target_sources(qdcgui PRIVATE nativewindow_other.cpp)
 endif()

@@ -9,6 +9,7 @@
 #include <QMainWindow>
 
 #include <functional>
+#include <memory>
 
 class QAction;
 class QLabel;
@@ -37,6 +38,8 @@ class Shares;
 class NavigationRail;
 class TransferBridge;
 class RailButton;
+class SleepInhibitor;
+class TransferActivity;
 class UpdateBridge;
 class View;
 
@@ -97,6 +100,11 @@ public:
 	 */
 	bool livesInBackground() const;
 
+	TransferActivity* activity() const { return m_activity; }
+
+	/** Whether the computer is being kept awake. */
+	bool keepingAwake() const;
+
 	/** Whether this desktop has anywhere for a window closed to the background to come back from. */
 	static bool canLiveInBackground();
 
@@ -156,6 +164,9 @@ private:
 
 	/** Whether to go with files moving; true at once when nothing is, or asking is switched off. */
 	bool confirmQuit();
+
+	/** Held while files are moving, if that is asked for; see SleepInhibitor. */
+	void syncAwake();
 
 	/** The tray icon shown or taken down to match the setting. */
 	void syncTray();
@@ -223,6 +234,10 @@ private:
 
 	QList<QAction*> m_commands;
 	QAction* m_quit = nullptr;
+
+	/** Whether files are moving, kept fresh with nothing on screen to ask. */
+	TransferActivity* m_activity = nullptr;
+	std::unique_ptr<SleepInhibitor> m_awake;
 
 	/**
 	 * The application is on its way out, so a close is to be let through: Qt closes

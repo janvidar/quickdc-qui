@@ -5,6 +5,8 @@
 #include "mainwindow.h"
 
 #include "about.h"
+#include "activity.h"
+#include "sleepinhibitor.h"
 
 #include "notifier.h"
 
@@ -226,9 +228,15 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 
 	qApp->installEventFilter(this);
 
+	m_activity = new TransferActivity(m_transfers, this);
+	m_awake = std::make_unique<SleepInhibitor>();
+	connect(m_activity, &TransferActivity::movingChanged, this, &MainWindow::syncAwake);
+
 	syncTray();
 	connect(m_config, &ConfigBridge::changed, this, [this](ConfigStore store, const QString& group, const QString&) {
-		if (store == ConfigStore::Application && group == Settings::groupOf(Settings::RunInBackground)) syncTray();
+		if (store != ConfigStore::Application || group != Settings::groupOf(Settings::RunInBackground)) return;
+		syncTray();
+		syncAwake();
 	});
 
 #ifdef Q_OS_MACOS
@@ -425,6 +433,19 @@ bool Qdc::MainWindow::canLiveInBackground()
 bool Qdc::MainWindow::livesInBackground() const
 {
 	return m_config->read(Settings::RunInBackground) && canLiveInBackground();
+}
+
+void Qdc::MainWindow::syncAwake()
+{
+	if (m_activity->moving() && m_config->read(Settings::KeepAwake))
+		m_awake->hold(tr("QuickDC is sharing and downloading files"));
+	else
+		m_awake->release();
+}
+
+bool Qdc::MainWindow::keepingAwake() const
+{
+	return m_awake && m_awake->held();
 }
 
 void Qdc::MainWindow::syncTray()
@@ -662,6 +683,11 @@ Qdc::MainWindow::~MainWindow()
 
 	delete m_filelists;
 	m_filelists = nullptr;
+
+	/* Watches the transfer bridge, so goes first; and with it whatever kept the computer awake. */
+	delete m_activity;
+	m_activity = nullptr;
+	m_awake.reset();
 
 	delete m_transfers;
 	m_transfers = nullptr;
