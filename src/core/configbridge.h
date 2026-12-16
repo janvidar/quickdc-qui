@@ -127,6 +127,9 @@ public:
 
 	PeerPort peerPort() const;
 
+	/** Whether Tor mode has a Tor of QuickDC's own to run: one shipped beside it, or one the settings name. */
+	bool ownTorAvailable() const;
+
 signals:
 	/** A store was written. */
 	void saved(Qdc::ConfigStore store);

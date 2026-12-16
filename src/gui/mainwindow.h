@@ -28,6 +28,7 @@ class NetworkWatch;
 class RecentHubs;
 class SearchBridge;
 class SearchView;
+class SetupView;
 class Shares;
 class NavigationRail;
 class TransferBridge;
@@ -84,6 +85,12 @@ private:
 
 	/** Follow the current view: rail selection, stack, window title. */
 	void showView(int index);
+
+	/** The hubs that were open last time, opened again and shown. */
+	void restoreSession();
+
+	/** In place of every view until the first start's setup is finished; none after. */
+	void showSetup();
 
 	CoreThread* m_thread;
 
@@ -143,6 +150,8 @@ private:
 
 	/** Kept so that it can be destroyed before the stores it was handed. */
 	HomeView* m_home;
+
+	SetupView* m_setup = nullptr;
 
 	/** Kept so that hub replies can be routed to it; see the constructor. */
 	SearchView* m_search;

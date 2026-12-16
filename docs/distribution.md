@@ -125,7 +125,7 @@ nginx serves `/web/download.quickdc.org` (`nightly/` and `stable/`), feeds with 
 - **On the server:** no IP address is written anywhere, by nginx or by the receiver, and the client sends none.
 - **What a report does not carry:** no logs, chat, nicknames or hub addresses beyond what happens to be in the minidump's memory. The opt-in text says that plainly.
 - **Usage ping:** the sessions sentry-native records, one per run, carrying only the release, channel and install ID. It goes only from opted-in installs.
-- **Consent:** one question at first run, which defaults to no. Turning it off later in Settings stops all reporting and deletes the pending dumps. A privacy notice on quickdc.org says what is sent, where it goes and how long it is kept; the GDPR applies.
+- **Consent:** one question in the first start's setup (`src/gui/setupview.cpp`), which defaults to no - an installation from before the setup goes through it once too, with its earlier answer shown; nothing at all is contacted until the setup is finished (the core's `[Setup] Done`). Turning it off later in Settings stops all reporting and deletes the pending dumps. A privacy notice on quickdc.org says what is sent, where it goes and how long it is kept; the GDPR applies.
 - **Server:** `quickdc-crashd` (its own repository, `~/source/quickdc-crashd`) at `crash.quickdc.org`. It takes Sentry's minidump and envelope endpoints and writes files. CI uploads Breakpad `.sym` files for every published build, so `quickdc-crashreport` can symbolicate stacks offline. See below.
 
 ### The crash server, as designed (phase 6)

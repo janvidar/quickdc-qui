@@ -14,6 +14,7 @@
 #include "railbutton.h"
 #include "searchview.h"
 #include "settingsview.h"
+#include "setupview.h"
 #include "transfersview.h"
 
 #include <core/completed.h>
@@ -214,13 +215,40 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	 * window should be on screen before that starts rather than after however
 	 * long the first connection takes.
 	 */
-	QTimer::singleShot(0, m_hubs, [this] {
-		/*
-		 * And onto the hubs, the way pressing Connect on a favourite goes there:
-		 * somebody who left a conversation on screen expects to find it there
-		 * rather than behind the home page.
-		 */
-		if (m_hubs->restoreSession()) showView(m_views.indexOf(m_hubs));
+	if (!m_config->read(Settings::SetupDone)) showSetup();
+	else QTimer::singleShot(0, m_hubs, [this] { restoreSession(); });
+}
+
+void Qdc::MainWindow::restoreSession()
+{
+	/*
+	 * And onto the hubs, the way pressing Connect on a favourite goes there:
+	 * somebody who left a conversation on screen expects to find it there
+	 * rather than behind the home page.
+	 */
+	if (m_hubs->restoreSession()) showView(m_views.indexOf(m_hubs));
+}
+
+/*
+ * Nothing else is offered meanwhile: the core connects to nothing until the setup
+ * says it may, and a view that could only say so would be one more thing to read.
+ */
+void Qdc::MainWindow::showSetup()
+{
+	m_setup = new SetupView(m_config);
+	m_stack->addWidget(m_setup);
+	m_stack->setCurrentWidget(m_setup);
+	m_rail->setEnabled(false);
+	setWindowTitle(tr("Welcome to QuickDC"));
+
+	connect(m_setup, &SetupView::finished, this, [this] {
+		m_stack->removeWidget(m_setup);
+		m_setup->deleteLater();
+		m_setup = nullptr;
+		m_rail->setEnabled(true);
+		m_home->refresh();
+		showView(m_views.indexOf(m_home));
+		restoreSession();
 	});
 }
 
@@ -363,7 +391,7 @@ void Qdc::MainWindow::addView(View* view)
 
 void Qdc::MainWindow::showView(int index)
 {
-	if (index < 0 || index >= m_views.size()) return;
+	if (index < 0 || index >= m_views.size() || m_setup) return;
 
 	m_rail->setCurrentIndex(index);
 	m_stack->setCurrentIndex(index);

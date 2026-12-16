@@ -15,6 +15,7 @@
 #include <gui/settingsview.h>
 #include <gui/theme.h>
 #include <gui/settingswidgets.h>
+#include <gui/setupview.h>
 #include <gui/themepicker.h>
 
 #include <QDateTime>
@@ -76,6 +77,9 @@ private slots:
 	void aModeThatHidesThePortDoesNotRewriteIt();
 	void aModeShowsOnlyThePlumbingItIsAbout();
 	void theModeCardsAreNeverCutShort();
+	void theSetupWritesWhatWasChosenAndThenLetsGo();
+	void aNicknameHubsTurnAwayIsRefused();
+	void anOlderInstallationKeepsTheWayItConnects();
 	void theSwitchesUnderAdvancedApplyWhenTicked();
 	void aTickOnItsWayIsNotUndoneByAReload();
 	void eachModeSaysInAWordWhatItDoesInstead();
@@ -1136,6 +1140,103 @@ void TestSettings::theModeCardsAreNeverCutShort()
 	}
 	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
 	settle();
+}
+
+/* Nothing is written until the end, and the core is let go only after the rest. */
+void TestSettings::theSetupWritesWhatWasChosenAndThenLetsGo()
+{
+	m_config->write(Qdc::Settings::SetupDone, false);
+	m_config->write(Qdc::Settings::Nickname, QStringLiteral("before"));
+	settle();
+
+	Qdc::SetupView setup(m_config);
+	QSignalSpy finished(&setup, &Qdc::SetupView::finished);
+	QPushButton* next = setup.findChild<QPushButton*>(QStringLiteral("setupNext"));
+	Qdc::ChoiceCards* modes = setup.findChild<Qdc::ChoiceCards*>(QStringLiteral("setupMode"));
+	QCheckBox* updates = setup.findChild<QCheckBox*>(QStringLiteral("setupUpdates"));
+	QLineEdit* nickname = setup.findChild<QLineEdit*>(QStringLiteral("setupNickname"));
+	QVERIFY(next && modes && updates && nickname);
+
+	QCOMPARE(nickname->text(), QStringLiteral("before"));
+	QVERIFY2(!next->isEnabled(), "went on with no way to connect chosen");
+	QTest::mouseClick(modes->card(static_cast<int>(Qdc::NetworkMode::Tor)), Qt::LeftButton);
+	QVERIFY(next->isEnabled());
+	next->click();
+	QCOMPARE(setup.step(), 1);
+	updates->setChecked(false);
+	next->click();
+	QCOMPARE(setup.step(), 2);
+
+	nickname->setText(QStringLiteral("two words"));
+	QVERIFY2(!next->isEnabled(), "finished with a nickname hubs turn away");
+	QVERIFY2(!m_config->read(Qdc::Settings::SetupDone), "was let go before the end");
+	nickname->setText(QStringLiteral("chosen"));
+	next->click();
+	QCOMPARE(finished.count(), 1);
+	settle();
+
+	QCOMPARE(m_config->read(Qdc::Settings::Nickname), QStringLiteral("chosen"));
+	QVERIFY(!m_config->read(Qdc::Settings::UpdatesEnabled));
+	QCOMPARE(m_config->read(Qdc::Settings::ConnectionMode), QStringLiteral("tor"));
+	QVERIFY(m_config->read(Qdc::Settings::SetupDone));
+
+	m_config->write(Qdc::Settings::UpdatesEnabled, true);
+	m_config->setString(Qdc::ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+	settle();
+}
+
+/* Asked once like any other, an installation set up by hand finds that on offer and chosen, and kept. */
+void TestSettings::anOlderInstallationKeepsTheWayItConnects()
+{
+	using Qdc::ConfigStore;
+	const auto walk = [this](const QString& nick) {
+		Qdc::SetupView setup(m_config);
+		QPushButton* next = setup.findChild<QPushButton*>(QStringLiteral("setupNext"));
+		Qdc::ChoiceCards* modes = setup.findChild<Qdc::ChoiceCards*>(QStringLiteral("setupMode"));
+		QLineEdit* nickname = setup.findChild<QLineEdit*>(QStringLiteral("setupNickname"));
+		if (!next || !modes || !nickname) return -2;
+		const int chosen = modes->currentValue();
+		if (!next->isEnabled()) return -3;
+		next->click();
+		next->click();
+		nickname->setText(nick);
+		next->click();
+		settle();
+		return chosen;
+	};
+
+	m_config->write(Qdc::Settings::SetupDone, false);
+	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("advanced"));
+	m_config->write(Qdc::Settings::UseUpnp, true);
+	m_config->write(Qdc::Settings::Port, 4242);
+	settle();
+	QCOMPARE(walk(QStringLiteral("older")), static_cast<int>(Qdc::NetworkMode::Advanced));
+	QCOMPARE(m_config->read(Qdc::Settings::ConnectionMode), QStringLiteral("advanced"));
+	QVERIFY2(m_config->read(Qdc::Settings::UseUpnp), "the forwarding set up by hand was undone");
+	QCOMPARE(m_config->read(Qdc::Settings::Port), 4242);
+	QVERIFY(m_config->read(Qdc::Settings::SetupDone));
+
+	/* Tor through a Tor of its own choosing stays so, whatever QuickDC carries. */
+	m_config->write(Qdc::Settings::SetupDone, false);
+	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("tor"));
+	m_config->write(Qdc::Settings::BuiltInTor, false);
+	settle();
+	QCOMPARE(walk(QStringLiteral("older")), static_cast<int>(Qdc::NetworkMode::Tor));
+	QVERIFY2(!m_config->read(Qdc::Settings::BuiltInTor), "a Tor set up by hand was swapped for QuickDC's own");
+
+	m_config->write(Qdc::Settings::BuiltInTor, true);
+	m_config->write(Qdc::Settings::UseUpnp, false);
+	m_config->remove(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Port"));
+	m_config->setString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+	settle();
+}
+
+void TestSettings::aNicknameHubsTurnAwayIsRefused()
+{
+	for (const char* fine : {"alice", "Bob_42", "ÆØÅ", "[tag]nick"})
+		QVERIFY2(Qdc::SetupView::nicknameProblem(QString::fromUtf8(fine)).isEmpty(), fine);
+	for (const char* refused : {"", "  ", "two words", "dollar$", "pipe|", "<angle>", "tab\there"})
+		QVERIFY2(!Qdc::SetupView::nicknameProblem(QString::fromUtf8(refused)).isEmpty(), refused);
 }
 
 void TestSettings::aModeShowsOnlyThePlumbingItIsAbout()

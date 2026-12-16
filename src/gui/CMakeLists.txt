@@ -72,6 +72,8 @@ add_library(qdcgui STATIC
     settingspictures.h
     settingsview.cpp
     settingsview.h
+    setupview.cpp
+    setupview.h
     settingswidgets.cpp
     settingswidgets.h
     theme.cpp

@@ -71,6 +71,8 @@ extern const Flag   BuiltInTor;
 extern const Text   TorProxy;
 extern const Text   TorControl;
 extern const Text   TorControlPassword;
+/** False from the first start until the setup is finished; see src/gui/setupview.h. */
+extern const Flag   SetupDone;
 
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};

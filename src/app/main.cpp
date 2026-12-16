@@ -209,7 +209,8 @@ int main(int argc, char** argv)
 	}
 	else
 	{
-		diagnostics.askOnce(nullptr);
+		/* The first start asks in its setup, before anything could crash worth reporting. */
+		if (diagnosticsConfig.read(Qdc::Settings::SetupDone)) diagnostics.askOnce(nullptr);
 		diagnostics.apply();
 	}
 

@@ -7,6 +7,8 @@
 #include "corechannel.h"
 #include "corethread.h"
 
+#include <network/torprocess.h>
+
 
 
 namespace {
@@ -329,3 +331,8 @@ void Qdc::ConfigBridge::onCoreEvent(const QuickDC::Api::Event& event)
 	else emit saveFailed(store);
 }
 
+bool Qdc::ConfigBridge::ownTorAvailable() const
+{
+	return !getString(ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Tor program")).isEmpty()
+		|| !QuickDC::TorProcess::bundled().empty();
+}

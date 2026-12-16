@@ -19,10 +19,14 @@ what goes to other parties when you use the program, which we do not control.
 ## In short
 
 - QuickDC has no account and no tracking.
+- On its first start QuickDC contacts no one until you have been through its
+  setup: how to connect (automatically, or only through Tor), updates, crash
+  reports, and a nickname. An installation from before there was a setup goes
+  through it once too, with what it had already chosen filled in.
 - Crash reports and a daily usage count are sent only if you say yes. The question
-  is asked once, and its default answer is no.
-- Update checks and the connection check are on by default. Each sends only what
-  the request itself needs, and you can turn both off.
+  is asked in the setup, and its default answer is no.
+- Update checks and the connection check are on unless you say otherwise in the
+  setup. Each sends only what the request itself needs, and you can turn both off.
 - What you share, say and search for goes to the hubs and people you connect to,
   never to us.
 
@@ -45,8 +49,8 @@ nightly) and platform, and, if there is a newer version, the package.
 
 To tell you whether other users can connect to you, QuickDC asks a reachability
 server to try the ports it listens on. This happens in the automatic connection
-mode, which is the default for a new installation. It can also be started from
-Settings → Connection.
+mode, which is one of the two the setup offers a new installation. It can also be
+started from Settings → Connection.
 
 - **Sent:** the ports to try. The server connects back to your IP address, so it
   necessarily sees it.
@@ -59,7 +63,7 @@ port (UPnP). That request does not leave your network.
 
 ### Crash reports and usage count - crash.quickdc.org (only if you agree)
 
-QuickDC asks once, at first start, whether to send crash reports. If you say no,
+QuickDC asks once, in the setup at first start, whether to send crash reports. If you say no,
 nothing below is ever sent. You can change your answer under Settings →
 Diagnostics. Turning it off stops all reporting and deletes reports that have not
 been sent yet.
