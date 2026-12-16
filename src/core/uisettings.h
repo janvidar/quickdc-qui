@@ -79,6 +79,9 @@ inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 
 /** Closing the window leaves QuickDC running, in the tray or the Dock; see MainWindow::livesInBackground(). */
 inline constexpr Flag   RunInBackground      {"Interface", "Run in background", false};
+/** Quitting while files are moving asks first, until told not to. */
+inline constexpr Flag   AskBeforeQuitting    {"Interface", "Ask before quitting", true};
+
 /** Said once, the first time the window closed and QuickDC stayed. */
 inline constexpr Flag   BackgroundExplained  {"Interface", "Background explained", false};
 

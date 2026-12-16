@@ -38,6 +38,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QPushButton>
 #include <QCloseEvent>
 #include <QSystemTrayIcon>
 #include <QMenu>
@@ -195,8 +197,10 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 		connect(updates, &UpdateBridge::ready, this, offer);
 		offer();
 
-		connect(m_restart, &QAbstractButton::clicked, this, [updates] {
+		connect(m_restart, &QAbstractButton::clicked, this, [this, updates] {
+			if (!confirmQuit()) return;
 			updates->setRelaunch(true);
+			m_quitting = true;
 			QApplication::quit();
 		});
 	}
@@ -219,6 +223,8 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	connect(settings, &SettingsView::shortcutsRequested, this, &MainWindow::showShortcuts);
 
 	buildCommands(settings);
+
+	qApp->installEventFilter(this);
 
 	syncTray();
 	connect(m_config, &ConfigBridge::changed, this, [this](ConfigStore store, const QString& group, const QString&) {
@@ -366,7 +372,7 @@ void Qdc::MainWindow::buildCommands(View* settings)
 	QAction* quit = command(tr("Quit QuickDC"),
 		{QKeySequence(QKeySequence::Quit), QKeySequence(Qt::CTRL | Qt::Key_Q)}, false);
 	quit->setMenuRole(QAction::QuitRole);
-	connect(quit, &QAction::triggered, qApp, &QApplication::quit, Qt::QueuedConnection);
+	connect(quit, &QAction::triggered, this, &MainWindow::requestQuit, Qt::QueuedConnection);
 	m_quit = quit;
 
 #ifdef Q_OS_MACOS
@@ -460,12 +466,76 @@ void Qdc::MainWindow::syncTray()
 	if (m_notifier) m_notifier->setTray(m_tray);
 }
 
+namespace {
+
+std::function<bool(int, int)>& quitQuestion()
+{
+	static std::function<bool(int, int)> question;
+	return question;
+}
+
+}
+
+void Qdc::MainWindow::setQuitQuestion(std::function<bool(int downloads, int uploads)> question)
+{
+	quitQuestion() = std::move(question);
+}
+
+bool Qdc::MainWindow::confirmQuit()
+{
+	if (!m_transfers || !m_config->read(Settings::AskBeforeQuitting)) return true;
+
+	int downloads = 0;
+	int uploads = 0;
+	for (const TransferInfo& transfer : m_transfers->activeTransfers())
+		if (!transfer.finished) ++(transfer.upload ? uploads : downloads);
+	if (downloads == 0 && uploads == 0) return true;
+
+	if (quitQuestion()) return quitQuestion()(downloads, uploads);
+
+	const QString down = downloads == 1 ? tr("A download is") : tr("%1 downloads are").arg(downloads);
+	const QString up = uploads == 1 ? tr("an upload") : tr("%1 uploads").arg(uploads);
+	const QString moving = downloads && uploads ? tr("%1 under way, and %2.").arg(down, up)
+		: downloads ? tr("%1 under way.").arg(down)
+		: uploads == 1 ? tr("Somebody is downloading a file from you.")
+		: tr("%1 people are downloading files from you.").arg(uploads);
+
+	QMessageBox box(QMessageBox::Question, tr("Quit QuickDC?"), moving, QMessageBox::NoButton, this);
+	box.setInformativeText(tr("Downloads carry on from where they stopped when QuickDC next starts."));
+	QPushButton* go = box.addButton(tr("Quit"), QMessageBox::DestructiveRole);
+	box.addButton(QMessageBox::Cancel);
+	box.setDefaultButton(QMessageBox::Cancel);
+	QCheckBox* again = new QCheckBox(tr("Do not ask again"), &box);
+	box.setCheckBox(again);
+
+	if (!isVisible()) present();
+	box.exec();
+
+	if (box.clickedButton() != go) return false;
+	if (again->isChecked()) m_config->write(Settings::AskBeforeQuitting, false);
+	return true;
+}
+
+bool Qdc::MainWindow::requestQuit()
+{
+	if (!confirmQuit()) return false;
+
+	m_quitting = true;
+	QApplication::quit();
+	return true;
+}
+
 void Qdc::MainWindow::closeEvent(QCloseEvent* event)
 {
-	if (!livesInBackground())
+	if (m_quitting)
 	{
 		QMainWindow::closeEvent(event);
-		QMetaObject::invokeMethod(qApp, &QApplication::quit, Qt::QueuedConnection);
+		return;
+	}
+
+	if (!livesInBackground())
+	{
+		if (!requestQuit()) event->ignore();
 		return;
 	}
 
@@ -621,6 +691,8 @@ Qdc::MainWindow::~MainWindow()
 
 bool Qdc::MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	if (watched == qApp && event->type() == QEvent::Quit) m_quitting = true;
+
 	if (watched == m_stack && m_mask
 		&& (event->type() == QEvent::Resize || event->type() == QEvent::Move))
 	{

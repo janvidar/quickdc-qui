@@ -8,6 +8,8 @@
 #include <QList>
 #include <QMainWindow>
 
+#include <functional>
+
 class QAction;
 class QLabel;
 class QStackedWidget;
@@ -98,6 +100,19 @@ public:
 	/** Whether this desktop has anywhere for a window closed to the background to come back from. */
 	static bool canLiveInBackground();
 
+	/**
+	 * Quit, as somebody choosing to does: asked about first if files are moving.
+	 *
+	 * @return false if they chose to stay.
+	 */
+	bool requestQuit();
+
+	/**
+	 * What asks whether to quit with files moving, in place of the dialog: for
+	 * tests, which have nobody to answer one. Process-wide; empty puts it back.
+	 */
+	static void setQuitQuestion(std::function<bool(int downloads, int uploads)> question);
+
 	/** The icon in the tray, while running in the background is asked for; null otherwise. */
 	QSystemTrayIcon* trayIcon() const { return m_tray; }
 
@@ -138,6 +153,9 @@ private:
 	void buildCommands(View* settings);
 
 	QAction* command(const QString& text, const QList<QKeySequence>& keys, bool navigates);
+
+	/** Whether to go with files moving; true at once when nothing is, or asking is switched off. */
+	bool confirmQuit();
 
 	/** The tray icon shown or taken down to match the setting. */
 	void syncTray();
@@ -205,6 +223,14 @@ private:
 
 	QList<QAction*> m_commands;
 	QAction* m_quit = nullptr;
+
+	/**
+	 * The application is on its way out, so a close is to be let through: Qt closes
+	 * every window before it quits, and cancels the quit if one stays open - as a
+	 * window kept running in the background would. Set by requestQuit(), and by a
+	 * quit from anywhere else (a signal, the session ending, the Dock's menu).
+	 */
+	bool m_quitting = false;
 	QSystemTrayIcon* m_tray = nullptr;
 
 	/** The commands that go somewhere, which the setup holds back as it does the rail. */

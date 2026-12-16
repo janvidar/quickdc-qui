@@ -69,6 +69,7 @@ private slots:
 	void theWindowComesBackAsItWasLeft();
 	void startingAtLoginIsTheSystemsOwnEntry();
 	void backgroundIsOfferedOnlyWhereItCanComeBack();
+	void closingWithNothingMovingAsksNothing();
 
 private:
 	QTemporaryDir m_dir;
@@ -574,6 +575,22 @@ void TestShell::backgroundIsOfferedOnlyWhereItCanComeBack()
 		QCOMPARE(window.trayIcon() != nullptr, QSystemTrayIcon::isSystemTrayAvailable());
 	}
 	config.write(Qdc::Settings::RunInBackground, false);
+}
+
+void TestShell::closingWithNothingMovingAsksNothing()
+{
+	int asked = 0;
+	Qdc::MainWindow::setQuitQuestion([&asked](int, int) { ++asked; return false; });
+
+	Qdc::MainWindow window(m_thread);
+	window.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+	QVERIFY(window.close());
+	QVERIFY(!window.isVisible());
+	QCOMPARE(asked, 0);
+
+	Qdc::MainWindow::setQuitQuestion({});
 }
 
 QTEST_MAIN(TestShell)
