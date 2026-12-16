@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.16)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(quickdc-qui
-    VERSION 0.1.0
+    VERSION 0.5.0
     DESCRIPTION "Qt6 user interface for QuickDC"
     LANGUAGES CXX)
 
