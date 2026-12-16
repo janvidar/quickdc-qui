@@ -20,6 +20,13 @@ namespace Qdc {
  */
 QLabel* makeNote(const QString& text, QWidget* parent);
 
+/**
+ * Keep 'content' as tall as its text needs at its width, as laid out in 'holder'.
+ * A scroll area asks how tall a page is at its own width, where wrapped text takes
+ * fewer lines, and squeezes what wrapped more than that until the end is cut off.
+ */
+void fitToText(QWidget* holder, QWidget* content);
+
 }
 
 #endif // HAVE_QUICKDC_QUI_WIDGETS_H

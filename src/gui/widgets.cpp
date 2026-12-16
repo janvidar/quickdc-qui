@@ -4,6 +4,7 @@
 
 #include "widgets.h"
 
+#include <QEvent>
 #include <QLabel>
 
 QLabel* Qdc::makeNote(const QString& text, QWidget* parent)
@@ -18,4 +19,32 @@ QLabel* Qdc::makeNote(const QString& text, QWidget* parent)
 	note->setFont(smaller);
 
 	return note;
+}
+
+namespace {
+
+class FitsItsText final : public QObject
+{
+public:
+	explicit FitsItsText(QWidget* content) : QObject(content), m_content(content) { }
+
+	bool eventFilter(QObject*, QEvent* event) override
+	{
+		if (event->type() == QEvent::LayoutRequest)
+		{
+			const int height = m_content->heightForWidth(m_content->width());
+			if (height > 0 && height != m_content->minimumHeight()) m_content->setMinimumHeight(height);
+		}
+		return false;
+	}
+
+private:
+	QWidget* m_content;
+};
+
+}
+
+void Qdc::fitToText(QWidget* holder, QWidget* content)
+{
+	holder->installEventFilter(new FitsItsText(content));
 }

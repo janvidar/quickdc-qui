@@ -54,29 +54,6 @@ constexpr int MIB = 1024 * 1024;
 /* A page is a column this wide at most; a form spread over a wide window is hard to read. */
 constexpr int PAGE_WIDTH = 640;
 
-/*
- * Keeps a page's content as tall as its text needs at the page's width. The page
- * around it asks how tall it is at the scroll area's width, where wrapped text takes
- * fewer lines, and squeezed what wrapped more than that until the end was cut off.
- */
-class FitsItsText final : public QObject
-{
-public:
-	explicit FitsItsText(QWidget* content) : QObject(content), m_content(content) { }
-
-	bool eventFilter(QObject*, QEvent* event) override
-	{
-		if (event->type() == QEvent::LayoutRequest)
-		{
-			const int height = m_content->heightForWidth(m_content->width());
-			if (height > 0 && height != m_content->minimumHeight()) m_content->setMinimumHeight(height);
-		}
-		return false;
-	}
-
-private:
-	QWidget* m_content;
-};
 constexpr int TEXT_WIDTH = 340;
 constexpr int NUMBER_WIDTH = 140;
 
@@ -238,7 +215,7 @@ void Qdc::SettingsView::addPage(const QString& name, QWidget* content)
 	column->addWidget(heading);
 	column->addWidget(content, 0, Qt::AlignLeft | Qt::AlignTop);
 	column->addStretch(1);
-	holder->installEventFilter(new FitsItsText(content));
+	fitToText(holder, content);
 
 	QScrollArea* scroll = new QScrollArea(this);
 	scroll->setWidget(holder);
