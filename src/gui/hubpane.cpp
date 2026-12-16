@@ -265,6 +265,9 @@ Qdc::HubPane::HubPane(HubBridge* hub, ConfigBridge* config, QWidget* parent)
 		hub->connectToHub();
 	});
 
+	connect(hub, &HubBridge::certificateChanged, this, &HubPane::applyBand);
+	connect(connectionBar(), &ConnectionBar::trustRequested, this, &HubPane::askToTrustCertificate);
+
 	connect(hub, &HubBridge::hubStatusChanged, this, [this](HubStatus status) {
 		/* Logging in is half of whether a message can be sent; see status_reason. */
 		m_hubStatus = status;
@@ -463,7 +466,57 @@ void Qdc::HubPane::applyNetStatus(NetStatus status)
 
 void Qdc::HubPane::applyBand()
 {
+	connectionBar()->setCertificateChanged(!hub()->changedCertificate().isEmpty());
 	connectionBar()->setStatus(m_netStatus, m_hubStatus);
+}
+
+namespace {
+
+std::function<bool(const QString&, const QString&)>& certificate_question()
+{
+	static std::function<bool(const QString&, const QString&)> question;
+	return question;
+}
+
+}
+
+void Qdc::HubPane::setCertificateQuestion(std::function<bool(const QString& url, const QString& keyprint)> question)
+{
+	certificate_question() = std::move(question);
+}
+
+void Qdc::HubPane::askToTrustCertificate()
+{
+	const QString keyprint = hub()->changedCertificate();
+	if (keyprint.isEmpty()) return;
+
+	const QString url = hub()->url();
+	bool trust = false;
+
+	if (certificate_question())
+	{
+		trust = certificate_question()(url, keyprint);
+	}
+	else
+	{
+		QMessageBox question(QMessageBox::Warning, tr("The hub's certificate has changed"),
+			tr("%1 presented another certificate than the last time.").arg(RichText::displayText(url)),
+			QMessageBox::NoButton, this);
+		question.setInformativeText(tr("A hub may change its certificate, and its operator can say "
+		                               "whether it did. If it did not, somebody between you and the "
+		                               "hub may be reading everything, and the password too.\n\n"
+		                               "The new certificate's keyprint:\n%1").arg(keyprint));
+		question.setTextInteractionFlags(Qt::TextSelectableByMouse);
+		QPushButton* accept = question.addButton(tr("Trust the new certificate"), QMessageBox::AcceptRole);
+		question.addButton(QMessageBox::Cancel);
+		question.setDefaultButton(QMessageBox::Cancel);
+
+		question.exec();
+		trust = question.clickedButton() == accept;
+	}
+
+	/* The one shown, even if another attempt has come and gone meanwhile. */
+	if (trust) hub()->trustCertificate(keyprint);
 }
 
 void Qdc::HubPane::applySendable()

@@ -170,6 +170,7 @@ private slots:
 	void aHubWithoutTlsIsAskedAboutBeforeJoining();
 	void aHubWithoutTlsIsWarnedOfOnceConnected();
 	void theHubInfoSaysWhatTheTlsSettledOn();
+	void aChangedCertificateCanBeTrustedFromTheBand();
 	void theHeaderNamesTheHubAndKeepsTheAddress();
 	void aHubsOwnDescriptionReachesThePane();
 	void theUserListCanBeFilteredDownToAName();
@@ -3205,6 +3206,41 @@ void TestHubs::theHubInfoSaysWhatTheTlsSettledOn()
 	QTRY_VERIFY(!info->text().contains(cipher));
 	QVERIFY(info->text().contains(QStringLiteral("None")));
 	QVERIFY(pane->hub()->tlsCipher().isEmpty());
+}
+
+/* Refused for a new certificate, the band says so and offers to show it. */
+void TestHubs::aChangedCertificateCanBeTrustedFromTheBand()
+{
+	Qdc::ConfigBridge config(m_thread);
+	NotSetUp held(config);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	const QString url = QStringLiteral("adcs://192.0.2.83:412");
+	QVERIFY(hubs.openHub(url));
+
+	Qdc::HubPane* pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(pane && pane->hub());
+	Qdc::ConnectionBar* band = pane->findChild<Qdc::ConnectionBar*>();
+	QVERIFY(band);
+
+	const QString keyprint = QStringLiteral("SHA256/") + QString(52, QLatin1Char('A'));
+	Qdc::Testing::announceCertificateChanged(m_thread, *pane->hub(), keyprint);
+	QTRY_COMPARE(band->text(), QStringLiteral("The hub's certificate has changed since the last connection"));
+	QVERIFY(!band->trustButton()->isHidden());
+
+	/* What trusting does is tst_bridge's to check; here, that the user is asked about this one. */
+	QStringList asked;
+	Qdc::HubPane::setCertificateQuestion([&](const QString& hub, const QString& shown) {
+		asked << hub << shown;
+		return false;
+	});
+	band->trustButton()->click();
+	Qdc::HubPane::setCertificateQuestion({});
+	QCOMPARE(asked, (QStringList{url, keyprint}));
+
+	/* The connection has moved on, and the band with it. */
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), false, false);
+	QTRY_COMPARE(band->text(), QStringLiteral("Disconnected"));
+	QVERIFY(band->trustButton()->isHidden());
 }
 
 void TestHubs::thePadlockSaysNothingUntilThereIsAConnection()

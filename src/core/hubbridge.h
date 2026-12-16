@@ -166,6 +166,13 @@ public:
 	QString hubName() const;
 
 	/**
+	 * The keyprint of the certificate the hub presented in place of the one
+	 * remembered for it, which the core would not go on with; empty unless the
+	 * last attempt ended that way. See certificateChanged().
+	 */
+	QString changedCertificate() const;
+
+	/**
 	 * What the hub says about itself, under its name.
 	 *
 	 * Empty until the hub sends one, and empty for most of an NMDC session: NMDC
@@ -252,6 +259,9 @@ public slots:
 	/** Answer a hub that asked for one, after authenticationRequired(). */
 	void sendPassword(const QString& password);
 
+	/** Take the certificate certificateChanged() told of as the hub's from now on, and connect. */
+	void trustCertificate(const QString& keyprint);
+
 signals:
 	void netStatusChanged(Qdc::NetStatus status);
 
@@ -314,6 +324,12 @@ signals:
 	void authenticationRequired();
 
 	/**
+	 * The hub presented another certificate than last time, and is not tried
+	 * again until the user says it is the hub's with trustCertificate().
+	 */
+	void certificateChanged(const QString& keyprint);
+
+	/**
 	 * Somebody on this hub answered a search.
 	 *
 	 * Batched, and deliberately: replies arrive one at a time from the core and a
@@ -372,6 +388,7 @@ private:
 	NetStatus m_netStatus = NetStatus::Invalid;
 	HubStatus m_hubStatus = HubStatus::None;
 	QString m_hubName;
+	QString m_changedCertificate;
 
 	/**
 	 * Kept across a disconnection, unlike the negotiated capabilities above.

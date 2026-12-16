@@ -24,6 +24,7 @@ Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
 	: QWidget(parent)
 	, m_label(new QLabel(this))
 	, m_now(new QPushButton(tr("Reconnect now"), this))
+	, m_trust(new QPushButton(tr("Trust the new certificate…"), this))
 	, m_tick(new QTimer(this))
 {
 	setObjectName(QStringLiteral("connectionBar"));
@@ -56,6 +57,16 @@ Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
 
 	m_now->hide();
 	layout->addWidget(m_now, 0);
+
+	m_trust->setObjectName(QStringLiteral("connectionBarAction"));
+	m_trust->setCursor(Qt::PointingHandCursor);
+	m_trust->setFlat(true);
+	m_trust->setAutoDefault(false);
+	m_trust->setFocusPolicy(Qt::NoFocus);
+	m_trust->hide();
+	layout->addWidget(m_trust, 0);
+
+	connect(m_trust, &QPushButton::clicked, this, &ConnectionBar::trustRequested);
 
 	connect(m_now, &QPushButton::clicked, this, [this] {
 		/*
@@ -186,6 +197,19 @@ QAbstractButton* Qdc::ConnectionBar::reconnectButton() const
 	return m_now;
 }
 
+void Qdc::ConnectionBar::setCertificateChanged(bool changed)
+{
+	if (m_certificateChanged == changed) return;
+
+	m_certificateChanged = changed;
+	refresh();
+}
+
+QAbstractButton* Qdc::ConnectionBar::trustButton() const
+{
+	return m_trust;
+}
+
 QString Qdc::ConnectionBar::text() const
 {
 	/*
@@ -240,6 +264,7 @@ QString Qdc::ConnectionBar::reason() const
 			return tr("The connection failed");
 
 		case NetStatus::TlsError:
+			if (m_certificateChanged) return tr("The hub's certificate has changed since the last connection");
 			return tr("The secure connection failed");
 	}
 
@@ -307,6 +332,7 @@ void Qdc::ConnectionBar::refresh()
 
 	/* Only while there is a wait to cut short. */
 	m_now->setVisible(m_remaining > 0);
+	m_trust->setVisible(m_certificateChanged && m_net == NetStatus::TlsError && m_absent.isEmpty());
 
 	/*
 	 * Placed after the text rather than before it: the band is as tall as what it

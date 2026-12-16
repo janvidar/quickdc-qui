@@ -14,6 +14,7 @@
 #include <core/mediabridge.h>
 #include <core/searchbridge.h>
 #include <core/transferbridge.h>
+#include <core/uisettings.h>
 
 /*
  * The core's own headers, which nothing above this layer may reach for - and this
@@ -74,6 +75,7 @@ private slots:
 	void nothingAViewAsksForWaitsForABusyCore();
 	void bridgesAreBuiltAndTornDownWithoutWaiting();
 	void theCoreKnowsAHubByTheNameTheViewsFileItUnder();
+	void aTrustedCertificateIsTheOneTheHubIsHeldTo();
 
 	void entriesAHubSendsReachTheViewReadWhereTheyWereRead();
 	void whatTheCoreSaysOfAPostIsWhatIsDrawn();
@@ -669,6 +671,41 @@ void TestBridge::bridgesAreBuiltAndTornDownWithoutWaiting()
  * because each side is using a section the other does not write. So this asks the
  * core, which is the only side whose answer counts.
  */
+/*
+ * A certificate trusted from the views is remembered under that name too, and is
+ * the one the hub is held to from then on.
+ */
+void TestBridge::aTrustedCertificateIsTheOneTheHubIsHeldTo()
+{
+	Qdc::ConfigBridge config(m_thread);
+	config.write(Qdc::Settings::SetupDone, false);
+
+	const QString url = QStringLiteral("adcs://192.0.2.85:412");
+	Qdc::HubBridge hub(m_thread, url);
+	QVERIFY(Qdc::Testing::runOnCore(m_thread, [] { }));
+
+	const auto remembered = [&] {
+		std::string kept;
+		Qdc::Testing::runOnCore(m_thread, [&] {
+			if (QuickDC::Core* core = Qdc::Testing::core(m_thread))
+				kept = core->session->peekString(url.toStdString(), "Keyprint", "");
+		});
+		return QString::fromStdString(kept);
+	};
+
+	/* Not a keyprint, so nothing is remembered. */
+	hub.trustCertificate(QStringLiteral("SHA256/short"));
+	QVERIFY(Qdc::Testing::runOnCore(m_thread, [] { }));
+	QVERIFY(remembered().isEmpty());
+
+	const QString keyprint = QStringLiteral("SHA256/") + QString(52, QLatin1Char('B'));
+	hub.trustCertificate(keyprint);
+	QVERIFY(Qdc::Testing::runOnCore(m_thread, [] { }));
+	QCOMPARE(remembered(), keyprint);
+
+	config.write(Qdc::Settings::SetupDone, true);
+}
+
 void TestBridge::theCoreKnowsAHubByTheNameTheViewsFileItUnder()
 {
 	const QString typed =

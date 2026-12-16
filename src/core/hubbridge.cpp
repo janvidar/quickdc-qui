@@ -260,6 +260,9 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubNetStatus& e)
 	const NetStatus status = convert(e.status);
 	m_netStatus = status;
 
+	/* Another attempt: whatever the last one was shown is checked afresh. */
+	if (status == NetStatus::Lookup || status == NetStatus::Connecting) m_changedCertificate.clear();
+
 	const QString version = QString::fromStdString(e.tlsVersion);
 	const QString cipher = QString::fromStdString(e.tlsCipher);
 	const QString group = QString::fromStdString(e.tlsGroup);
@@ -338,6 +341,13 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::KickRefused& e)
 		case Why::NotOperator: emit systemError(tr("Only an operator of this hub can do that.")); return;
 		case Why::Unsupported: emit systemError(tr("This hub cannot be asked to ban.")); return;
 	}
+}
+
+template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubCertificateChanged& e)
+{
+	m_changedCertificate = from(e.keyprint);
+	emit certificateChanged(m_changedCertificate);
 }
 
 template<>
@@ -478,6 +488,11 @@ QString Qdc::HubBridge::hubName() const
 	return m_hubName;
 }
 
+QString Qdc::HubBridge::changedCertificate() const
+{
+	return m_changedCertificate;
+}
+
 QString Qdc::HubBridge::hubDescription() const
 {
 	return m_hubDescription;
@@ -535,6 +550,13 @@ void Qdc::HubBridge::connectToHub()
 	if (!m_opened) return;
 
 	m_thread->submit(QuickDC::Api::Commands::ConnectHub{m_handle});
+}
+
+void Qdc::HubBridge::trustCertificate(const QString& keyprint)
+{
+	if (!m_opened || keyprint.isEmpty()) return;
+
+	m_thread->submit(QuickDC::Api::Commands::TrustHubCertificate{m_handle, keyprint.toStdString()});
 }
 
 void Qdc::HubBridge::disconnectFromHub()

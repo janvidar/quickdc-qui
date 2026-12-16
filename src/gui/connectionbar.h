@@ -79,11 +79,21 @@ public:
 	 */
 	void setAbsent(const QString& who);
 
+	/**
+	 * The secure connection failed because the hub's certificate is not the one
+	 * remembered for it. Said in place of the failure, with a button to trust the
+	 * new one, for as long as the connection stays failed.
+	 */
+	void setCertificateChanged(bool changed);
+
 	/** What the band currently says, which is empty while it is hidden. */
 	QString text() const;
 
 	/** The button that asks for the attempt now, for a test to press. */
 	QAbstractButton* reconnectButton() const;
+
+	/** The button offering to trust a changed certificate, for a test to press. */
+	QAbstractButton* trustButton() const;
 
 signals:
 	/**
@@ -94,6 +104,9 @@ signals:
 	 * owns the conversation.
 	 */
 	void reconnectRequested();
+
+	/** Somebody would look at the hub's new certificate, and perhaps trust it. */
+	void trustRequested();
 
 protected:
 	bool eventFilter(QObject* watched, QEvent* event) override;
@@ -124,6 +137,9 @@ private:
 	 */
 	QPushButton* m_now;
 
+	/** Shown only while setCertificateChanged() says so. */
+	QPushButton* m_trust;
+
 	/**
 	 * Ticks while there is a wait to show, and is stopped the moment there is not.
 	 * A timer left running would redraw a band nobody can see, once a second, for
@@ -136,6 +152,8 @@ private:
 
 	NetStatus m_net = NetStatus::Invalid;
 	HubStatus m_hub = HubStatus::None;
+
+	bool m_certificateChanged = false;
 
 	/** Who has left, or empty when nobody has; see setAbsent(). */
 	QString m_absent;

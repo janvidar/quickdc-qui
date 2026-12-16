@@ -7,6 +7,8 @@
 
 #include "chatpane.h"
 
+#include <functional>
+
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -47,6 +49,12 @@ public:
 	UserModel* users() const;
 
 	void setFavourite(bool favourite);
+
+	/**
+	 * Asks in place of the dialog whether a hub's changed certificate is to be
+	 * trusted, for a test; empty puts the dialog back.
+	 */
+	static void setCertificateQuestion(std::function<bool(const QString& url, const QString& keyprint)> question);
 
 signals:
 	void favouriteToggled(const QString& hubUrl, bool favourite);
@@ -141,6 +149,9 @@ private:
 
 	/** Say across the top why this hub cannot be used, or say nothing. */
 	void applyBand();
+
+	/** Show the hub's new certificate, and trust it if the user says it is the hub's. */
+	void askToTrustCertificate();
 
 	/** Let the composer send only once the hub has actually let us in. */
 	void applySendable();
