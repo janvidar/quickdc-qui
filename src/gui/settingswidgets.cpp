@@ -232,15 +232,22 @@ Qdc::ChoiceCard* Qdc::ChoiceCards::addChoice(int value, const QString& title, co
 }
 
 /*
- * As tall as the cards' words need at the width the row was given. The layouts above
- * share out their height by what the row needs at its hinted width, and a font that
- * wraps a line sooner was otherwise cut off at the bottom.
+ * As tall as the cards' words need at the width the row was given, measured again when
+ * it is resized or a card's font changes. The layouts above share out their height by
+ * what the row needs at its hinted width, and a font that wraps a line sooner was
+ * otherwise cut off at the bottom.
  */
-void Qdc::ChoiceCards::resizeEvent(QResizeEvent* event)
+bool Qdc::ChoiceCards::event(QEvent* event)
 {
-	QWidget::resizeEvent(event);
-	const int height = layout()->heightForWidth(width());
-	if (height > 0 && height != minimumHeight()) setMinimumHeight(height);
+	const bool taken = QWidget::event(event);
+	if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
+	{
+		const int height = layout()->heightForWidth(width());
+		if (height > 0 && height != minimumHeight()) setMinimumHeight(height);
+		/* Grown while hidden, it has no resize to come, and the cards would stay as they were. */
+		if (layout()->geometry() != rect()) layout()->setGeometry(rect());
+	}
+	return taken;
 }
 
 int Qdc::ChoiceCards::currentValue() const

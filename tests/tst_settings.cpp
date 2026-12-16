@@ -30,6 +30,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QSpinBox>
 #include <QScrollArea>
 #include <QToolButton>
@@ -80,6 +81,7 @@ private slots:
 	void theSetupWritesWhatWasChosenAndThenLetsGo();
 	void aNicknameHubsTurnAwayIsRefused();
 	void anOlderInstallationKeepsTheWayItConnects();
+	void theSetupsCardsAreNeverCutShort();
 	void theSwitchesUnderAdvancedApplyWhenTicked();
 	void aTickOnItsWayIsNotUndoneByAReload();
 	void eachModeSaysInAWordWhatItDoesInstead();
@@ -1184,6 +1186,45 @@ void TestSettings::theSetupWritesWhatWasChosenAndThenLetsGo()
 
 	m_config->write(Qdc::Settings::UpdatesEnabled, true);
 	m_config->setString(Qdc::ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+	settle();
+}
+
+/* The setup's cards show all their words too, at any width. */
+void TestSettings::theSetupsCardsAreNeverCutShort()
+{
+	m_config->setString(Qdc::ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
+	m_config->write(Qdc::Settings::SetupDone, false);
+	settle();
+
+	/* As the window has it: styled, and put into a stack already showing. */
+	Qdc::applyTheme(Qdc::defaultTheme());
+	QStackedWidget window;
+	window.addWidget(new QWidget);
+	window.resize(1280, 800);
+	window.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&window));
+	Qdc::SetupView* setup = new Qdc::SetupView(m_config);
+	window.addWidget(setup);
+	window.setCurrentWidget(setup);
+	Qdc::ChoiceCards* modes = setup->findChild<Qdc::ChoiceCards*>(QStringLiteral("setupMode"));
+	QVERIFY(modes);
+	for (const int width : {1280, 900, 640, 480})
+	{
+		window.resize(width, 800);
+		for (Qdc::ChoiceCard* chosen : modes->cards())
+		{
+			/* Choosing one changes the words under them, and the room left. */
+			QTest::mouseClick(chosen, Qt::LeftButton);
+			for (int n = 0; n < 3; n++) QCoreApplication::processEvents();
+			for (const Qdc::ChoiceCard* card : modes->cards())
+				QVERIFY2(card->height() >= card->heightForWidth(card->width()),
+					qPrintable(QStringLiteral("%1 at %2 wide, %3 chosen: %4 high, its words need %5")
+						.arg(card->text()).arg(width).arg(chosen->text()).arg(card->height())
+						.arg(card->heightForWidth(card->width()))));
+		}
+	}
+	qApp->setStyleSheet(QString());
+	m_config->write(Qdc::Settings::SetupDone, true);
 	settle();
 }
 

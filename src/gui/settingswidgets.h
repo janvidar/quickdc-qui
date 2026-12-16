@@ -103,7 +103,7 @@ signals:
 	void activated(int value);
 
 protected:
-	void resizeEvent(QResizeEvent* event) override;
+	bool event(QEvent* event) override;
 
 private:
 	QButtonGroup* m_group;
