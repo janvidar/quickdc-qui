@@ -3128,10 +3128,25 @@ void TestHubs::aHubWithoutTlsIsAskedAboutBeforeJoining()
 	config.remove(Qdc::ConfigStore::Session, Qdc::HubBridge::settingsUrl(allowed), QStringLiteral("Join without TLS"));
 }
 
+namespace {
+
+/*
+ * The core not set up for as long as it lives: a hub opened meanwhile is held, and
+ * makes no connection of its own whose status could come after the one a test tells.
+ */
+struct NotSetUp {
+	explicit NotSetUp(Qdc::ConfigBridge& config) : config(config) { config.write(Qdc::Settings::SetupDone, false); }
+	~NotSetUp() { config.write(Qdc::Settings::SetupDone, true); }
+	Qdc::ConfigBridge& config;
+};
+
+}
+
 /* A line in the hub's own chat, and the information panel says so in as many words. */
 void TestHubs::aHubWithoutTlsIsWarnedOfOnceConnected()
 {
 	Qdc::ConfigBridge config(m_thread);
+	NotSetUp held(config);
 	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
 	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.73:1511")));
 
@@ -3165,6 +3180,7 @@ void TestHubs::aHubWithoutTlsIsWarnedOfOnceConnected()
 void TestHubs::theHubInfoSaysWhatTheTlsSettledOn()
 {
 	Qdc::ConfigBridge config(m_thread);
+	NotSetUp held(config);
 	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
 	QVERIFY(hubs.openHub(QStringLiteral("adcs://192.0.2.49:412")));
 
