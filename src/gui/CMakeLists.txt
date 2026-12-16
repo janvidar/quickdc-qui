@@ -14,6 +14,7 @@ add_library(qdcgui STATIC
     autostart.h
     sleepinhibitor.cpp
     sleepinhibitor.h
+    taskbar.h
     boardmodel.cpp
     boardmodel.h
     boardpane.cpp
@@ -133,10 +134,15 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(APPLE)
-    target_sources(qdcgui PRIVATE nativewindow_mac.mm)
+    target_sources(qdcgui PRIVATE nativewindow_mac.mm taskbar_mac.mm)
     target_link_libraries(qdcgui PRIVATE "-framework AppKit" "-framework IOKit")
 else()
-    target_sources(qdcgui PRIVATE nativewindow_other.cpp)
+    target_sources(qdcgui PRIVATE nativewindow_other.cpp taskbar.cpp)
+endif()
+
+# The taskbar button's progress, through COM.
+if(WIN32)
+    target_link_libraries(qdcgui PRIVATE ole32 uuid)
 endif()
 
 set_target_properties(qdcgui PROPERTIES

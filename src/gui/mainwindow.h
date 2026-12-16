@@ -165,6 +165,9 @@ private:
 	/** Whether to go with files moving; true at once when nothing is, or asking is switched off. */
 	bool confirmQuit();
 
+	/** The downloads' count and progress on the taskbar, dock or launcher; see taskbar.h. */
+	void showProgressOutside();
+
 	/** Held while files are moving, if that is asked for; see SleepInhibitor. */
 	void syncAwake();
 

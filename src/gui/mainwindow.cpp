@@ -7,6 +7,7 @@
 #include "about.h"
 #include "activity.h"
 #include "sleepinhibitor.h"
+#include "taskbar.h"
 
 #include "notifier.h"
 
@@ -231,6 +232,8 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	m_activity = new TransferActivity(m_transfers, this);
 	m_awake = std::make_unique<SleepInhibitor>();
 	connect(m_activity, &TransferActivity::movingChanged, this, &MainWindow::syncAwake);
+	connect(m_activity, &TransferActivity::movingChanged, this, &MainWindow::showProgressOutside);
+	connect(m_activity, &TransferActivity::updated, this, &MainWindow::showProgressOutside);
 
 	syncTray();
 	connect(m_config, &ConfigBridge::changed, this, [this](ConfigStore store, const QString& group, const QString&) {
@@ -433,6 +436,26 @@ bool Qdc::MainWindow::canLiveInBackground()
 bool Qdc::MainWindow::livesInBackground() const
 {
 	return m_config->read(Settings::RunInBackground) && canLiveInBackground();
+}
+
+void Qdc::MainWindow::showProgressOutside()
+{
+	int downloads = 0;
+	quint64 done = 0;
+	quint64 total = 0;
+
+	if (m_activity->moving())
+	{
+		for (const TransferInfo& transfer : m_transfers->activeTransfers())
+		{
+			if (transfer.upload || transfer.finished) continue;
+			++downloads;
+			done += transfer.transferred;
+			total += transfer.length;
+		}
+	}
+
+	showTaskbarProgress(this, downloads, total ? double(done) / double(total) : -1.0);
 }
 
 void Qdc::MainWindow::syncAwake()
@@ -685,6 +708,7 @@ Qdc::MainWindow::~MainWindow()
 	m_filelists = nullptr;
 
 	/* Watches the transfer bridge, so goes first; and with it whatever kept the computer awake. */
+	showTaskbarProgress(this, 0, 0);
 	delete m_activity;
 	m_activity = nullptr;
 	m_awake.reset();
