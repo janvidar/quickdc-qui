@@ -82,6 +82,9 @@ public:
 	/** Something finished downloading, so the messages may draw differently now. */
 	void mediaChanged();
 
+	/** Whether a file may go into a message here: not on a hub that cannot carry one. */
+	bool acceptsFiles() const;
+
 signals:
 	void unreadChanged(int count);
 

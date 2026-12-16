@@ -121,6 +121,9 @@ public:
 	 */
 	static void setQuitQuestion(std::function<bool(int downloads, int uploads)> question);
 
+	/** What asks whether to share folders dropped on the window, in place of the dialog: for tests. */
+	static void setShareQuestion(std::function<bool(const QStringList& folders)> question);
+
 	/** The icon in the tray, while running in the background is asked for; null otherwise. */
 	QSystemTrayIcon* trayIcon() const { return m_tray; }
 
@@ -137,6 +140,15 @@ protected:
 	 * window's style mask, so it is reapplied after anything that might have.
 	 */
 	bool event(QEvent* event) override;
+
+	/**
+	 * Something dragged over the window from outside: hub addresses and magnets are
+	 * opened, folders shared once somebody agrees, and files offered in the
+	 * conversation showing. A drop on a message box is the box's own.
+	 */
+	void dragEnterEvent(QDragEnterEvent* event) override;
+	void dragMoveEvent(QDragMoveEvent* event) override;
+	void dropEvent(QDropEvent* event) override;
 
 	/** Hides rather than closes when living in the background; quits otherwise. */
 	void closeEvent(QCloseEvent* event) override;

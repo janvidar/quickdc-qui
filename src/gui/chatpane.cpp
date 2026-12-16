@@ -224,3 +224,8 @@ void Qdc::ChatPane::showEvent(QShowEvent* event)
 	/* Typing is what someone almost always wants on arriving at a conversation. */
 	m_composer->focusInput();
 }
+
+bool Qdc::ChatPane::acceptsFiles() const
+{
+	return composer()->isRichTextEnabled();
+}

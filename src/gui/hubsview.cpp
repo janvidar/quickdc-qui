@@ -982,6 +982,15 @@ bool Qdc::HubsView::closeCurrent()
 	return true;
 }
 
+bool Qdc::HubsView::dropFiles(const QStringList& paths)
+{
+	ChatPane* pane = currentPane();
+	if (!pane || !pane->acceptsFiles()) return false;
+
+	offerDroppedFiles(pane, paths);
+	return true;
+}
+
 void Qdc::HubsView::showAdjacent(int step)
 {
 	QList<QTreeWidgetItem*> rows;

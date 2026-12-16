@@ -201,6 +201,12 @@ public:
 	/** The conversation showing goes as its close button would take it; a hub with its own. */
 	bool closeCurrent() override;
 
+	/**
+	 * Offer files in the conversation showing, as dropping them on its message box
+	 * does. False where none is showing or its hub cannot carry an attachment.
+	 */
+	bool dropFiles(const QStringList& paths);
+
 	/** Every row of the list in turn, hubs, conversations and boards alike. */
 	void showAdjacent(int step) override;
 

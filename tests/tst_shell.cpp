@@ -8,6 +8,7 @@
 #include <core/updatebridge.h>
 #include <api/protocol.h>
 #include <core/home.h>
+#include <core/shares.h>
 #include <core/transferbridge.h>
 #include <gui/about.h>
 #include <gui/activity.h>
@@ -29,6 +30,8 @@
 #include <QCheckBox>
 #include <QSystemTrayIcon>
 #include <QDir>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QFile>
 #include <QGuiApplication>
 #include <QLabel>
@@ -77,6 +80,7 @@ private slots:
 	void movingStartsWithATransferAndStopsAfterIt();
 	void theComputerIsKeptAwakeOnlyWhileMoving();
 	void aLanguageIsSpokenWhereThereIsOne();
+	void whatIsDroppedOnTheWindowIsTaken();
 
 private:
 	QTemporaryDir m_dir;
@@ -650,6 +654,65 @@ void TestShell::aLanguageIsSpokenWhereThereIsOne()
 	QCOMPARE(Qdc::Translations::install(QStringLiteral("fi"), directory), QString());
 	QCOMPARE(Qdc::Translations::available(QStringLiteral(":/nothing-here")), QStringList());
 #endif
+}
+
+void TestShell::whatIsDroppedOnTheWindowIsTaken()
+{
+	Qdc::MainWindow window(m_thread);
+	Qdc::HubsView* hubs = window.findChild<Qdc::HubsView*>();
+	QVERIFY(hubs);
+
+	const auto drop = [&window](QMimeData* data) {
+		QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(&window, &enter);
+		if (!enter.isAccepted()) return false;
+
+		QDropEvent dropped(QPointF(10, 10), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(&window, &dropped);
+		return dropped.isAccepted();
+	};
+
+	/* A link, as a browser drags one. */
+	const QString first = QStringLiteral("adcs://192.0.2.8:1511");
+	QMimeData link;
+	link.setUrls({QUrl(first)});
+	QVERIFY(drop(&link));
+	QTRY_VERIFY(hubs->isOpen(first));
+
+	/* An address among words, as dragged out of a document. */
+	const QString second = QStringLiteral("dchub://192.0.2.9:411");
+	QMimeData words;
+	words.setText(QStringLiteral("join us at ") + second + QStringLiteral(" tonight"));
+	QVERIFY(drop(&words));
+	QTRY_VERIFY(hubs->isOpen(second));
+
+	/* Words with no address in them are not taken at all. */
+	QMimeData nothing;
+	nothing.setText(QStringLiteral("just words"));
+	QVERIFY(!drop(&nothing));
+
+	/* A folder is shared, once somebody agrees to it. */
+	QTemporaryDir folder;
+	QStringList asked;
+	Qdc::MainWindow::setShareQuestion([&asked](const QStringList& folders) { asked = folders; return true; });
+
+	QMimeData directory;
+	directory.setUrls({QUrl::fromLocalFile(folder.path())});
+	QVERIFY(drop(&directory));
+	QCOMPARE(asked, QStringList{QFileInfo(folder.path()).absoluteFilePath()});
+
+	Qdc::Shares shares(m_thread);
+	const auto shared = [&shares, &folder] {
+		for (const Qdc::SharedFolder& one : shares.folders())
+			if (QFileInfo(one.path).canonicalFilePath() == QFileInfo(folder.path()).canonicalFilePath()) return true;
+		return false;
+	};
+	QTRY_VERIFY(shared());
+
+	for (int n = shares.count() - 1; n >= 0; --n) shares.removeAt(n);
+	Qdc::MainWindow::setShareQuestion({});
+	hubs->closeHub(first);
+	hubs->closeHub(second);
 }
 
 QTEST_MAIN(TestShell)

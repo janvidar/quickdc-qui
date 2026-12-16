@@ -44,6 +44,12 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileInfo>
+#include <QMimeData>
+#include <QRegularExpression>
+#include <QDir>
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <QMenuBar>
@@ -228,6 +234,7 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	buildCommands(settings);
 
 	qApp->installEventFilter(this);
+	setAcceptDrops(true);
 
 	m_activity = new TransferActivity(m_transfers, this);
 	m_awake = std::make_unique<SleepInhibitor>();
@@ -567,6 +574,95 @@ bool Qdc::MainWindow::requestQuit()
 	m_quitting = true;
 	QApplication::quit();
 	return true;
+}
+
+namespace {
+
+std::function<bool(const QStringList&)>& shareQuestion()
+{
+	static std::function<bool(const QStringList&)> question;
+	return question;
+}
+
+/** What a drop holds that this window takes: links to open, folders, and files. */
+struct Dropped {
+	QStringList links;
+	QStringList folders;
+	QStringList files;
+
+	explicit Dropped(const QMimeData* data)
+	{
+		for (const QUrl& url : data->urls())
+		{
+			if (!url.isLocalFile())
+			{
+				if (Qdc::RichText::isHubUrl(url) || Qdc::RichText::readMagnet(url).isValid()) links.append(url.toString());
+				continue;
+			}
+
+			const QFileInfo info(url.toLocalFile());
+			if (info.isDir()) folders.append(info.absoluteFilePath());
+			else if (info.isFile()) files.append(info.absoluteFilePath());
+		}
+
+		/* An address dragged as words, out of a page or a document. */
+		if (data->urls().isEmpty() && data->hasText())
+		{
+			for (const QString& word : data->text().split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts))
+			{
+				const QUrl url(word, QUrl::StrictMode);
+				if (Qdc::RichText::isHubUrl(url) || Qdc::RichText::readMagnet(url).isValid()) links.append(word);
+			}
+		}
+	}
+
+	bool empty() const { return links.isEmpty() && folders.isEmpty() && files.isEmpty(); }
+};
+
+}
+
+void Qdc::MainWindow::setShareQuestion(std::function<bool(const QStringList& folders)> question)
+{
+	shareQuestion() = std::move(question);
+}
+
+void Qdc::MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+	if (!m_setup && !Dropped(event->mimeData()).empty()) event->acceptProposedAction();
+}
+
+void Qdc::MainWindow::dragMoveEvent(QDragMoveEvent* event)
+{
+	event->acceptProposedAction();
+}
+
+void Qdc::MainWindow::dropEvent(QDropEvent* event)
+{
+	const Dropped dropped(event->mimeData());
+	if (m_setup || dropped.empty()) return;
+	event->acceptProposedAction();
+
+	openLinks(dropped.links);
+
+	if (!dropped.folders.isEmpty() && m_shares)
+	{
+		QStringList shown;
+		for (const QString& folder : dropped.folders) shown.append(QDir::toNativeSeparators(folder));
+
+		const bool agreed = shareQuestion() ? shareQuestion()(dropped.folders)
+			: QMessageBox::question(this, tr("Share"),
+				tr("Share what is in these folders with everyone on your hubs?\n\n%1").arg(shown.join(QLatin1Char('\n'))))
+				== QMessageBox::Yes;
+
+		if (agreed)
+			for (const QString& folder : dropped.folders) m_shares->add(folder);
+	}
+
+	if (!dropped.files.isEmpty() && !(m_stack->currentWidget() == m_hubs && m_hubs->dropFiles(dropped.files)))
+	{
+		QMessageBox::information(this, tr("Send files"),
+			tr("Drop files on a conversation to send them there, or a folder anywhere to share it."));
+	}
 }
 
 void Qdc::MainWindow::closeEvent(QCloseEvent* event)
