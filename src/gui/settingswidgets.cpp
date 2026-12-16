@@ -515,12 +515,12 @@ void Qdc::ConnectionDiagram::paintEvent(QPaintEvent*)
 		const QRectF label(xs[n] - column / 2, node.bottom() + 6, column, 20);
 		painter.setFont(bold);
 		painter.setPen(t.contentText);
-		painter.drawText(label, Qt::AlignHCenter | Qt::AlignTop, nodeTitles[n]);
+		painter.drawText(label, Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip, nodeTitles[n]);
 
 		painter.setFont(small);
 		painter.setPen(t.contentMuted);
 		const QRectF line(label.left(), label.bottom(), column, 20);
-		painter.drawText(line, Qt::AlignHCenter | Qt::AlignTop,
+		painter.drawText(line, Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip,
 		                 QFontMetricsF(small).elidedText(nodeLines[n], Qt::ElideMiddle, column));
 	}
 
@@ -538,10 +538,10 @@ void Qdc::ConnectionDiagram::paintEvent(QPaintEvent*)
 	const QFontMetricsF metrics(small);
 	painter.setPen(t.contentMuted);
 	painter.drawText(QRectF(gap.left(), outY - 4 - metrics.height(), gap.width(), metrics.height()),
-	                 Qt::AlignHCenter | Qt::AlignBottom, metrics.elidedText(tr("you connect out"), Qt::ElideRight, gap.width()));
+	                 Qt::AlignHCenter | Qt::AlignBottom | Qt::TextDontClip, metrics.elidedText(tr("you connect out"), Qt::ElideRight, gap.width()));
 	painter.setPen(in == Inbound::Open ? t.contentMuted : inInk == t.danger ? t.danger : t.contentMuted);
 	painter.drawText(QRectF(gap.left(), inY + 4, gap.width(), metrics.height()),
-	                 Qt::AlignHCenter | Qt::AlignTop, metrics.elidedText(inWord, Qt::ElideRight, gap.width()));
+	                 Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip, metrics.elidedText(inWord, Qt::ElideRight, gap.width()));
 }
 
 Qdc::ChoicePicture Qdc::connectionPicture(NetworkMode mode)
