@@ -14,6 +14,7 @@ namespace {
 
 struct Client
 {
+	std::string locale;
 	std::optional<std::string> proxy;
 	std::atomic<bool> stopping{ false };
 };
@@ -34,6 +35,7 @@ int send(sentry_http_client_t* state, sentry_http_request_t* request, sentry_htt
 	if (!body || std::strcmp(sentry_http_request_get_method(request), "POST") != 0) return 0;
 
 	Qdc::Crash::Fields fields{ { "User-Agent", SENTRY_SDK_USER_AGENT } };
+	if (!client->locale.empty()) fields.emplace_back("X-QuickDC-Locale", client->locale);
 	for (size_t i = 0; i < sentry_http_request_get_header_count(request); i++)
 	{
 		const char* name = nullptr;
@@ -58,12 +60,22 @@ int send(sentry_http_client_t* state, sentry_http_request_t* request, sentry_htt
 
 }
 
-sentry_transport_t* Qdc::newCrashTransport()
+sentry_transport_t* Qdc::newCrashTransport(std::string locale)
 {
+	/* Never freed: sentry-native does not own it and may make a client from it at any time, and a run has one transport. */
+	auto* held = new std::string(std::move(locale));
 	sentry_transport_t* transport = sentry_http_transport_new(
-		[](void*) -> sentry_http_client_t* { return new Client; }, nullptr, send,
-		[](sentry_http_client_t* state) { delete static_cast<Client*>(state); });
-	if (!transport) return nullptr;
+		[](void* data) -> sentry_http_client_t* {
+			Client* client = new Client;
+			client->locale = *static_cast<std::string*>(data);
+			return client;
+		},
+		held, send, [](sentry_http_client_t* state) { delete static_cast<Client*>(state); });
+	if (!transport)
+	{
+		delete held;
+		return nullptr;
+	}
 
 	sentry_http_transport_set_client_start_func(transport, start);
 	sentry_http_transport_set_client_shutdown_func(transport,

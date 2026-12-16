@@ -83,19 +83,21 @@ after you turn it on again carry the same ID. To start afresh, delete the
   a hub address or a file name;
 - the QuickDC **version** and **channel**;
 - the **install ID**;
+- the **language** your system is set to, such as `nb-NO`;
 - the **operating system**: its name, version and build. On Linux this includes the
   distribution's name and version;
 - the time of the crash, a random report ID and random trace IDs, and the version of
   the crash-reporting library.
 
 **For some errors that are not crashes**, such as a failed update, it sends a short
-report: the error message, the same version, channel, install ID and OS details,
+report: the error message, the same version, channel, install ID, language and OS details,
 and the paths of the loaded libraries.
 
 **Each time QuickDC runs**, it sends a usage count (a "session"):
 
 - the install ID and a random session ID;
 - the version and channel;
+- the language your system is set to, so that we know which translations are wanted;
 - when the run started, how long it lasted, and whether it ended normally or in a
   crash.
 

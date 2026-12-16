@@ -10,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QLocale>
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QUuid>
@@ -138,7 +139,8 @@ void Qdc::Diagnostics::start()
 	const CrashRoute route = currentRoute();
 	if (!m_handlerRoute) m_handlerRoute = route;
 
-	sentry_transport_t* transport = newCrashTransport();
+	/* The system's language rather than the one chosen in Settings: it says which translation is wanted. */
+	sentry_transport_t* transport = newCrashTransport(QLocale::system().uiLanguages().value(0).toStdString());
 	if (!transport)
 	{
 		std::fprintf(stderr, "QuickDC: crash reporting could not be started\n");

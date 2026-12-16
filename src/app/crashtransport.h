@@ -8,6 +8,8 @@
 
 #include <sentry.h>
 
+#include <string>
+
 namespace Qdc {
 
 /**
@@ -16,8 +18,12 @@ namespace Qdc {
  * from sentry_transport_new() would have to do for itself.
  *
  * For sentry_options_set_transport(), which takes it over.
+ *
+ * @param locale the system's language, a BCP 47 tag such as "nb-NO", sent with
+ *        each request as X-QuickDC-Locale so that the receiver can count
+ *        installs by language; none is sent where it is empty.
  */
-sentry_transport_t* newCrashTransport();
+sentry_transport_t* newCrashTransport(std::string locale = {});
 
 }
 
