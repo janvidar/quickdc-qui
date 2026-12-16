@@ -7,6 +7,7 @@
 #include <core/favourites.h>
 #include <core/updatebridge.h>
 #include <api/protocol.h>
+#include <gui/about.h>
 #include <gui/homeview.h>
 #include <gui/hubsview.h>
 #include <gui/hubbrowser.h>
@@ -16,7 +17,11 @@
 #include <gui/glyphs.h>
 #include <gui/view.h>
 
+#include <QAction>
+#include <QApplication>
 #include <QDir>
+#include <QLabel>
+#include <QTreeWidget>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -51,6 +56,9 @@ private slots:
 	void aReadyUpdateOffersARestart();
 	void theWelcomeLeadsToHubsAndSettings();
 	void linksFromOutsideWaitForTheSession();
+	void theKeysGoWhereTheyAreListed();
+	void noTwoCommandsShareAKey();
+	void aboutSaysWhatAndWhere();
 
 private:
 	QTemporaryDir m_dir;
@@ -395,6 +403,69 @@ void TestShell::linksFromOutsideWaitForTheSession()
 
 	/* Or the next window to start here would join it again. */
 	hubs->closeHub(hub);
+}
+
+void TestShell::theKeysGoWhereTheyAreListed()
+{
+	Qdc::MainWindow window(m_thread);
+	window.show();
+	window.activateWindow();
+	QVERIFY(QTest::qWaitForWindowActive(&window));
+
+	QTest::keyClick(&window, Qt::Key_3, Qt::ControlModifier);
+	QCOMPARE(window.windowTitle(), QStringLiteral("Search — QuickDC"));
+
+	QTest::keyClick(&window, Qt::Key_1, Qt::ControlModifier);
+	QCOMPARE(window.currentIndex(), 0);
+
+	/* Find goes to the search and puts the cursor where the terms are typed. */
+	for (const QKeySequence& find : QKeySequence::keyBindings(QKeySequence::Find))
+	{
+		window.setCurrentIndex(0);
+		QTest::keySequence(&window, find);
+		QCOMPARE(window.currentIndex(), 2);
+		QVERIFY(qobject_cast<QLineEdit*>(QApplication::focusWidget()));
+		break;
+	}
+
+	/* What the list shows is every command that has a key, and nothing else. */
+	int keyed = 0;
+	for (const QAction* action : window.commands())
+		if (!action->shortcuts().isEmpty()) ++keyed;
+
+	Qdc::ShortcutsDialog shortcuts(window.commands());
+	QTreeWidget* list = shortcuts.findChild<QTreeWidget*>(QStringLiteral("shortcutList"));
+	QVERIFY(list);
+	QCOMPARE(list->topLevelItemCount(), keyed);
+	QVERIFY(keyed >= 12);
+}
+
+void TestShell::noTwoCommandsShareAKey()
+{
+	Qdc::MainWindow window(m_thread);
+
+	QHash<QKeySequence, QString> taken;
+	for (const QAction* action : window.commands())
+	{
+		for (const QKeySequence& key : action->shortcuts())
+		{
+			QVERIFY2(!taken.contains(key),
+			         qPrintable(QStringLiteral("%1 is both %2 and %3")
+			                    .arg(key.toString(), taken.value(key), action->text())));
+			taken.insert(key, action->text());
+		}
+	}
+}
+
+void TestShell::aboutSaysWhatAndWhere()
+{
+	const QString details = Qdc::AboutDialog::details();
+	QVERIFY(details.contains(QApplication::applicationVersion()));
+	QVERIFY(details.contains(QStringLiteral("Home: ")));
+	QVERIFY(details.contains(QString::fromLatin1(qVersion())));
+
+	Qdc::AboutDialog about;
+	QVERIFY(about.findChild<QLabel*>(QStringLiteral("aboutLinks")));
 }
 
 QTEST_MAIN(TestShell)

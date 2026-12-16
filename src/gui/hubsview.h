@@ -198,6 +198,12 @@ public:
 	/** Which conversation is showing, or null when none is. */
 	ChatPane* currentPane() const;
 
+	/** The conversation showing goes as its close button would take it; a hub with its own. */
+	bool closeCurrent() override;
+
+	/** Every row of the list in turn, hubs, conversations and boards alike. */
+	void showAdjacent(int step) override;
+
 public slots:
 	/** Ask for an address and open it. */
 	void promptForHub();

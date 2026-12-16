@@ -85,6 +85,11 @@ public slots:
 	/** Put the cursor in the query field. */
 	void focusQuery();
 
+	/** The search showing, and its answers, go. */
+	bool closeCurrent() override;
+
+	void showAdjacent(int step) override;
+
 private:
 	/** One search: its tab, its answers, and the numbers that identify it. */
 	struct Search {

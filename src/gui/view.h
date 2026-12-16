@@ -40,6 +40,15 @@ public:
 	 */
 	int badgeCount() const;
 
+	/**
+	 * Close whatever this view has open on screen - a conversation, a search -
+	 * as the window's Close does. False where there is nothing of the kind.
+	 */
+	virtual bool closeCurrent() { return false; }
+
+	/** Show the next of those (step 1) or the one before (-1), wrapping round. */
+	virtual void showAdjacent(int step) { Q_UNUSED(step); }
+
 signals:
 	/** Only on a real change, so a view may set the same count repeatedly. */
 	void badgeCountChanged(int count);

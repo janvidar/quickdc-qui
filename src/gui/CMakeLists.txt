@@ -6,6 +6,8 @@
 # A library rather than part of the executable, so that the shell can be built
 # and driven by a test without a main().
 add_library(qdcgui STATIC
+    about.cpp
+    about.h
     boardmodel.cpp
     boardmodel.h
     boardpane.cpp
@@ -147,6 +149,10 @@ target_link_libraries(qdcgui
     PUBLIC
         qdcbridge
         Qt6::Widgets)
+
+target_compile_definitions(qdcgui PRIVATE
+    QUICKDC_QUI_HOMEPAGE="${QUICKDC_QUI_HOMEPAGE}"
+    QUICKDC_QUI_BUGTRACKER="${QUICKDC_QUI_BUGTRACKER}")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(qdcgui PRIVATE -Wall -Wextra)

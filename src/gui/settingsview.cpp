@@ -1172,6 +1172,20 @@ QWidget* Qdc::SettingsView::buildUpdates()
 	updates->body()->addLayout(status);
 	updates->body()->addWidget(enabled);
 
+	QPushButton* about = new QPushButton(tr("About QuickDC"), page);
+	about->setObjectName(QStringLiteral("showAbout"));
+	connect(about, &QPushButton::clicked, this, &SettingsView::aboutRequested);
+	QPushButton* keys = new QPushButton(tr("Keyboard shortcuts"), page);
+	keys->setObjectName(QStringLiteral("showShortcuts"));
+	connect(keys, &QPushButton::clicked, this, &SettingsView::shortcutsRequested);
+
+	QHBoxLayout* more = new QHBoxLayout;
+	more->setContentsMargins(0, 6, 0, 0);
+	more->addWidget(about);
+	more->addWidget(keys);
+	more->addStretch(1);
+	updates->body()->addLayout(more);
+
 	QVBoxLayout* column = stack(page);
 	column->addWidget(updates);
 	/* Only where the program was built able to report: see src/app/diagnostics.h. */

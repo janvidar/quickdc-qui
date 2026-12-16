@@ -8,6 +8,7 @@
 #include <QList>
 #include <QMainWindow>
 
+class QAction;
 class QLabel;
 class QStackedWidget;
 
@@ -81,6 +82,16 @@ public:
 	 */
 	void present(const QString& activation = QString());
 
+	/**
+	 * What the window can be told to do from the keyboard, in the order the
+	 * shortcut list shows them. On macOS the menu bar holds the same actions.
+	 */
+	QList<QAction*> commands() const;
+
+public slots:
+	void showAbout();
+	void showShortcuts();
+
 protected:
 	/** Keeps the corner mask over the content stack as the window is resized. */
 	bool eventFilter(QObject* watched, QEvent* event) override;
@@ -106,6 +117,11 @@ private:
 
 	/** In place of every view until the first start's setup is finished; none after. */
 	void showSetup();
+
+	/** The window's commands, their keys, and on macOS the menu bar that carries them. */
+	void buildCommands(View* settings);
+
+	QAction* command(const QString& text, const QList<QKeySequence>& keys, bool navigates);
 
 	CoreThread* m_thread;
 
@@ -167,6 +183,11 @@ private:
 	HomeView* m_home;
 
 	SetupView* m_setup = nullptr;
+
+	QList<QAction*> m_commands;
+
+	/** The commands that go somewhere, which the setup holds back as it does the rail. */
+	QList<QAction*> m_navigation;
 
 	/** Links asked for before the session was back; see openLinks(). */
 	QStringList m_pendingLinks;

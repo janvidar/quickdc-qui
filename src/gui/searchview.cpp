@@ -365,6 +365,20 @@ void Qdc::SearchView::startSearch()
 	m_history->setStringList(history);
 }
 
+bool Qdc::SearchView::closeCurrent()
+{
+	if (m_tabs->count() == 0) return false;
+
+	closeSearch(m_tabs->currentIndex());
+	return true;
+}
+
+void Qdc::SearchView::showAdjacent(int step)
+{
+	const int count = m_tabs->count();
+	if (count > 1) m_tabs->setCurrentIndex(((m_tabs->currentIndex() + step) % count + count) % count);
+}
+
 void Qdc::SearchView::closeSearch(int index)
 {
 	QWidget* page = m_tabs->widget(index);

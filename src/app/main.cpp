@@ -153,6 +153,8 @@ int main(int argc, char** argv)
 	QApplication::setApplicationVersion(QStringLiteral(QUICKDC_QUI_VERSION_STRING));
 	/* For the settings page, which offers the switch only where it does something. */
 	application.setProperty("quickdcCrashReports", Qdc::Diagnostics::available());
+	/* For the About dialog: which stream of builds this one came from. */
+	application.setProperty("quickdcChannel", QStringLiteral(QUICKDC_QUI_CHANNEL));
 
 	/*
 	 * The application id, not the name of the executable. An installed desktop

@@ -4,6 +4,8 @@
 
 #include "mainwindow.h"
 
+#include "about.h"
+
 #include "notifier.h"
 
 #include "cornermask.h"
@@ -32,7 +34,10 @@
 #include <core/transferbridge.h>
 #include <core/updatebridge.h>
 
+#include <QAction>
 #include <QApplication>
+#include <QMenu>
+#include <QMenuBar>
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -206,6 +211,10 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 		});
 	});
 	connect(settings, &SettingsView::testNotificationRequested, m_notifier, &Notifier::sendTest);
+	connect(settings, &SettingsView::aboutRequested, this, &MainWindow::showAbout);
+	connect(settings, &SettingsView::shortcutsRequested, this, &MainWindow::showShortcuts);
+
+	buildCommands(settings);
 
 	connect(m_watch, &NetworkWatch::changed, m_drop, &DropBridge::noteNetworkChange);
 
@@ -265,6 +274,137 @@ void Qdc::MainWindow::openLinks(const QStringList& links)
 	}
 }
 
+QAction* Qdc::MainWindow::command(const QString& text, const QList<QKeySequence>& keys, bool navigates)
+{
+	/* Each key once: the platform's standard one and ours are often the same. */
+	QList<QKeySequence> unique;
+	for (const QKeySequence& key : keys)
+		if (!key.isEmpty() && !unique.contains(key)) unique.append(key);
+
+	QAction* action = new QAction(text, this);
+	action->setShortcuts(unique);
+	action->setShortcutContext(Qt::WindowShortcut);
+
+	/* On the window as well as in any menu, so the keys work where there is no menu bar. */
+	addAction(action);
+	m_commands.append(action);
+	if (navigates) m_navigation.append(action);
+	return action;
+}
+
+void Qdc::MainWindow::buildCommands(View* settings)
+{
+	QList<QAction*> destinations;
+	for (int index = 0; index < m_views.size() && index < 9; ++index)
+	{
+		QAction* go = command(tr("Go to %1").arg(m_views.at(index)->title()),
+			{QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_1 + index))}, true);
+		connect(go, &QAction::triggered, this, [this, index] { showView(index); });
+		destinations.append(go);
+	}
+
+	QAction* join = command(tr("Connect to a hub…"), {QKeySequence(QKeySequence::New)}, true);
+	connect(join, &QAction::triggered, this, [this] {
+		showView(m_views.indexOf(m_hubs));
+		m_hubs->promptForHub();
+	});
+
+	QAction* find = command(tr("Search for files"), {QKeySequence(QKeySequence::Find)}, true);
+	connect(find, &QAction::triggered, this, [this] {
+		showView(m_views.indexOf(m_search));
+		m_search->focusQuery();
+	});
+
+	QAction* close = command(tr("Close the conversation or search"), {QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(QKeySequence::Close)}, true);
+	connect(close, &QAction::triggered, this, [this] {
+		if (View* view = m_views.value(m_stack->currentIndex())) view->closeCurrent();
+	});
+
+	QAction* next = command(tr("Next conversation or search"),
+		{QKeySequence(QKeySequence::NextChild), QKeySequence(Qt::CTRL | Qt::Key_PageDown)}, true);
+	connect(next, &QAction::triggered, this, [this] {
+		if (View* view = m_views.value(m_stack->currentIndex())) view->showAdjacent(1);
+	});
+
+	QAction* previous = command(tr("Previous conversation or search"),
+		{QKeySequence(QKeySequence::PreviousChild), QKeySequence(Qt::CTRL | Qt::Key_PageUp)}, true);
+	connect(previous, &QAction::triggered, this, [this] {
+		if (View* view = m_views.value(m_stack->currentIndex())) view->showAdjacent(-1);
+	});
+
+	QAction* preferences = command(tr("Settings…"),
+		{QKeySequence(QKeySequence::Preferences), QKeySequence(Qt::CTRL | Qt::Key_Comma)}, true);
+	preferences->setMenuRole(QAction::PreferencesRole);
+	connect(preferences, &QAction::triggered, this, [this, settings] { showView(m_views.indexOf(settings)); });
+
+	QAction* shortcuts = command(tr("Keyboard shortcuts"), {QKeySequence(QKeySequence::HelpContents)}, false);
+	connect(shortcuts, &QAction::triggered, this, &MainWindow::showShortcuts);
+
+	QAction* about = command(tr("About QuickDC"), {}, false);
+	about->setMenuRole(QAction::AboutRole);
+	connect(about, &QAction::triggered, this, &MainWindow::showAbout);
+
+	QAction* quit = command(tr("Quit QuickDC"),
+		{QKeySequence(QKeySequence::Quit), QKeySequence(Qt::CTRL | Qt::Key_Q)}, false);
+	quit->setMenuRole(QAction::QuitRole);
+	connect(quit, &QAction::triggered, qApp, &QApplication::quit, Qt::QueuedConnection);
+
+#ifdef Q_OS_MACOS
+	/*
+	 * The menu bar is where a Mac looks for all of this, and where About, Settings
+	 * and Quit are moved into the application menu by their roles. Elsewhere the
+	 * window has none: the rail is its navigation, and the keys work without one.
+	 */
+	QMenu* file = menuBar()->addMenu(tr("File"));
+	file->addAction(join);
+	file->addAction(close);
+	file->addAction(preferences);
+	file->addAction(quit);
+
+	QMenu* view = menuBar()->addMenu(tr("View"));
+	view->addActions(destinations);
+	view->addSeparator();
+	view->addAction(find);
+	view->addAction(next);
+	view->addAction(previous);
+
+	QMenu* windows = menuBar()->addMenu(tr("Window"));
+	QAction* minimise = command(tr("Minimise"), {QKeySequence(Qt::CTRL | Qt::Key_M)}, false);
+	connect(minimise, &QAction::triggered, this, &QWidget::showMinimized);
+	QAction* zoom = command(tr("Zoom"), {}, false);
+	connect(zoom, &QAction::triggered, this, [this] { isMaximized() ? showNormal() : showMaximized(); });
+	QAction* full = command(tr("Enter Full Screen"), {QKeySequence(QKeySequence::FullScreen)}, false);
+	connect(full, &QAction::triggered, this, [this] { isFullScreen() ? showNormal() : showFullScreen(); });
+	windows->addAction(minimise);
+	windows->addAction(zoom);
+	windows->addAction(full);
+
+	QMenu* help = menuBar()->addMenu(tr("Help"));
+	help->addAction(shortcuts);
+	help->addAction(about);
+#else
+	Q_UNUSED(destinations);
+#endif
+}
+
+QList<QAction*> Qdc::MainWindow::commands() const
+{
+	return m_commands;
+}
+
+void Qdc::MainWindow::showAbout()
+{
+	AboutDialog dialog(this);
+	connect(&dialog, &AboutDialog::shortcutsRequested, this, &MainWindow::showShortcuts);
+	dialog.exec();
+}
+
+void Qdc::MainWindow::showShortcuts()
+{
+	ShortcutsDialog dialog(m_commands, this);
+	dialog.exec();
+}
+
 void Qdc::MainWindow::present(const QString& activation)
 {
 	/* Read by Qt's Wayland plugin when the window next asks to be activated. */
@@ -287,6 +427,7 @@ void Qdc::MainWindow::showSetup()
 	m_stack->addWidget(m_setup);
 	m_stack->setCurrentWidget(m_setup);
 	m_rail->setEnabled(false);
+	for (QAction* action : std::as_const(m_navigation)) action->setEnabled(false);
 	setWindowTitle(tr("Welcome to QuickDC"));
 
 	connect(m_setup, &SetupView::finished, this, [this] {
@@ -294,6 +435,7 @@ void Qdc::MainWindow::showSetup()
 		m_setup->deleteLater();
 		m_setup = nullptr;
 		m_rail->setEnabled(true);
+		for (QAction* action : std::as_const(m_navigation)) action->setEnabled(true);
 		m_home->refresh();
 		showView(m_views.indexOf(m_home));
 		restoreSession();

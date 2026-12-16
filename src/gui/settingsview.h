@@ -69,6 +69,10 @@ signals:
 	/** The Notifications page's button: show one, to see what they look like. */
 	void testNotificationRequested();
 
+	/** The buttons beside the version, where a window without a menu bar offers them. */
+	void aboutRequested();
+	void shortcutsRequested();
+
 private:
 	QWidget* buildIdentity();
 	QWidget* buildConnection();

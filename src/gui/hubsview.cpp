@@ -54,6 +54,7 @@
 #include <QTimer>
 #include <QStackedWidget>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 namespace {
@@ -970,6 +971,31 @@ Qdc::ChatPane* Qdc::HubsView::currentPane() const
 	if (!current || current == m_empty) return nullptr;
 
 	return qobject_cast<ChatPane*>(current);
+}
+
+bool Qdc::HubsView::closeCurrent()
+{
+	ChatPane* pane = currentPane();
+	if (!pane) return false;
+
+	emit pane->closeRequested();
+	return true;
+}
+
+void Qdc::HubsView::showAdjacent(int step)
+{
+	QList<QTreeWidgetItem*> rows;
+	for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+		if (!(*it)->isHidden()) rows.append(*it);
+	if (rows.isEmpty()) return;
+
+	const qsizetype at = rows.indexOf(m_tree->currentItem());
+	const qsizetype count = rows.size();
+	const qsizetype next = at < 0 ? (step > 0 ? 0 : count - 1) : ((at + step) % count + count) % count;
+
+	QTreeWidgetItem* row = rows.at(next);
+	if (QTreeWidgetItem* parent = row->parent()) parent->setExpanded(true);
+	m_tree->setCurrentItem(row);
 }
 
 void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
