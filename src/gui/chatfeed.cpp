@@ -624,6 +624,12 @@ void Qdc::ChatDelegate::setSelection(const FeedPos& from, const FeedPos& to)
 	m_to = to;
 }
 
+void Qdc::ChatFeed::setTopInset(int height)
+{
+	if (viewportMargins().top() == height) return;
+	setViewportMargins(0, height, 0, 0);
+}
+
 Qdc::ChatFeed::ChatFeed(QWidget* parent)
 	: QListView(parent)
 	, m_delegate(new ChatDelegate(this))

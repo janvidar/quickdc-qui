@@ -158,6 +158,9 @@ class ChatFeed final : public QListView {
 public:
 	explicit ChatFeed(QWidget* parent = nullptr);
 
+	/** Keep @a height clear at the top, for a band laid over it; 0 for none. */
+	void setTopInset(int height);
+
 	void setModel(QAbstractItemModel* model) override;
 
 	/** Whether the view is close enough to the bottom to be following it. */

@@ -152,6 +152,7 @@ void Qdc::ConnectionBar::place()
 
 	/* Above the pages, which are siblings of this rather than parents of it. */
 	raise();
+	reportCover();
 }
 
 void Qdc::ConnectionBar::setStatus(NetStatus net, HubStatus hub)
@@ -206,6 +207,11 @@ void Qdc::ConnectionBar::setCertificateChanged(bool changed, bool address)
 	refresh();
 }
 
+bool Qdc::ConnectionBar::certificateRefused() const
+{
+	return m_certificateChanged && (m_net == NetStatus::TlsError || m_net == NetStatus::Disconnected);
+}
+
 QAbstractButton* Qdc::ConnectionBar::trustButton() const
 {
 	return m_trust;
@@ -229,6 +235,11 @@ QString Qdc::ConnectionBar::reason() const
 	 */
 	if (!m_absent.isEmpty())
 		return tr("%1 has left the hub").arg(m_absent);
+
+	/* The session ends after the refusal, and what ended it is still the thing to say. */
+	if (certificateRefused())
+		return m_certificateAgainstAddress ? tr("The hub's certificate is not the one its address names")
+		                                   : tr("The hub's certificate has changed since the last connection");
 
 	switch (m_net)
 	{
@@ -265,9 +276,6 @@ QString Qdc::ConnectionBar::reason() const
 			return tr("The connection failed");
 
 		case NetStatus::TlsError:
-			if (m_certificateChanged && m_certificateAgainstAddress)
-				return tr("The hub's certificate is not the one its address names");
-			if (m_certificateChanged) return tr("The hub's certificate has changed since the last connection");
 			return tr("The secure connection failed");
 	}
 
@@ -325,6 +333,7 @@ void Qdc::ConnectionBar::refresh()
 		 */
 		m_tick->stop();
 		hide();
+		reportCover();
 		return;
 	}
 
@@ -335,7 +344,7 @@ void Qdc::ConnectionBar::refresh()
 
 	/* Only while there is a wait to cut short. */
 	m_now->setVisible(m_remaining > 0);
-	m_trust->setVisible(m_certificateChanged && m_net == NetStatus::TlsError && m_absent.isEmpty());
+	m_trust->setVisible(certificateRefused() && m_absent.isEmpty());
 
 	/*
 	 * Placed after the text rather than before it: the band is as tall as what it
@@ -343,4 +352,14 @@ void Qdc::ConnectionBar::refresh()
 	 */
 	place();
 	show();
+	reportCover();
+}
+
+void Qdc::ConnectionBar::reportCover()
+{
+	const int cover = isHidden() ? 0 : height();
+	if (cover == m_cover) return;
+
+	m_cover = cover;
+	emit coverChanged(cover);
 }

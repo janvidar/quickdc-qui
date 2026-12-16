@@ -3237,10 +3237,26 @@ void TestHubs::aChangedCertificateCanBeTrustedFromTheBand()
 	Qdc::HubPane::setCertificateQuestion({});
 	QCOMPARE(asked, (QStringList{url, keyprint}));
 
-	/* The connection has moved on, and the band with it. */
+	/* The session ends after the refusal, as it does on a real network, and the offer stays. */
 	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), false, false);
-	QTRY_COMPARE(band->text(), QStringLiteral("Disconnected"));
+	QTest::qWait(50);
+	QCOMPARE(band->text(), QStringLiteral("The hub's certificate has changed since the last connection"));
+	QVERIFY(!band->trustButton()->isHidden());
+
+	/* Laid over the feed, and the feed keeps clear under it: the refusal is its first line. */
+	hubs.resize(900, 600);
+	hubs.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&hubs));
+	Qdc::ChatFeed* feed = pane->findChild<Qdc::ChatFeed*>();
+	QVERIFY(feed);
+	QTRY_VERIFY(band->isVisible() && band->height() > 0);
+	QTRY_VERIFY(feed->viewport()->mapTo(pane, QPoint(0, 0)).y() >= band->mapTo(pane, QPoint(0, band->height())).y());
+
+	/* Connected again, and the offer is gone with what it was about. */
+	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), true, true);
+	QTRY_COMPARE(band->text(), QStringLiteral("Signing in…"));
 	QVERIFY(band->trustButton()->isHidden());
+	hubs.hide();
 
 	/* An address from a hub list names a keyprint of its own, and is offered the same way. */
 	Qdc::Testing::announceCertificateChanged(m_thread, *pane->hub(), keyprint, true);

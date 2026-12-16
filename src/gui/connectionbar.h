@@ -109,6 +109,9 @@ signals:
 	/** Somebody would look at the hub's new certificate, and perhaps trust it. */
 	void trustRequested();
 
+	/** How much of the top of the page is covered now, 0 while hidden, so what is under it can keep clear. */
+	void coverChanged(int height);
+
 protected:
 	bool eventFilter(QObject* watched, QEvent* event) override;
 	void showEvent(QShowEvent* event) override;
@@ -119,6 +122,12 @@ private:
 
 	/** Sit across the tab widget, directly under its tab bar. */
 	void place();
+
+	/** Say how much is covered, where that has changed. */
+	void reportCover();
+
+	/** The connection failed on a changed certificate, and nothing has been tried since. */
+	bool certificateRefused() const;
 
 	/** What the band says about the connection, without the wait. */
 	QString reason() const;
@@ -155,6 +164,7 @@ private:
 	HubStatus m_hub = HubStatus::None;
 
 	bool m_certificateChanged = false;
+	int m_cover = 0;
 	bool m_certificateAgainstAddress = false;
 
 	/** Who has left, or empty when nobody has; see setAbsent(). */

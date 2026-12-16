@@ -69,6 +69,9 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	 */
 	m_connection->attachTo(m_tabs);
 
+	/* Laid over the feed, so the feed keeps clear under it; its first lines are what a failed connection says. */
+	connect(m_connection, &ConnectionBar::coverChanged, m_feed, &ChatFeed::setTopInset);
+
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
