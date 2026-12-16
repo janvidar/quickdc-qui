@@ -1120,7 +1120,7 @@ void TestSettings::theModeCardsAreNeverCutShort()
 	QCheckBox* builtIn = view.findChild<QCheckBox*>(QStringLiteral("connectionBuiltInTor"));
 	QVERIFY(cards && builtIn);
 
-	for (const int width : {1100, 820, 700, 600})
+	for (const int width : {1280, 1100, 820, 700, 600})
 	{
 		view.resize(width, 800);
 		for (const char* mode : {"advanced", "tor", "passive", "automatic", "tor"})
@@ -1145,6 +1145,8 @@ void TestSettings::theModeCardsAreNeverCutShort()
 /* Nothing is written until the end, and the core is let go only after the rest. */
 void TestSettings::theSetupWritesWhatWasChosenAndThenLetsGo()
 {
+	/* A new installation's: automatic, which is no choice of anybody's. */
+	m_config->setString(Qdc::ConfigStore::Application, QStringLiteral("Network"), QStringLiteral("Mode"), QStringLiteral("automatic"));
 	m_config->write(Qdc::Settings::SetupDone, false);
 	m_config->write(Qdc::Settings::Nickname, QStringLiteral("before"));
 	settle();

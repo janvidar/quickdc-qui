@@ -123,7 +123,10 @@ Qdc::ChoiceCard::ChoiceCard(int value, const QString& title, const QString& desc
 	setAccessibleName(title);
 	setAccessibleDescription(description);
 	setToolTip(description);
-	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+	/* Its height is for the width it gets: narrower, the words wrap onto more lines. */
+	QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+	policy.setHeightForWidth(true);
+	setSizePolicy(policy);
 }
 
 QSize Qdc::ChoiceCard::sizeHint() const
@@ -223,8 +226,21 @@ Qdc::ChoiceCard* Qdc::ChoiceCards::addChoice(int value, const QString& title, co
 	ChoiceCard* card = new ChoiceCard(value, title, description, std::move(picture), this);
 	m_group->addButton(card);
 	m_cards << card;
-	static_cast<QHBoxLayout*>(layout())->addWidget(card, 1, Qt::AlignTop);
+	/* All as tall as the row, which is as tall as the one with the most lines needs. */
+	static_cast<QHBoxLayout*>(layout())->addWidget(card, 1);
 	return card;
+}
+
+/*
+ * As tall as the cards' words need at the width the row was given. The layouts above
+ * share out their height by what the row needs at its hinted width, and a font that
+ * wraps a line sooner was otherwise cut off at the bottom.
+ */
+void Qdc::ChoiceCards::resizeEvent(QResizeEvent* event)
+{
+	QWidget::resizeEvent(event);
+	const int height = layout()->heightForWidth(width());
+	if (height > 0 && height != minimumHeight()) setMinimumHeight(height);
 }
 
 int Qdc::ChoiceCards::currentValue() const

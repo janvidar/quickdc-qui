@@ -102,6 +102,9 @@ signals:
 	/** Somebody chose @a value. */
 	void activated(int value);
 
+protected:
+	void resizeEvent(QResizeEvent* event) override;
+
 private:
 	QButtonGroup* m_group;
 	QList<ChoiceCard*> m_cards;
