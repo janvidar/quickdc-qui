@@ -264,12 +264,12 @@ void Qdc::SetupView::refresh()
 			"see a Tor relay's address, not yours. Slower, and only ADC hubs. Your nickname and share "
 			"still identify you."));
 	else
-		m_modeHint->setText((kept
-			? tr("Everything goes through the Tor running at %1, as you set it up. ").arg(proxy)
+		m_modeHint->setText(kept
+			? tr("Everything goes through the Tor running at %1, as you set it up. Hubs and users see a "
+			     "Tor relay's address, not yours. Your nickname and share still identify you.").arg(proxy)
 			: tr("Everything goes through Tor, which has to be running on this computer, at %1: this "
-			     "QuickDC has no Tor of its own. ").arg(proxy))
-			+ tr("Hubs and users see a Tor relay's address, not yours. Your nickname and share still "
-			     "identify you."));
+			     "QuickDC has no Tor of its own. Hubs and users see a Tor relay's address, not yours. "
+			     "Your nickname and share still identify you.").arg(proxy));
 
 	if (m_reportsHint)
 	{

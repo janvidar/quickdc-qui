@@ -458,20 +458,13 @@ void Qdc::SearchView::refreshSummary(Search& search)
 
 	QString asked;
 
-	/*
-	 * Every plural written out rather than left to tr()'s %n, for the reason given
-	 * in ConnectionBar::reason(): with no translation loaded the source string is
-	 * returned as it stands, so "1 file(s)" is what would be read - and this line is
-	 * under the results the whole time a search is open.
-	 */
+	/* English's own plural forms come from translations/quickdc_en.ts; see Translations. */
 	if (search.hubsAsked < 0)
 		asked = tr("Asking the hubs…");
 	else if (search.hubsAsked == 0)
 		asked = tr("No hub was asked — nothing is connected.");
-	else if (search.hubsAsked == 1)
-		asked = tr("Asked 1 hub.");
 	else
-		asked = tr("Asked %1 hubs.").arg(search.hubsAsked);
+		asked = tr("Asked %n hub(s).", nullptr, search.hubsAsked);
 
 	if (files == 0)
 	{
@@ -483,10 +476,10 @@ void Qdc::SearchView::refreshSummary(Search& search)
 
 	const int peers = search.model->peerCount();
 
-	const QString found = files == 1 ? tr("1 file") : tr("%1 files").arg(files);
-	const QString from = peers == 1 ? tr("1 peer") : tr("%1 peers").arg(peers);
+	const QString found = tr("%n file(s) from %1.", "%1 is how many peers", files)
+		.arg(tr("%n peer(s)", nullptr, peers));
 
-	search.summary->setText(tr("%1 %2 from %3.").arg(asked, found, from));
+	search.summary->setText(tr("%1 %2", "the hubs asked, then what they found").arg(asked, found));
 }
 
 void Qdc::SearchView::showResultMenu(const QPoint& where)

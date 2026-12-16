@@ -651,6 +651,15 @@ void TestShell::aLanguageIsSpokenWhereThereIsOne()
 	QCOMPARE(Qdc::Translations::install(QStringLiteral("en"), directory), QString());
 	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("About QuickDC"));
 
+	/* English is spoken without a file, but counts with one: never "1 hub(s)". */
+	const auto asked = [](int hubs) {
+		return QCoreApplication::translate("Qdc::SearchView", "Asked %n hub(s).", nullptr, hubs);
+	};
+	QCOMPARE(asked(1), QStringLiteral("Asked 1 hub."));
+	QCOMPARE(asked(3), QStringLiteral("Asked 3 hubs."));
+	QCOMPARE(QCoreApplication::translate("Qdc::MainWindow", "%n download(s) under way.", nullptr, 1),
+	         QStringLiteral("A download is under way."));
+
 	QCOMPARE(Qdc::Translations::install(QStringLiteral("fi"), directory), QString());
 	QCOMPARE(Qdc::Translations::available(QStringLiteral(":/nothing-here")), QStringList());
 #endif

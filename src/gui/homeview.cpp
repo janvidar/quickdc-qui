@@ -466,10 +466,10 @@ void Qdc::HomeView::refreshActivity()
 	else
 	{
 		m_transferSummary->setText(
-			tr("%n transfer(s) in progress", nullptr, moving)
-			+ tr(", %n queued", nullptr, queued)
-			+ QStringLiteral("   ↓ %1/s   ↑ %2/s")
-				.arg(format_size(down), format_size(up)));
+			tr("%1, %2   ↓ %3/s   ↑ %4/s", "transfers in progress, queued, download and upload rates")
+				.arg(tr("%n transfer(s) in progress", nullptr, moving),
+				     tr("%n queued", "transfers waiting their turn", queued),
+				     format_size(down), format_size(up)));
 	}
 
 	m_recentList->clear();

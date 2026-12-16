@@ -15,6 +15,7 @@
 namespace {
 
 const QString PREFIX = QStringLiteral("quickdc_");
+const QString ENGLISH = QStringLiteral("en");
 
 std::vector<std::unique_ptr<QTranslator>>& installed()
 {
@@ -38,6 +39,9 @@ QStringList Qdc::Translations::available(const QString& directory)
 	QStringList languages;
 	for (const QString& file : QDir(directory).entryList({PREFIX + QStringLiteral("*.qm")}, QDir::Files, QDir::Name))
 		languages.append(file.mid(PREFIX.size()).chopped(3));
+
+	/* English's is its plurals only, and English is spoken anyway. */
+	languages.removeAll(ENGLISH);
 	return languages;
 }
 
@@ -62,7 +66,12 @@ QString Qdc::Translations::install(const QString& language, const QString& direc
 		if (!chosen.isEmpty()) break;
 	}
 
-	if (chosen.isEmpty()) return QString();
+	/* Without it "%n hub(s)" is read out as written: English has plural forms too. */
+	if (chosen.isEmpty())
+	{
+		load(directory, PREFIX + ENGLISH);
+		return QString();
+	}
 
 	load(directory, QStringLiteral("qtbase_") + chosen);
 	load(directory, PREFIX + chosen);

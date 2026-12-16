@@ -22,3 +22,13 @@ cmake --build build --target update_translations
 
 which leaves what is translated alone and marks what changed as unfinished.
 Unfinished strings are shown in English.
+
+## English's plurals
+
+`quickdc_en.ts` is different: it holds only the strings counted with `%n`, and
+gives each its English singular and plural, so that "%n hub(s)" reads "1 hub"
+and "3 hubs". Qt would otherwise show the source as written. `update_translations`
+keeps it to those strings (`-pluralonly`); a new one arrives unfinished, and
+reads "1 hub(s)" until its two forms are filled in. Write a count with `%n` in
+the source rather than choosing between two strings in the code - that choice
+is English's, and another language may need three forms or one.

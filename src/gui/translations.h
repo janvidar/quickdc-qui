@@ -16,6 +16,9 @@ namespace Qdc {
  * Each is a quickdc_<language>.qm built from translations/quickdc_<language>.ts and
  * embedded in the program under :/i18n, beside Qt's own qtbase_<language>.qm for the
  * buttons and dialogs Qt draws itself. See translations/README.md for adding one.
+ *
+ * English has a file too, quickdc_en.ts, holding nothing but the singular and plural
+ * of each string counted with %n: without it Qt shows "%n file(s)" as written.
  */
 namespace Translations {
 

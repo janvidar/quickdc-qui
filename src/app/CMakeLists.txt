@@ -107,19 +107,25 @@ find_package(Qt6 COMPONENTS LinguistTools QUIET)
 file(GLOB QUICKDC_QUI_TS_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/translations/quickdc_*.ts)
 
 if(Qt6LinguistTools_FOUND AND QUICKDC_QUI_TS_FILES)
-    get_target_property(gui_sources qdcgui SOURCES)
-    get_target_property(bridge_sources qdcbridge SOURCES)
-    list(TRANSFORM gui_sources PREPEND ${PROJECT_SOURCE_DIR}/src/gui/)
-    list(TRANSFORM bridge_sources PREPEND ${PROJECT_SOURCE_DIR}/src/core/)
-    list(FILTER gui_sources INCLUDE REGEX "\\.(cpp|h|mm)$")
-    list(FILTER bridge_sources INCLUDE REGEX "\\.(cpp|h)$")
+    # English's file holds its plural forms and nothing else; see translations.h.
+    set(english_ts ${PROJECT_SOURCE_DIR}/translations/quickdc_en.ts)
+    set(language_ts ${QUICKDC_QUI_TS_FILES})
+    list(REMOVE_ITEM language_ts ${english_ts})
 
-    qt_add_lupdate(quickdc-qui
-        TS_FILES ${QUICKDC_QUI_TS_FILES}
-        SOURCES ${gui_sources} ${bridge_sources}
-                ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp ${CMAKE_CURRENT_SOURCE_DIR}/diagnostics.cpp
-        LUPDATE_TARGET update_translations
-        OPTIONS -no-obsolete -locations none)
+    set(lupdate_commands "")
+    if(language_ts)
+        list(APPEND lupdate_commands
+            COMMAND Qt6::lupdate src -no-obsolete -locations none -ts ${language_ts})
+    endif()
+    if(EXISTS ${english_ts})
+        list(APPEND lupdate_commands
+            COMMAND Qt6::lupdate src -no-obsolete -locations none -pluralonly -ts ${english_ts})
+    endif()
+    add_custom_target(update_translations ${lupdate_commands}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMENT "Bringing translations/*.ts up to date with the sources"
+        VERBATIM)
+
     qt_add_lrelease(quickdc-qui
         TS_FILES ${QUICKDC_QUI_TS_FILES}
         QM_FILES_OUTPUT_VARIABLE quickdc_qm_files)
@@ -134,6 +140,9 @@ if(Qt6LinguistTools_FOUND AND QUICKDC_QUI_TS_FILES)
     foreach(ts IN LISTS QUICKDC_QUI_TS_FILES)
         get_filename_component(name ${ts} NAME_WE)
         string(REPLACE "quickdc_" "" language ${name})
+        if(language STREQUAL "en")
+            continue()
+        endif()
         set(qtbase ${qt_translations}/qtbase_${language}.qm)
         if(EXISTS ${qtbase})
             configure_file(${qtbase} ${CMAKE_CURRENT_BINARY_DIR}/qtbase_${language}.qm COPYONLY)

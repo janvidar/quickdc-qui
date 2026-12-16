@@ -18,10 +18,12 @@ target_link_libraries(tst_instance PRIVATE qdcbridge Qt6::Network Qt6::Test)
 add_executable(tst_shell tst_shell.cpp)
 target_link_libraries(tst_shell PRIVATE qdcgui Qt6::Test)
 
-# A translation of one string, compiled as the program's are, for the loader to find.
+# A translation of one string, compiled as the program's are, for the loader to find;
+# and English's plural forms, the real ones.
 find_package(Qt6 COMPONENTS LinguistTools QUIET)
 if(Qt6LinguistTools_FOUND)
-    qt_add_lrelease(tst_shell TS_FILES data/i18n/quickdc_de.ts NO_GLOBAL_TARGET)
+    qt_add_lrelease(tst_shell TS_FILES data/i18n/quickdc_de.ts ${PROJECT_SOURCE_DIR}/translations/quickdc_en.ts
+        NO_GLOBAL_TARGET)
     target_compile_definitions(tst_shell PRIVATE QDC_TEST_I18N="${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 

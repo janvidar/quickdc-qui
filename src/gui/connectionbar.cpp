@@ -310,15 +310,8 @@ QString Qdc::ConnectionBar::countdown() const
 	 */
 	if (m_remaining == 0) return tr("trying again now…");
 
-	/*
-	 * Both forms written out rather than left to tr()'s %n. Without a translation
-	 * loaded that returns the source string as it stands, so a plural marker in it
-	 * is read out as one - and this band is the one place the wait is stated, where
-	 * "in 1 second(s)" is what everyone sees rather than a tooltip nobody opens.
-	 */
-	if (m_remaining == 1) return tr("trying again in 1 second");
-
-	return tr("trying again in %1 seconds").arg(m_remaining);
+	/* English's own forms come from translations/quickdc_en.ts; see Translations. */
+	return tr("trying again in %n second(s)", nullptr, m_remaining);
 }
 
 void Qdc::ConnectionBar::refresh()

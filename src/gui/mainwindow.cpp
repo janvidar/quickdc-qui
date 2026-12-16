@@ -544,12 +544,11 @@ bool Qdc::MainWindow::confirmQuit()
 
 	if (quitQuestion()) return quitQuestion()(downloads, uploads);
 
-	const QString down = downloads == 1 ? tr("A download is") : tr("%1 downloads are").arg(downloads);
-	const QString up = uploads == 1 ? tr("an upload") : tr("%1 uploads").arg(uploads);
-	const QString moving = downloads && uploads ? tr("%1 under way, and %2.").arg(down, up)
-		: downloads ? tr("%1 under way.").arg(down)
-		: uploads == 1 ? tr("Somebody is downloading a file from you.")
-		: tr("%1 people are downloading files from you.").arg(uploads);
+	const QString moving = downloads && uploads
+		? tr("%n download(s) under way, and %1.", "%1 is how many uploads", downloads)
+			.arg(tr("%n upload(s)", nullptr, uploads))
+		: downloads ? tr("%n download(s) under way.", nullptr, downloads)
+		: tr("%n people downloading files from you.", nullptr, uploads);
 
 	QMessageBox box(QMessageBox::Question, tr("Quit QuickDC?"), moving, QMessageBox::NoButton, this);
 	box.setInformativeText(tr("Downloads carry on from where they stopped when QuickDC next starts."));
