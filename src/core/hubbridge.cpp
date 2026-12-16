@@ -347,6 +347,7 @@ template<>
 void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubCertificateChanged& e)
 {
 	m_changedCertificate = from(e.keyprint);
+	m_changedAgainstAddress = e.address;
 	emit certificateChanged(m_changedCertificate);
 }
 
@@ -491,6 +492,11 @@ QString Qdc::HubBridge::hubName() const
 QString Qdc::HubBridge::changedCertificate() const
 {
 	return m_changedCertificate;
+}
+
+bool Qdc::HubBridge::changedCertificateAgainstAddress() const
+{
+	return m_changedAgainstAddress;
 }
 
 QString Qdc::HubBridge::hubDescription() const

@@ -197,11 +197,12 @@ QAbstractButton* Qdc::ConnectionBar::reconnectButton() const
 	return m_now;
 }
 
-void Qdc::ConnectionBar::setCertificateChanged(bool changed)
+void Qdc::ConnectionBar::setCertificateChanged(bool changed, bool address)
 {
-	if (m_certificateChanged == changed) return;
+	if (m_certificateChanged == changed && m_certificateAgainstAddress == address) return;
 
 	m_certificateChanged = changed;
+	m_certificateAgainstAddress = address;
 	refresh();
 }
 
@@ -264,6 +265,8 @@ QString Qdc::ConnectionBar::reason() const
 			return tr("The connection failed");
 
 		case NetStatus::TlsError:
+			if (m_certificateChanged && m_certificateAgainstAddress)
+				return tr("The hub's certificate is not the one its address names");
 			if (m_certificateChanged) return tr("The hub's certificate has changed since the last connection");
 			return tr("The secure connection failed");
 	}

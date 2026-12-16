@@ -76,7 +76,8 @@ void announceNetStatus(CoreThread* thread, const HubBridge& hub, bool connected,
                        const QString& tlsGroup = QString());
 
 /* The core refusing 'hub' for a certificate other than the one remembered, as it does; from the core thread. */
-void announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint);
+void announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
+                                bool address = false);
 
 }
 }

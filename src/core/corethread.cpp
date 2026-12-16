@@ -495,9 +495,10 @@ void Qdc::Testing::announceNetStatus(CoreThread* thread, const HubBridge& hub, b
 	post(thread, [thread, told] { thread->channel()->deliver(told); });
 }
 
-void Qdc::Testing::announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint)
+void Qdc::Testing::announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
+                                               bool address)
 {
-	const QuickDC::Api::Events::HubCertificateChanged changed{hub.handle(), keyprint.toStdString()};
+	const QuickDC::Api::Events::HubCertificateChanged changed{hub.handle(), keyprint.toStdString(), address};
 	QuickDC::Api::Events::HubNetStatus failed;
 	failed.hub = hub.handle();
 	failed.status = QuickDC::Api::NetStatus::TlsError;

@@ -81,10 +81,11 @@ public:
 
 	/**
 	 * The secure connection failed because the hub's certificate is not the one
-	 * remembered for it. Said in place of the failure, with a button to trust the
-	 * new one, for as long as the connection stays failed.
+	 * remembered for it, or, where @a address, the one its address names. Said in
+	 * place of the failure, with a button to trust the new one, for as long as the
+	 * connection stays failed.
 	 */
-	void setCertificateChanged(bool changed);
+	void setCertificateChanged(bool changed, bool address = false);
 
 	/** What the band currently says, which is empty while it is hidden. */
 	QString text() const;
@@ -154,6 +155,7 @@ private:
 	HubStatus m_hub = HubStatus::None;
 
 	bool m_certificateChanged = false;
+	bool m_certificateAgainstAddress = false;
 
 	/** Who has left, or empty when nobody has; see setAbsent(). */
 	QString m_absent;

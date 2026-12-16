@@ -466,7 +466,8 @@ void Qdc::HubPane::applyNetStatus(NetStatus status)
 
 void Qdc::HubPane::applyBand()
 {
-	connectionBar()->setCertificateChanged(!hub()->changedCertificate().isEmpty());
+	connectionBar()->setCertificateChanged(!hub()->changedCertificate().isEmpty(),
+	                                       hub()->changedCertificateAgainstAddress());
 	connectionBar()->setStatus(m_netStatus, m_hubStatus);
 }
 
@@ -499,8 +500,11 @@ void Qdc::HubPane::askToTrustCertificate()
 	}
 	else
 	{
+		const QString shown = RichText::displayText(url);
 		QMessageBox question(QMessageBox::Warning, tr("The hub's certificate has changed"),
-			tr("%1 presented another certificate than the last time.").arg(RichText::displayText(url)),
+			hub()->changedCertificateAgainstAddress()
+				? tr("%1 presented another certificate than the one its address names.").arg(shown)
+				: tr("%1 presented another certificate than the last time.").arg(shown),
 			QMessageBox::NoButton, this);
 		question.setInformativeText(tr("A hub may change its certificate, and its operator can say "
 		                               "whether it did. If it did not, somebody between you and the "

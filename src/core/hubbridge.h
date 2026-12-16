@@ -172,6 +172,9 @@ public:
 	 */
 	QString changedCertificate() const;
 
+	/** The certificate above was refused against the keyprint in the hub's address, not a remembered one. */
+	bool changedCertificateAgainstAddress() const;
+
 	/**
 	 * What the hub says about itself, under its name.
 	 *
@@ -389,6 +392,7 @@ private:
 	HubStatus m_hubStatus = HubStatus::None;
 	QString m_hubName;
 	QString m_changedCertificate;
+	bool m_changedAgainstAddress = false;
 
 	/**
 	 * Kept across a disconnection, unlike the negotiated capabilities above.

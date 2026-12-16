@@ -3208,7 +3208,7 @@ void TestHubs::theHubInfoSaysWhatTheTlsSettledOn()
 	QVERIFY(pane->hub()->tlsCipher().isEmpty());
 }
 
-/* Refused for a new certificate, the band says so and offers to show it. */
+/* Refused for a new certificate, remembered or in the address, the band says so and offers to show it. */
 void TestHubs::aChangedCertificateCanBeTrustedFromTheBand()
 {
 	Qdc::ConfigBridge config(m_thread);
@@ -3241,6 +3241,11 @@ void TestHubs::aChangedCertificateCanBeTrustedFromTheBand()
 	Qdc::Testing::announceNetStatus(m_thread, *pane->hub(), false, false);
 	QTRY_COMPARE(band->text(), QStringLiteral("Disconnected"));
 	QVERIFY(band->trustButton()->isHidden());
+
+	/* An address from a hub list names a keyprint of its own, and is offered the same way. */
+	Qdc::Testing::announceCertificateChanged(m_thread, *pane->hub(), keyprint, true);
+	QTRY_COMPARE(band->text(), QStringLiteral("The hub's certificate is not the one its address names"));
+	QVERIFY(!band->trustButton()->isHidden());
 }
 
 void TestHubs::thePadlockSaysNothingUntilThereIsAConnection()
