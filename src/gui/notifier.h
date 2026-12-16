@@ -48,6 +48,12 @@ public:
 	/** One of each way that is switched on, whatever is in front: the settings page's test. */
 	void sendTest();
 
+	/**
+	 * The window's own tray icon, while it shows one: messages go out on it rather
+	 * than on one put up for the purpose and taken down again. Null for none.
+	 */
+	void setTray(QSystemTrayIcon* tray);
+
 	/** For tests: put this in place of the desktop's notification service. */
 	using Presenter = std::function<void(const QString& title, const QString& body)>;
 	static void setPresenter(Presenter presenter);
@@ -68,6 +74,7 @@ private:
 	QPointer<QWidget> m_window;
 
 	QPointer<QSystemTrayIcon> m_tray;
+	QPointer<QSystemTrayIcon> m_shared;
 	QTimer m_hideTray;
 	std::function<void()> m_trayOpen;
 

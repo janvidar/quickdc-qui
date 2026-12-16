@@ -71,6 +71,11 @@ finish-args:
   # does not leave them behind when it is uninstalled.
   - --persist=.quickdc
 
+  # The tray icon, which "Keep QuickDC running" in the settings puts up: Qt shows
+  # one as a StatusNotifierItem, registered with this watcher. Starting at login
+  # goes through the Background portal, which needs nothing granted.
+  - --talk-name=org.kde.StatusNotifierWatcher
+
 # No --socket=session-bus. The only thing that would want it is the "reveal in
 # file manager" path in src/gui/fileactions.cpp, which shells out to dbus-send -
 # a binary this runtime does not have - so the call fails and the

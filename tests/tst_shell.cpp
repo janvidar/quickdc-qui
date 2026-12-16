@@ -7,7 +7,10 @@
 #include <core/favourites.h>
 #include <core/updatebridge.h>
 #include <api/protocol.h>
+#include <core/home.h>
 #include <gui/about.h>
+#include <gui/autostart.h>
+#include <gui/settingsview.h>
 #include <gui/homeview.h>
 #include <gui/hubsview.h>
 #include <gui/hubbrowser.h>
@@ -19,7 +22,11 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QSystemTrayIcon>
 #include <QDir>
+#include <QFile>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QTreeWidget>
 #include <QLineEdit>
@@ -60,6 +67,8 @@ private slots:
 	void noTwoCommandsShareAKey();
 	void aboutSaysWhatAndWhere();
 	void theWindowComesBackAsItWasLeft();
+	void startingAtLoginIsTheSystemsOwnEntry();
+	void backgroundIsOfferedOnlyWhereItCanComeBack();
 
 private:
 	QTemporaryDir m_dir;
@@ -495,6 +504,76 @@ void TestShell::theWindowComesBackAsItWasLeft()
 
 	Qdc::MainWindow third(m_thread);
 	QCOMPARE(third.size(), QSize(1100, 720));
+}
+
+void TestShell::startingAtLoginIsTheSystemsOwnEntry()
+{
+#if !defined(Q_OS_LINUX)
+	QSKIP("the entry is an XDG autostart file only on Linux");
+#endif
+	QTemporaryDir config;
+	qputenv("XDG_CONFIG_HOME", QFile::encodeName(config.path()));
+	qunsetenv("FLATPAK_ID");
+
+	const QString entry = config.filePath(QStringLiteral("autostart/") + Qdc::Autostart::entryName()
+	                                      + QStringLiteral(".desktop"));
+
+	QVERIFY(!Qdc::Autostart::enabled());
+	QVERIFY(Qdc::Autostart::setEnabled(true));
+	QVERIFY(Qdc::Autostart::enabled());
+
+	QFile file(entry);
+	QVERIFY(file.open(QIODevice::ReadOnly));
+	const QString content = QString::fromUtf8(file.readAll());
+	QVERIFY(content.contains(QStringLiteral("\nExec=")));
+	QVERIFY(content.contains(QStringLiteral(" --background")));
+	QVERIFY(!content.contains(QStringLiteral("--home")));
+	file.close();
+
+	/* A desktop's own startup settings turn it off this way rather than removing it. */
+	QVERIFY(file.open(QIODevice::Append));
+	file.write("Hidden=true\n");
+	file.close();
+	QVERIFY(!Qdc::Autostart::enabled());
+
+	QVERIFY(Qdc::Autostart::setEnabled(false));
+	QVERIFY(!QFile::exists(entry));
+
+	/* Another home has an entry of its own, which says which home, quoted. */
+	QTemporaryDir other;
+	const QString home = other.filePath(QStringLiteral("a home"));
+	const QString usual = Qdc::Autostart::entryName();
+	Qdc::Home::set(home);
+	QVERIFY(Qdc::Autostart::entryName().startsWith(usual + QLatin1Char('-')));
+	QVERIFY(Qdc::Autostart::setEnabled(true));
+
+	QFile second(config.filePath(QStringLiteral("autostart/") + Qdc::Autostart::entryName()
+	                             + QStringLiteral(".desktop")));
+	QVERIFY(second.open(QIODevice::ReadOnly));
+	QVERIFY(QString::fromUtf8(second.readAll()).contains(QStringLiteral("--home \"") + home + QStringLiteral("\"")));
+	QVERIFY(Qdc::Autostart::setEnabled(false));
+
+	Qdc::Home::set(QString());
+	qunsetenv("XDG_CONFIG_HOME");
+}
+
+void TestShell::backgroundIsOfferedOnlyWhereItCanComeBack()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::SettingsView settings(&config, nullptr, nullptr);
+
+	QCheckBox* background = settings.findChild<QCheckBox*>(QStringLiteral("runInBackground"));
+	QVERIFY(background);
+	QCOMPARE(background->isEnabled(), Qdc::MainWindow::canLiveInBackground());
+
+	/* Asked for where it cannot come back, the window does not pretend it can. */
+	config.write(Qdc::Settings::RunInBackground, true);
+	{
+		Qdc::MainWindow window(m_thread);
+		QCOMPARE(window.livesInBackground(), Qdc::MainWindow::canLiveInBackground());
+		QCOMPARE(window.trayIcon() != nullptr, QSystemTrayIcon::isSystemTrayAvailable());
+	}
+	config.write(Qdc::Settings::RunInBackground, false);
 }
 
 QTEST_MAIN(TestShell)

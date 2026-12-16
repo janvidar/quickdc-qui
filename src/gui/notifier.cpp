@@ -58,6 +58,21 @@ Qdc::Notifier::Notifier(ConfigBridge* config, QWidget* window, QObject* parent)
 	});
 }
 
+void Qdc::Notifier::setTray(QSystemTrayIcon* tray)
+{
+	if (m_shared) disconnect(m_shared, &QSystemTrayIcon::messageClicked, this, nullptr);
+
+	m_shared = tray;
+	if (!m_shared) return;
+
+	connect(m_shared, &QSystemTrayIcon::messageClicked, this, [this] {
+		if (m_trayOpen) m_trayOpen();
+	});
+
+	/* One icon is enough; the window's stays. */
+	if (m_tray) m_tray->hide();
+}
+
 void Qdc::Notifier::notify(Kind kind, const QString& title, const QString& body, std::function<void()> open)
 {
 	if (!m_config) return;
@@ -96,6 +111,13 @@ void Qdc::Notifier::present(const QString& title, const QString& body, std::func
 	}
 
 	if (presentOnDesktop(title, body, open)) return;
+
+	if (m_shared && m_shared->isVisible())
+	{
+		m_trayOpen = std::move(open);
+		m_shared->showMessage(title, body, QSystemTrayIcon::Information, TRAY_MESSAGE_MS);
+		return;
+	}
 
 	if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
 

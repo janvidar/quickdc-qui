@@ -77,6 +77,11 @@ extern const Flag   SetupDone;
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 
+/** Closing the window leaves QuickDC running, in the tray or the Dock; see MainWindow::livesInBackground(). */
+inline constexpr Flag   RunInBackground      {"Interface", "Run in background", false};
+/** Said once, the first time the window closed and QuickDC stayed. */
+inline constexpr Flag   BackgroundExplained  {"Interface", "Background explained", false};
+
 /** The window's size, place and state as Qt saves them, base64; empty for the first start's. */
 inline constexpr Text   WindowGeometry    {"Interface", "Window geometry", ""};
 

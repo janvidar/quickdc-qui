@@ -11,6 +11,7 @@
 class QAction;
 class QLabel;
 class QStackedWidget;
+class QSystemTrayIcon;
 
 namespace Qdc {
 
@@ -88,6 +89,18 @@ public:
 	 */
 	QList<QAction*> commands() const;
 
+	/**
+	 * Whether closing the window leaves QuickDC running: asked for, and somewhere
+	 * to come back from - a tray, or the Dock.
+	 */
+	bool livesInBackground() const;
+
+	/** Whether this desktop has anywhere for a window closed to the background to come back from. */
+	static bool canLiveInBackground();
+
+	/** The icon in the tray, while running in the background is asked for; null otherwise. */
+	QSystemTrayIcon* trayIcon() const { return m_tray; }
+
 public slots:
 	void showAbout();
 	void showShortcuts();
@@ -101,6 +114,9 @@ protected:
 	 * window's style mask, so it is reapplied after anything that might have.
 	 */
 	bool event(QEvent* event) override;
+
+	/** Hides rather than closes when living in the background; quits otherwise. */
+	void closeEvent(QCloseEvent* event) override;
 
 private:
 	/**
@@ -122,6 +138,9 @@ private:
 	void buildCommands(View* settings);
 
 	QAction* command(const QString& text, const QList<QKeySequence>& keys, bool navigates);
+
+	/** The tray icon shown or taken down to match the setting. */
+	void syncTray();
 
 	CoreThread* m_thread;
 
@@ -185,6 +204,8 @@ private:
 	SetupView* m_setup = nullptr;
 
 	QList<QAction*> m_commands;
+	QAction* m_quit = nullptr;
+	QSystemTrayIcon* m_tray = nullptr;
 
 	/** The commands that go somewhere, which the setup holds back as it does the rail. */
 	QList<QAction*> m_navigation;

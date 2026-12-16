@@ -8,6 +8,8 @@
 add_library(qdcgui STATIC
     about.cpp
     about.h
+    autostart.cpp
+    autostart.h
     boardmodel.cpp
     boardmodel.h
     boardpane.cpp

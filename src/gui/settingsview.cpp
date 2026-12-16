@@ -20,6 +20,7 @@
 #include <core/updatebridge.h>
 #include <core/webproxy.h>
 #include <core/home.h>
+#include "autostart.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -38,6 +39,8 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QSignalBlocker>
+#include <QSystemTrayIcon>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -120,6 +123,7 @@ Qdc::SettingsView::SettingsView(ConfigBridge* config, Shares* shares, DropBridge
 	addPage(tr("Chat and boards"), buildChat());
 	addPage(tr("Notifications"), buildNotifications());
 	addPage(tr("Appearance"), buildAppearance());
+	addPage(tr("Window and startup"), buildStartup());
 	addPage(reports ? tr("Updates and diagnostics") : tr("Updates"), buildUpdates());
 	m_pages->setCurrentRow(0);
 
@@ -1123,6 +1127,57 @@ QWidget* Qdc::SettingsView::buildAppearance()
 		m_theme->setCurrent(followsDesktop(stored) ? AUTOMATIC_THEME : stored);
 	});
 
+	return page;
+}
+
+QWidget* Qdc::SettingsView::buildStartup()
+{
+	QWidget* page = new QWidget(this);
+
+#ifdef Q_OS_MACOS
+	const bool somewhere = true;
+	const QString whereHint = tr("Its icon stays in the Dock; click it to bring the window back.");
+#else
+	const bool somewhere = QSystemTrayIcon::isSystemTrayAvailable();
+	const QString whereHint = somewhere
+		? tr("Its icon stays in the tray; click it to bring the window back, or quit from its menu.")
+		: tr("This desktop has no tray to keep it in, so closing the window quits.");
+#endif
+
+	SettingsSection* closing = new SettingsSection(tr("When the window is closed"), page);
+	QCheckBox* background = new QCheckBox(tr("Keep QuickDC running, sharing and downloading"), page);
+	background->setObjectName(QStringLiteral("runInBackground"));
+	background->setEnabled(somewhere);
+	closing->body()->addWidget(background);
+	closing->body()->addWidget(makeHint(whereHint, page));
+
+	SettingsSection* login = new SettingsSection(tr("When you log in"), page);
+	QCheckBox* start = new QCheckBox(tr("Start QuickDC"), page);
+	start->setObjectName(QStringLiteral("startAtLogin"));
+	login->body()->addWidget(start);
+	login->body()->addWidget(makeHint(
+		tr("It starts in the background if it is kept running when closed, and minimised if not."), page));
+
+	bind(background, S::RunInBackground);
+
+	/* The system's own record, read each time: somebody may have removed the entry by hand. */
+	m_loaders.push_back([start] {
+		const QSignalBlocker quiet(start);
+		start->setChecked(Autostart::enabled());
+	});
+	connect(start, &QCheckBox::toggled, this, [this, start](bool on) {
+		QString why;
+		if (Autostart::setEnabled(on, &why)) return;
+
+		const QSignalBlocker quiet(start);
+		start->setChecked(!on);
+		m_status->setText(tr("QuickDC could not be set to start at login: %1").arg(why));
+		m_status->show();
+	});
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(closing);
+	column->addWidget(login);
 	return page;
 }
 

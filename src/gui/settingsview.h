@@ -87,6 +87,7 @@ private:
 	QWidget* buildNotifications();
 	QWidget* buildAppearance();
 	QWidget* buildUpdates();
+	QWidget* buildStartup();
 	SettingsSection* buildDiagnostics(QWidget* page);
 
 	void addPage(const QString& name, QWidget* content);

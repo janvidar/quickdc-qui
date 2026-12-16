@@ -191,6 +191,11 @@ int main(int argc, char** argv)
 		QApplication::translate("main", "directory"));
 	arguments.addOption(homeOption);
 
+	const QCommandLineOption backgroundOption(QStringLiteral("background"),
+		QApplication::translate("main", "Start without the window: in the tray if QuickDC is kept running "
+		                                "when closed, minimised if not. What starting at login asks for."));
+	arguments.addOption(backgroundOption);
+
 	/* Hidden: reports this run whatever was chosen, and crashes a few seconds in. */
 	QCommandLineOption testCrash(QStringLiteral("test-crash"));
 	testCrash.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -338,8 +343,12 @@ int main(int argc, char** argv)
 	 * sessions and listeners were never unregistered at all.
 	 */
 	{
+		/* The window decides by itself when closing it quits: it may only be hiding. */
+		QApplication::setQuitOnLastWindowClosed(false);
+
 		Qdc::MainWindow window(&core, &updates);
-		window.show();
+		if (!arguments.isSet(backgroundOption)) window.show();
+		else if (!window.livesInBackground()) window.showMinimized();
 
 		shown = &window;
 		window.openLinks(std::exchange(early, {}));

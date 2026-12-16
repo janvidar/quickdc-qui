@@ -9,6 +9,7 @@
 #include "notifier.h"
 
 #include "cornermask.h"
+#include "glyphs.h"
 #include "homeview.h"
 #include "hubsview.h"
 #include "nativewindow.h"
@@ -18,6 +19,7 @@
 #include "searchview.h"
 #include "settingsview.h"
 #include "setupview.h"
+#include "theme.h"
 #include "transfersview.h"
 
 #include <core/completed.h>
@@ -36,6 +38,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCloseEvent>
+#include <QSystemTrayIcon>
 #include <QMenu>
 #include <QMenuBar>
 
@@ -216,6 +220,18 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 
 	buildCommands(settings);
 
+	syncTray();
+	connect(m_config, &ConfigBridge::changed, this, [this](ConfigStore store, const QString& group, const QString&) {
+		if (store == ConfigStore::Application && group == Settings::groupOf(Settings::RunInBackground)) syncTray();
+	});
+
+#ifdef Q_OS_MACOS
+	/* A click on the Dock icon arrives as this, active already or not; it is how a closed window comes back. */
+	connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+		if (state == Qt::ApplicationActive && !isVisible() && !m_setup) present();
+	});
+#endif
+
 	connect(m_watch, &NetworkWatch::changed, m_drop, &DropBridge::noteNetworkChange);
 
 	connect(m_rail, &NavigationRail::currentIndexChanged,
@@ -351,6 +367,7 @@ void Qdc::MainWindow::buildCommands(View* settings)
 		{QKeySequence(QKeySequence::Quit), QKeySequence(Qt::CTRL | Qt::Key_Q)}, false);
 	quit->setMenuRole(QAction::QuitRole);
 	connect(quit, &QAction::triggered, qApp, &QApplication::quit, Qt::QueuedConnection);
+	m_quit = quit;
 
 #ifdef Q_OS_MACOS
 	/*
@@ -388,6 +405,84 @@ void Qdc::MainWindow::buildCommands(View* settings)
 #else
 	Q_UNUSED(destinations);
 #endif
+}
+
+bool Qdc::MainWindow::canLiveInBackground()
+{
+#ifdef Q_OS_MACOS
+	return true;
+#else
+	return QSystemTrayIcon::isSystemTrayAvailable();
+#endif
+}
+
+bool Qdc::MainWindow::livesInBackground() const
+{
+	return m_config->read(Settings::RunInBackground) && canLiveInBackground();
+}
+
+void Qdc::MainWindow::syncTray()
+{
+	const bool wanted = m_config->read(Settings::RunInBackground) && QSystemTrayIcon::isSystemTrayAvailable();
+
+	if (!wanted)
+	{
+		if (m_notifier) m_notifier->setTray(nullptr);
+		delete m_tray;
+		m_tray = nullptr;
+		return;
+	}
+
+	if (m_tray) return;
+
+	QIcon icon = QApplication::windowIcon();
+	if (icon.isNull()) icon = glyph_icon(Glyph::Hubs, theme().accent, devicePixelRatioF(), 32);
+
+	m_tray = new QSystemTrayIcon(icon, this);
+	m_tray->setObjectName(QStringLiteral("trayIcon"));
+	m_tray->setToolTip(QApplication::applicationName());
+
+	QMenu* menu = new QMenu(this);
+	QAction* show = menu->addAction(tr("Show QuickDC"));
+	connect(show, &QAction::triggered, this, [this] { present(); });
+	menu->addSeparator();
+	if (m_quit) menu->addAction(m_quit);
+	m_tray->setContextMenu(menu);
+
+	/* A click shows the window or puts it away; the menu is on the other button. */
+	connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+		if (reason != QSystemTrayIcon::Trigger && reason != QSystemTrayIcon::DoubleClick) return;
+		if (isVisible() && !isMinimized() && isActiveWindow()) hide();
+		else present();
+	});
+
+	m_tray->show();
+	if (m_notifier) m_notifier->setTray(m_tray);
+}
+
+void Qdc::MainWindow::closeEvent(QCloseEvent* event)
+{
+	if (!livesInBackground())
+	{
+		QMainWindow::closeEvent(event);
+		QMetaObject::invokeMethod(qApp, &QApplication::quit, Qt::QueuedConnection);
+		return;
+	}
+
+	event->ignore();
+	hide();
+
+	if (m_config->read(Settings::BackgroundExplained)) return;
+	m_config->write(Settings::BackgroundExplained, true);
+
+#ifdef Q_OS_MACOS
+	const QString where = tr("Click its icon in the Dock to bring it back.");
+#else
+	const QString where = tr("Click its icon in the tray to bring it back, or quit from there.");
+#endif
+	if (m_tray)
+		m_tray->showMessage(tr("QuickDC is still running"),
+			tr("It goes on sharing and downloading. %1").arg(where), QSystemTrayIcon::Information);
 }
 
 QList<QAction*> Qdc::MainWindow::commands() const
