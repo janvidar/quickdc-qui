@@ -36,6 +36,9 @@ struct HubListSource {
 	QString error;
 
 	bool fetching = false;
+
+	/** Why it is not fetched though it would be, such as Tor not yet connected; empty where it is not held. */
+	QString waiting;
 };
 
 /**

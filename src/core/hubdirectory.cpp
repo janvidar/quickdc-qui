@@ -48,6 +48,7 @@ QList<Qdc::HubListSource> copied(const Ev::HubListSources& told)
 		source.cached = one.cached;
 		source.error = QString::fromStdString(one.error);
 		source.fetching = one.fetching;
+		source.waiting = QString::fromStdString(one.waiting);
 		sources.append(source);
 	}
 

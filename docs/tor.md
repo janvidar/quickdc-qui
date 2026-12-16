@@ -247,7 +247,9 @@ take QuickDC down, and it can be started again.
   to the routes only at 100%; before that nothing connects ("Tor mode is on and
   Tor is not connected yet"), and hubs are asked again once it has. The hub
   directory and the update check wait for it rather than failing, and are made
-  as soon as it has connected (`webWaits()`).
+  as soon as it has connected (`webWaits()`). Meanwhile each list that would be
+  fetched says what it waits for (`HubListSource::waiting`), and so does the hub
+  browser's status line.
 - The onion service is made through the same Tor, as soon as its control port
   is open.
 - A Tor that exits or does not open its control port within 30 seconds is

@@ -421,7 +421,7 @@ void Qdc::Testing::announce(HubDirectory& directory, const QVector<HubListEntry>
 		listed.sources.push_back({one.url.toStdString(),
 		                          one.fetched.isValid() ? static_cast<uint64_t>(one.fetched.toSecsSinceEpoch()) : 0,
 		                          static_cast<uint64_t>(one.hubs), one.cached, one.fetching,
-		                          one.error.toStdString()});
+		                          one.error.toStdString(), one.waiting.toStdString()});
 	directory.take(listed);
 
 	QuickDC::Api::Events::HubDirectory merged;

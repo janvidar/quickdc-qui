@@ -628,6 +628,7 @@ void Qdc::HubBrowser::refreshStatus()
 	const QList<HubListSource> sources = m_directory->sources();
 
 	int failed = 0;
+	QString waiting;
 	QStringList detail;
 
 	for (const HubListSource& source : sources)
@@ -647,6 +648,13 @@ void Qdc::HubBrowser::refreshStatus()
 		if (source.fetching)
 		{
 			detail.append(tr("%1 — fetching").arg(where));
+			continue;
+		}
+
+		if (!source.waiting.isEmpty())
+		{
+			waiting = source.waiting;
+			detail.append(tr("%1 — waiting: %2").arg(where, RichText::displayText(source.waiting)));
 			continue;
 		}
 
@@ -670,6 +678,13 @@ void Qdc::HubBrowser::refreshStatus()
 	if (m_directory->isFetching())
 	{
 		m_status->setText(tr("Fetching the hub lists…"));
+		return;
+	}
+
+	/* Not a failure: they are fetched by themselves once it is over. */
+	if (!waiting.isEmpty() && m_directory->hubCount() == 0)
+	{
+		m_status->setText(tr("Waiting to fetch the hub lists: %1.").arg(RichText::displayText(waiting)));
 		return;
 	}
 
@@ -698,6 +713,7 @@ void Qdc::HubBrowser::refreshStatus()
 	if (updated.isValid()) parts.append(tr("updated %1").arg(format_when(updated)));
 
 	if (failed > 0) parts.append(tr("%n list(s) could not be fetched", nullptr, failed));
+	if (!waiting.isEmpty()) parts.append(tr("waiting to update: %1").arg(RichText::displayText(waiting)));
 
 	m_status->setText(parts.join(QStringLiteral(" · ")));
 }

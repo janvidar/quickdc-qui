@@ -79,6 +79,7 @@ private slots:
 	void theExplanationRowHasNoStar();
 
 	void theStatusLineDrawsWhatASourceSaidAsText();
+	void aListWaitingForTorSaysSo();
 	void aVisitedRowIsPlainWhereItsTooltipIsMarkup();
 	void theHeaderDrawsAHubsDescriptionAsText();
 	void aFinishedDownloadShowsItsWholePathAsText();
@@ -892,6 +893,31 @@ void TestHubList::theStatusLineDrawsWhatASourceSaidAsText()
 	QCOMPARE(lines.size(), 2);
 	QCOMPARE(lines.at(0), QStringLiteral("%1 — not fetched yet").arg(doctored));
 	QVERIFY2(lines.at(1).startsWith(plain), qPrintable(lines.at(1)));
+}
+
+/* Held back, a list is said to be waiting and for what, not to have failed - with hubs in hand or none. */
+void TestHubList::aListWaitingForTorSaysSo()
+{
+	Qdc::HubListSource held;
+	held.url = QStringLiteral("https://hublist.example.org/hublist.xml");
+	held.waiting = QStringLiteral("Tor is not connected yet");
+
+	Qdc::HubDirectory directory(nullptr);
+	Qdc::Testing::announce(directory, {}, {held});
+	Qdc::HubBrowser browser(&directory, nullptr, nullptr);
+	QLabel* status = browser.findChild<QLabel*>(QStringLiteral("mutedText"));
+	QVERIFY(status);
+	QCOMPARE(status->text(), QStringLiteral("Waiting to fetch the hub lists: Tor is not connected yet."));
+	QCOMPARE(asShown(status->toolTip()), QStringLiteral("%1 — waiting: Tor is not connected yet").arg(held.url));
+
+	Qdc::HubListEntry hub;
+	hub.name = QStringLiteral("Cached");
+	hub.address = QStringLiteral("adcs://cached.example.org:412");
+	held.hubs = 1;
+	held.fetched = QDateTime::currentDateTime();
+	Qdc::Testing::announce(directory, {hub}, {held});
+	QVERIFY2(status->text().endsWith(QStringLiteral("waiting to update: Tor is not connected yet")), qPrintable(status->text()));
+	QVERIFY2(!status->text().contains(QStringLiteral("could not")), qPrintable(status->text()));
 }
 
 void TestHubList::aVisitedRowIsPlainWhereItsTooltipIsMarkup()
