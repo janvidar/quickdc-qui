@@ -209,6 +209,14 @@ void TestHubList::forgetFavourites(Qdc::Favourites& kept)
 void TestHubList::visit(const QString& url)
 {
 	Qdc::HubBridge opened(m_thread, url);
+
+	/*
+	 * Waiting for the core to have recorded it, and published it, before the bridge is
+	 * made: a bridge made between the two learnt of the visit neither from latest() nor
+	 * from received(), which a slow Windows runner hit by chance and this hits always.
+	 */
+	QVERIFY2(Qdc::Testing::runOnCore(m_thread, [] { }), "the core did not get to the visit in 30 s");
+
 	Qdc::RecentHubs recent(m_thread);
 	QTRY_VERIFY(recent.contains(url));
 }

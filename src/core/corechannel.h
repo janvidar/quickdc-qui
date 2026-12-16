@@ -32,8 +32,12 @@ namespace Qdc {
  *
  * Its own object, and its own header that only the bridges include, so that the
  * protocol's types stay behind the bridge library and no view can name one.
- * received() is emitted on the core thread: a receiver on any other thread is
- * queued a copy, and one that is destroyed is disconnected by Qt.
+ * received() is emitted on the thread this object lives on, the one that draws:
+ * the core's thread queues each event once, to this object, which takes it in and
+ * then hands it on. So a bridge made at any moment either finds an event in
+ * latest() already or is connected in time to hear it - were received() emitted
+ * on the core thread, Qt would queue a copy only to those connected at that
+ * moment, and a bridge made before this object had taken it in would get neither.
  *
  * The settings are kept here rather than in each ConfigBridge so that there is
  * one copy, seeded from a snapshot the core takes as it starts and kept current
@@ -122,6 +126,9 @@ public:
 signals:
 	void received(const QuickDC::Api::Event& event);
 
+	/** An event of no hub on its way to received(); see deliver(). */
+	void arrived(const QuickDC::Api::Event& event, QPrivateSignal);
+
 	/** A hub's event on its way to route(); see deliver(). */
 	void hubReceived(const QuickDC::Api::Event& event, QPrivateSignal);
 
@@ -141,6 +148,7 @@ private:
 
 	void adoptSnapshot();
 	void absorb(const QuickDC::Api::Event& event);
+	void handOn(const QuickDC::Api::Event& event);
 	void dispatchToHub(const QuickDC::Api::Event& event);
 	Store& of(ConfigStore store);
 

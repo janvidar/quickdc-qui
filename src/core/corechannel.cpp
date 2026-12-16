@@ -31,8 +31,7 @@ Qdc::CoreChannel::CoreChannel(QObject* parent)
 {
 	qRegisterMetaType<QuickDC::Api::Event>();
 
-	/* First, so that every other receiver of an event finds the copy up to date. */
-	connect(this, &CoreChannel::received, this, &CoreChannel::absorb, Qt::QueuedConnection);
+	connect(this, &CoreChannel::arrived, this, &CoreChannel::handOn, Qt::QueuedConnection);
 	connect(this, &CoreChannel::hubReceived, this, &CoreChannel::dispatchToHub, Qt::QueuedConnection);
 }
 
@@ -41,7 +40,14 @@ void Qdc::CoreChannel::deliver(const QuickDC::Api::Event& event)
 	if (hubOf(event))
 		emit hubReceived(event, QPrivateSignal());
 	else
-		emit received(event);
+		emit arrived(event, QPrivateSignal());
+}
+
+void Qdc::CoreChannel::handOn(const QuickDC::Api::Event& event)
+{
+	/* First, so that every receiver of an event finds the copy up to date. */
+	absorb(event);
+	emit received(event);
 }
 
 std::optional<QuickDC::Api::HubHandle> Qdc::CoreChannel::hubOf(const QuickDC::Api::Event& event)
