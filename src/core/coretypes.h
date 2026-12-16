@@ -214,6 +214,8 @@ struct PeerPort {
 	int torProgress = 0;
 	QString torSummary;
 	QString torProblem;
+	/** Where it takes SOCKS connections once ready, host:port; empty before. */
+	QString torSocks;
 };
 
 /** The connection mode in force and what the core decided from it. */

@@ -286,6 +286,7 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 	port.torProgress = status->torProgress;
 	port.torSummary = QString::fromStdString(status->torSummary);
 	port.torProblem = QString::fromStdString(status->torProblem);
+	port.torSocks = QString::fromStdString(status->torSocks);
 	return port;
 }
 

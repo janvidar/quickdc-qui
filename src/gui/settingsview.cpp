@@ -623,7 +623,7 @@ void Qdc::SettingsView::applyConnectionMode()
 	else if (mode == NetworkMode::Tor)
 		m_modeHint->setText(m_builtInTor->isChecked()
 			? tr("Everything goes through Tor, which QuickDC runs itself; nothing connects until it has, and "
-			     "crash reports wait until you leave Tor mode. Your nickname and share still identify you.")
+			     "a crash is reported at the next start. Your nickname and share still identify you.")
 			: tr("Hubs, users, hub lists, updates and crash reports are all reached through Tor, "
 			     "which has to be running. If Tor cannot be reached, nothing connects. "
 			     "Your nickname and share still identify you to anyone who sees them."));

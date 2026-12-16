@@ -43,6 +43,10 @@ Qdc::Diagnostics::Diagnostics(ConfigBridge* config, QString version, QString cha
 			applyRoute();
 	});
 	connect(m_config, &ConfigBridge::connectionModeChanged, this, &Diagnostics::applyRoute);
+	connect(m_config, &ConfigBridge::peerPortChanged, this, [this] {
+		if (m_running) applyRoute();
+		else apply();
+	});
 }
 
 Qdc::Diagnostics::~Diagnostics()
@@ -86,7 +90,8 @@ void Qdc::Diagnostics::apply()
 {
 	if (!m_config) return;
 	const bool wanted = available() && m_config->read(Settings::DiagnosticsEnabled);
-	if (wanted && !m_running) start();
+	/* The handler takes its route once, and our own Tor's comes only as it connects: see currentRoute(). */
+	if (wanted && !m_running && !waitsForTor()) start();
 	else if (!wanted && m_running) stop(true);
 	else if (!wanted) QDir(databasePath()).removeRecursively();
 }
@@ -96,6 +101,18 @@ void Qdc::Diagnostics::startForTest()
 	if (!available()) return;
 	if (!m_running) start();
 	std::fprintf(stderr, "QuickDC: crash reports are kept in %s\n", qPrintable(databasePath()));
+}
+
+bool Qdc::Diagnostics::torMode() const
+{
+	/* The setting as well as the core's word, which may not have come yet at start. */
+	return m_config && (m_config->connectionMode().mode == NetworkMode::Tor
+		|| m_config->read(Settings::ConnectionMode) == QLatin1String("tor"));
+}
+
+bool Qdc::Diagnostics::waitsForTor() const
+{
+	return torMode() && m_config->read(Settings::BuiltInTor) && m_config->peerPort().torSocks.isEmpty();
 }
 
 #ifdef QUICKDC_QUI_CRASH_REPORTS
@@ -167,15 +184,17 @@ void Qdc::Diagnostics::start()
 	sentry_start_session(); /* sentry_close() ends it */
 }
 
+/*
+ * QuickDC's own Tor goes with a QuickDC that crashed, so a crash's report is not
+ * sent at once: the handler keeps it, and one started through the next run's Tor
+ * sends it. Nothing is reported before that Tor has connected.
+ */
 Qdc::CrashRoute Qdc::Diagnostics::currentRoute() const
 {
 	if (!m_config) return crashRoute(QString());
-	if (m_config->connectionMode().mode == NetworkMode::Tor)
-	{
-		/* QuickDC's own Tor has no port before it starts, and goes with a QuickDC that crashed: kept. */
-		if (m_config->read(Settings::BuiltInTor)) return CrashRoute{false, QString()};
-		return torCrashRoute(m_config->read(Settings::TorProxy));
-	}
+	if (torMode())
+		return torCrashRoute(m_config->read(Settings::BuiltInTor)
+			? m_config->peerPort().torSocks : m_config->read(Settings::TorProxy));
 	return crashRoute(m_config->read(Settings::WebProxy));
 }
 

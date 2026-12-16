@@ -60,6 +60,9 @@ private:
 	/** Allow sending while the route is still the handler's, and not otherwise. */
 	void applyRoute();
 	CrashRoute currentRoute() const;
+	bool torMode() const;
+	/** In Tor mode with our own Tor not yet connected, which has no port to give the handler. */
+	bool waitsForTor() const;
 
 	ConfigBridge* m_config;
 	QString m_version;

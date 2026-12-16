@@ -253,10 +253,17 @@ take QuickDC down, and it can be started again.
 - A Tor that exits or does not open its control port within 30 seconds is
   reported, and started again 10 seconds later. Leaving Tor mode stops it.
 - `CoreStatus` carries `tor` (off, starting, connecting, ready, failed),
-  `torProgress`, `torSummary` and `torProblem`, shown on the Connection page.
+  `torProgress`, `torSummary` and `torProblem`, shown on the Connection page, and
+  `torSocks` once ready.
 
-Crash reports are held while QuickDC's own Tor is used: its port is not known
-when the crash handler starts, and it exits with a QuickDC that crashed.
+Crash reports go through QuickDC's own Tor too, but not at once. The crash
+handler is a process of its own, given its proxy on its command line when it
+starts, and that Tor has no port before it connects and exits with a QuickDC
+that crashed. So reporting starts only once Tor is ready, through `socks5h://`
+and the port in `torSocks` (`src/app/diagnostics.cpp`); a crash's report is kept,
+and the next run's handler sends it once that run's Tor has connected. A crash
+before Tor connects is not reported, and a Tor that restarts with another port
+holds reports until the next start.
 
 **Tests.** `torprocess.tcc` runs `faketorprogram.cpp` in place of tor. That fake
 takes the same arguments, writes the same files and answers the same control
