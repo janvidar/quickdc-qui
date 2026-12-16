@@ -21,10 +21,12 @@
 #include <core/webproxy.h>
 #include <core/home.h>
 #include "autostart.h"
+#include "translations.h"
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLocale>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -1114,7 +1116,38 @@ QWidget* Qdc::SettingsView::buildAppearance()
 	themes->body()->addWidget(m_theme);
 	themes->body()->addWidget(makeHint(tr("Themes dropped in %1 are offered too.").arg(themeDirectory()), page));
 
-	stack(page)->addWidget(themes);
+	QVBoxLayout* column = stack(page);
+	column->addWidget(themes);
+
+	/* Offered only once there is something besides English to choose. */
+	const QStringList languages = Translations::available();
+	if (!languages.isEmpty())
+	{
+		QComboBox* language = new QComboBox(page);
+		language->setObjectName(QStringLiteral("language"));
+		language->addItem(tr("As the system's"), QString());
+		language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+		for (const QString& name : languages)
+		{
+			const QLocale locale(name);
+			QString native = locale.nativeLanguageName();
+			if (!native.isEmpty()) native[0] = native[0].toUpper();
+			language->addItem(native.isEmpty() ? name : native, name);
+		}
+
+		SettingsSection* speech = new SettingsSection(tr("Language"), page);
+		speech->body()->addWidget(language, 0, Qt::AlignLeft);
+		speech->body()->addWidget(makeHint(tr("Takes effect when QuickDC next starts."), page));
+		column->addWidget(speech);
+
+		m_loaders.push_back([this, language] {
+			const QSignalBlocker quiet(language);
+			language->setCurrentIndex(qMax(0, language->findData(m_config->read(S::Language))));
+		});
+		connect(language, &QComboBox::currentIndexChanged, this, [this, language] {
+			m_config->write(S::Language, language->currentData().toString());
+		});
+	}
 
 	connect(m_theme, &ThemePicker::chosen, this, [this](const QString& scheme) {
 		m_config->write(S::ThemeName, scheme);

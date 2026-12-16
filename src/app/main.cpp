@@ -11,6 +11,7 @@
 #include "diagnostics.h"
 #include <gui/mainwindow.h>
 #include <gui/theme.h>
+#include <gui/translations.h>
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -180,6 +181,9 @@ int main(int argc, char** argv)
 	 */
 	Qdc::applyTheme(Qdc::defaultTheme());
 
+	/* The system's language for anything said before there is a configuration to ask. */
+	Qdc::Translations::install(QString());
+
 	QCommandLineParser arguments;
 	arguments.setApplicationDescription(QApplication::translate("main", "A client for the Direct Connect file sharing networks."));
 	arguments.addHelpOption();
@@ -299,6 +303,9 @@ int main(int argc, char** argv)
 		Qdc::ConfigBridge config(&core);
 
 		Qdc::applyThemeChoice(config.read(Qdc::Settings::ThemeName));
+
+		if (const QString language = config.read(Qdc::Settings::Language); !language.isEmpty())
+			Qdc::Translations::install(language);
 	}
 
 	/* Does nothing unless QDC_THEME_WATCH is set; see watchThemes(). */

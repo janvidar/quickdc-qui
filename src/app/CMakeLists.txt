@@ -95,6 +95,58 @@ endif()
 
 target_link_libraries(quickdc-qui PRIVATE qdcgui)
 
+# ---------------------------------------------------------------------------
+# Translations
+#
+# translations/quickdc_<language>.ts, compiled and embedded under :/i18n with Qt's
+# own qtbase_<language>.qm beside each, for the buttons Qt draws itself - the
+# packages deploy none of Qt's. update_translations brings every .ts up to date
+# with the sources; translations/README.md says how to begin a new one.
+# ---------------------------------------------------------------------------
+find_package(Qt6 COMPONENTS LinguistTools QUIET)
+file(GLOB QUICKDC_QUI_TS_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/translations/quickdc_*.ts)
+
+if(Qt6LinguistTools_FOUND AND QUICKDC_QUI_TS_FILES)
+    get_target_property(gui_sources qdcgui SOURCES)
+    get_target_property(bridge_sources qdcbridge SOURCES)
+    list(TRANSFORM gui_sources PREPEND ${PROJECT_SOURCE_DIR}/src/gui/)
+    list(TRANSFORM bridge_sources PREPEND ${PROJECT_SOURCE_DIR}/src/core/)
+    list(FILTER gui_sources INCLUDE REGEX "\\.(cpp|h|mm)$")
+    list(FILTER bridge_sources INCLUDE REGEX "\\.(cpp|h)$")
+
+    qt_add_lupdate(quickdc-qui
+        TS_FILES ${QUICKDC_QUI_TS_FILES}
+        SOURCES ${gui_sources} ${bridge_sources}
+                ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp ${CMAKE_CURRENT_SOURCE_DIR}/diagnostics.cpp
+        LUPDATE_TARGET update_translations
+        OPTIONS -no-obsolete -locations none)
+    qt_add_lrelease(quickdc-qui
+        TS_FILES ${QUICKDC_QUI_TS_FILES}
+        QM_FILES_OUTPUT_VARIABLE quickdc_qm_files)
+
+    if(QT6_INSTALL_PREFIX AND QT6_INSTALL_TRANSLATIONS)
+        set(qt_translations ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS})
+    else()
+        get_filename_component(qt_translations "${Qt6_DIR}/../../../translations" ABSOLUTE)
+    endif()
+
+    set(qtbase_qm_files "")
+    foreach(ts IN LISTS QUICKDC_QUI_TS_FILES)
+        get_filename_component(name ${ts} NAME_WE)
+        string(REPLACE "quickdc_" "" language ${name})
+        set(qtbase ${qt_translations}/qtbase_${language}.qm)
+        if(EXISTS ${qtbase})
+            configure_file(${qtbase} ${CMAKE_CURRENT_BINARY_DIR}/qtbase_${language}.qm COPYONLY)
+            list(APPEND qtbase_qm_files ${CMAKE_CURRENT_BINARY_DIR}/qtbase_${language}.qm)
+        endif()
+    endforeach()
+
+    qt_add_resources(quickdc-qui "translations"
+        PREFIX /i18n
+        BASE ${CMAKE_CURRENT_BINARY_DIR}
+        FILES ${quickdc_qm_files} ${qtbase_qm_files})
+endif()
+
 # The handler goes beside the executable, where diagnostics.cpp looks for it: in
 # the bundle's Contents/MacOS on macOS, beside QuickDC.exe on Windows.
 if(QUICKDC_QUI_CRASH_REPORTS)

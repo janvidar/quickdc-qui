@@ -74,6 +74,9 @@ extern const Text   TorControlPassword;
 /** False from the first start until the setup is finished; see src/gui/setupview.h. */
 extern const Flag   SetupDone;
 
+/** The language spoken, as a locale name ("nb"); empty to follow the system's. */
+inline constexpr Text   Language          {"Interface", "Language", ""};
+
 /** The colour scheme by name; empty or "Automatic" to follow the desktop's light or dark. */
 inline constexpr Text   ThemeName         {"Interface", "Theme", ""};
 

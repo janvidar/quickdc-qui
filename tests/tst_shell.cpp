@@ -12,6 +12,7 @@
 #include <gui/about.h>
 #include <gui/activity.h>
 #include <gui/sleepinhibitor.h>
+#include <gui/translations.h>
 #include <gui/autostart.h>
 #include <gui/settingsview.h>
 #include <gui/homeview.h>
@@ -75,6 +76,7 @@ private slots:
 	void closingWithNothingMovingAsksNothing();
 	void movingStartsWithATransferAndStopsAfterIt();
 	void theComputerIsKeptAwakeOnlyWhileMoving();
+	void aLanguageIsSpokenWhereThereIsOne();
 
 private:
 	QTemporaryDir m_dir;
@@ -628,6 +630,26 @@ void TestShell::theComputerIsKeptAwakeOnlyWhileMoving()
 
 	Qdc::MainWindow window(m_thread);
 	QVERIFY(!window.keepingAwake());
+}
+
+void TestShell::aLanguageIsSpokenWhereThereIsOne()
+{
+#ifndef QDC_TEST_I18N
+	QSKIP("built without Qt's Linguist tools");
+#else
+	const QString directory = QStringLiteral(QDC_TEST_I18N);
+	QCOMPARE(Qdc::Translations::available(directory), QStringList{QStringLiteral("de")});
+
+	/* A region is spoken by its language; and English is English, whatever else there is. */
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("de_AT"), directory), QStringLiteral("de"));
+	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("Über QuickDC"));
+
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("en"), directory), QString());
+	QCOMPARE(Qdc::AboutDialog().windowTitle(), QStringLiteral("About QuickDC"));
+
+	QCOMPARE(Qdc::Translations::install(QStringLiteral("fi"), directory), QString());
+	QCOMPARE(Qdc::Translations::available(QStringLiteral(":/nothing-here")), QStringList());
+#endif
 }
 
 QTEST_MAIN(TestShell)

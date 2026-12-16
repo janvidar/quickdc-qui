@@ -15,6 +15,8 @@ add_library(qdcgui STATIC
     sleepinhibitor.cpp
     sleepinhibitor.h
     taskbar.h
+    translations.cpp
+    translations.h
     boardmodel.cpp
     boardmodel.h
     boardpane.cpp
