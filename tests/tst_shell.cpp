@@ -497,17 +497,20 @@ void TestShell::theWindowComesBackAsItWasLeft()
 	config.write(Qdc::Settings::WindowGeometry, QString());
 	QTRY_VERIFY(config.read(Qdc::Settings::WindowGeometry).isEmpty());
 
+	/* As small as it goes there: its least size is the fonts', which Windows' runner has none of. */
+	QSize left;
 	{
 		Qdc::MainWindow first(m_thread);
 		QCOMPARE(first.size(), QSize(1100, 720));
 		first.show();
 		first.resize(640, 480);
-		QTRY_COMPARE(first.size(), QSize(640, 480));
+		QTRY_VERIFY(first.width() < 1100 && first.height() < 720);
+		left = first.size();
 	}
 
 	{
 		Qdc::MainWindow second(m_thread);
-		QCOMPARE(second.size(), QSize(640, 480));
+		QCOMPARE(second.size(), left);
 	}
 
 	/* What cannot be read is the first start's size, not a broken window. */
