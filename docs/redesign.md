@@ -445,7 +445,7 @@ containers doing NAT with nftables, qdc in each client container.
     no interface that is up holds a global address (`hostHasGlobalIPv6()`:
     link-local and the unique-local one a VPN overlay hands out do not
     count); the error line, a duplicate of the debug one, is gone.
-  Pushed to gitea; the redesign clone is deleted. 1300 green.
+  Pushed; the redesign clone is deleted. 1300 green.
 - 2026-11-24: passwords no longer pinned per hub. The migration unpinned the
   copies already made, but two paths still made new ones: NMDC wrote an empty
   password into the hub's group when the hub refused one - and an empty value

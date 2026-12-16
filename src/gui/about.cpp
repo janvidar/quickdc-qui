@@ -22,7 +22,7 @@
 
 namespace {
 
-const QString HOMEPAGE = QStringLiteral(QUICKDC_QUI_HOMEPAGE);
+const QString SOURCE = QStringLiteral(QUICKDC_QUI_SOURCE);
 const QString BUGTRACKER = QStringLiteral(QUICKDC_QUI_BUGTRACKER);
 
 QString channel()
@@ -98,7 +98,7 @@ Qdc::AboutDialog::AboutDialog(QWidget* parent)
 	licence->setOpenExternalLinks(true);
 
 	QLabel* links = new QLabel(tr("<a href=\"%1\">Website and source</a> · <a href=\"%2\">Report a problem</a>")
-		.arg(HOMEPAGE.toHtmlEscaped(), BUGTRACKER.toHtmlEscaped()), this);
+		.arg(SOURCE.toHtmlEscaped(), BUGTRACKER.toHtmlEscaped()), this);
 	links->setObjectName(QStringLiteral("aboutLinks"));
 	links->setOpenExternalLinks(true);
 

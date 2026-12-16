@@ -134,9 +134,8 @@ A crontab line is the whole mechanism:
 `--no-install` because a cron job has no business replacing whatever you have
 installed, and `--pristine` because of the working-tree point above.
 
-If this ever moves to CI, the workflow belongs at `.github/workflows/` - which
-is the path the core's own `ci.yml` uses precisely because Gitea Actions reads
-it as well as GitHub does, so one file serves both remotes. It would check out
+If this ever moves to CI, the workflow belongs at `.github/workflows/`, beside
+the superproject's own `ci.yml`. It would check out
 recursively, `apt-get install flatpak-builder`, cache `.flatpak-builder/ccache`
 rather than the runtime, and call this same script.
 

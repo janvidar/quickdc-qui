@@ -165,7 +165,7 @@ target_link_libraries(qdcgui
         Qt6::Widgets)
 
 target_compile_definitions(qdcgui PRIVATE
-    QUICKDC_QUI_HOMEPAGE="${QUICKDC_QUI_HOMEPAGE}"
+    QUICKDC_QUI_SOURCE="${QUICKDC_QUI_SOURCE}"
     QUICKDC_QUI_BUGTRACKER="${QUICKDC_QUI_BUGTRACKER}")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

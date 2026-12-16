@@ -74,10 +74,12 @@ include(GNUInstallDirs)
 set(QUICKDC_QUI_APP_ID "org.extatic.QuickDC" CACHE STRING
     "Reverse-DNS application identifier")
 
-# Where the About dialog and the AppStream metainfo send people, from one place.
-# The repository stands in as the homepage until there is a project site.
-set(QUICKDC_QUI_HOMEPAGE "https://gitea.extatic.org/janvidar/quickdc-qui")
-set(QUICKDC_QUI_BUGTRACKER "${QUICKDC_QUI_HOMEPAGE}/issues")
+# Where the About dialog, the installers and the AppStream metainfo send people,
+# from one place. The About dialog links the source rather than the website while
+# the website has nothing on it.
+set(QUICKDC_QUI_WEBSITE "https://www.quickdc.org")
+set(QUICKDC_QUI_SOURCE "https://github.com/janvidar/quickdc-qui")
+set(QUICKDC_QUI_BUGTRACKER "${QUICKDC_QUI_SOURCE}/issues")
 
 # Desktop integration is a Linux notion. macOS has the bundle built beside it in
 # src/app, and Windows wants none of this, so neither installs anything unless

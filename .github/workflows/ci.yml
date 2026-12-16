@@ -2,9 +2,8 @@
 ## Continuous integration for quickdc-qui: the GUI over the core, with every
 ## submodule at the commit the superproject pins.
 ##
-## Runs on the public GitHub mirror; Gitea reads .github/workflows too. The
-## submodule URLs are relative, so a recursive checkout fetches the mirrors
-## beside this repository.
+## Runs on GitHub. The submodule URLs are relative, so a recursive checkout
+## fetches the repositories beside this one.
 ##
 ## Windows builds with MSVC and has to pass like the others; qdc and the podman
 ## net tests are not built there (docs/distribution.md, phase 2).

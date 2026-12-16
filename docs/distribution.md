@@ -12,17 +12,17 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 | macOS package | `QuickDC.app` in a DMG (`packaging/macos/build.sh`). |
 | Windows package | An Inno Setup installer around a `windeployqt` tree (Qt, OpenSSL, the MSVC runtime). |
 | Signing | None for now. Every signing step is written but runs only when its secrets exist: Developer ID + notarisation on macOS, Azure Trusted Signing or an OV certificate on Windows. |
-| CI host | GitHub Actions on a public push-mirror of all five repositories. Gitea stays the source of truth. |
+| CI host | GitHub Actions, on the public repositories of all five. |
 | Cadence | A tag `vX.Y.Z` builds a release; master builds a nightly once a day when it changed. |
 | Downloads | `download.quickdc.org`, pushed by CI over SSH to a deploy user confined to one directory (`rrsync`). |
 | Updates | An updater of our own in the core, fully silent, the channel fixed by the package, a signed feed, an off switch in Settings. |
 | Crash reports | Crashpad on all three platforms, uploading to `quickdc-crashd` at `crash.quickdc.org`: a receiver of our own that writes plain files, with no database, web interface or third-party service. Debug symbols are uploaded by CI and read offline by `quickdc-crashreport`. |
 | Diagnostics | Crashes, non-fatal errors (assertions, failed checks, failed updates) and an anonymous daily usage ping. All of it only after a single opt-in at first run. |
 
-## CI on the mirror
+## CI
 
-- **Mirror:** Gitea push-mirrors `quickdc-qui`, `quickdc`, `samurai`, `libdrop-cpp` and `exotic` to public GitHub repositories. `.gitmodules` moves to relative URLs (`../quickdc.git`), so one file resolves on both hosts.
-- **Workflows:** the submodules keep their `.github/workflows/ci.yml`, since both Gitea and GitHub read that path. The superproject gets its own, with these jobs:
+- **Repositories:** `quickdc-qui`, `quickdc`, `samurai`, `libdrop-cpp` and `exotic` are public on GitHub. `.gitmodules` uses relative URLs (`../quickdc.git`), so a recursive clone finds the submodules beside the superproject.
+- **Workflows:** each submodule keeps its own `.github/workflows/ci.yml`. The superproject gets its own, with these jobs:
   - `build` on ubuntu, macos and windows: configure, build, and run ctest without the `net` label. GUI tests run offscreen.
   - `sanitizers` on ubuntu (ASan/UBSan/LSan), as in the submodules.
   - `net` on ubuntu: the rootless-podman suite (`ctest -L net`). It runs nightly rather than per push, because it takes minutes and needs podman.
@@ -260,9 +260,8 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   as a plain disconnect, so NAT traversal gave up on macOS instead of dialling
   again; a proxy hanging up mid-handshake read as a reset; the settings page
   dropped a quick switch back to the previous mode; qdc's free ports were neither
-  claimed nor kept out of the ephemeral range on macOS. Left for the user: Gitea
-  push mirrors (each needs a GitHub token), and whether to publish `drop` so the
-  CI net job gets dropd. Known flake: samurai's socks5 hang-up test, seen once on
+  claimed nor kept out of the ephemeral range on macOS. Left for the user: whether
+  to publish `drop` so the CI net job gets dropd. Known flake: samurai's socks5 hang-up test, seen once on
   macOS under the superproject's parallel ctest.
 - 2026-11-27, phase 2: Windows builds with MSVC and runs the whole suite (1516 tests,
   qdc and its scenarios included, through Git's sh) green as a required job; samurai

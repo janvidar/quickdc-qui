@@ -65,9 +65,9 @@
       The repository stands in as the homepage: AppStream refuses to validate
       without one, and there is no project site to point at yet.
   -->
-  <url type="homepage">@QUICKDC_QUI_HOMEPAGE@</url>
+  <url type="homepage">@QUICKDC_QUI_WEBSITE@</url>
   <url type="bugtracker">@QUICKDC_QUI_BUGTRACKER@</url>
-  <url type="vcs-browser">@QUICKDC_QUI_HOMEPAGE@</url>
+  <url type="vcs-browser">@QUICKDC_QUI_SOURCE@</url>
 
   <!--
       A public network: the chat is other people's, and so is whatever they have
