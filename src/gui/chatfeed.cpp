@@ -53,6 +53,9 @@ constexpr int IDLE_AFTER_MS = 2000;
  */
 const QString USER_SCHEME = QStringLiteral("qdc-user:");
 
+/* What a folded row's "see more" is linked to: like USER_SCHEME, found and never followed out. */
+const QString EXPAND_SCHEME = QStringLiteral("qdc-expand:");
+
 /**
  * A stable colour for a nickname.
  *
@@ -102,7 +105,8 @@ class Qdc::ChatDelegate::Layout {
 public:
 	Layout(const ChatMessage& message, int width, const QFont& font,
 	       const QPalette& palette, bool darkBackground,
-	       const std::function<RichText::LocalMedia(const QString&)>& media)
+	       const std::function<RichText::LocalMedia(const QString&)>& media,
+	       bool folded = false, int more = 0)
 	{
 		document.setDefaultFont(font);
 		document.setDocumentMargin(0.0);
@@ -224,6 +228,40 @@ public:
 		}
 
 		options.indent = static_cast<int>(qRound(indent));
+
+		/* Somebody not to be bothered by: still said, but quieter than everyone else. */
+		const QColor muted = theme().contentMuted;
+		if (message.suppressed) options.body = muted;
+
+		/*
+		 * Folded to its first words and a link to the rest - and to however many more
+		 * lines of theirs followed it. Plain text whatever the line was, since its
+		 * formatting, pictures included, is what folding it is meant to keep out of the way.
+		 */
+		if (folded)
+		{
+			const QString see = more > 0
+				? (more == 1 ? QObject::tr("see more, 1 more message")
+				             : QObject::tr("see more, %1 more messages").arg(more))
+				: QObject::tr("see more");
+
+			/* As much of the first line as fits beside the link, so that it is one line. */
+			const QString plain = message.richText ? RichText::toPlainText(message.text) : message.text;
+			const QString first = RichText::displayText(plain.trimmed().section(QLatin1Char('\n'), 0, 0).simplified());
+			const QFontMetricsF metrics(font);
+			const qreal room = width - options.indent - metrics.horizontalAdvance(QStringLiteral(" (%1)  ").arg(see));
+			QString fits = metrics.elidedText(first, Qt::ElideRight, qMax<qreal>(room, metrics.averageCharWidth() * 8));
+			if (fits == first && plain.trimmed().contains(QLatin1Char('\n'))) fits += QStringLiteral("\u2026");
+			const QString shown = fits.toHtmlEscaped();
+			const QString link = QStringLiteral("<a href=\"%1\" style=\"color:%2\">(%3)</a>")
+				.arg(EXPAND_SCHEME, palette.color(QPalette::Link).name(), see.toHtmlEscaped());
+
+			document.setHtml(QStringLiteral("<div style=\"margin-left:%1px; text-indent:-%1px;\">%2"
+			                                "<span style=\"color:%3\">%4</span> %5</div>")
+				.arg(options.indent).arg(options.prefix, muted.name(), shown, link));
+			document.setTextWidth(width);
+			return;
+		}
 
 		/*
 		 * A picture gets the text column, and no more height than a message can carry
@@ -391,6 +429,11 @@ void Qdc::ChatDelegate::setMediaResolver(
 	invalidateLayout();
 }
 
+void Qdc::ChatDelegate::invalidateRow(int row)
+{
+	delete m_cache.take(row);
+}
+
 void Qdc::ChatDelegate::invalidateLayout()
 {
 	qDeleteAll(m_cache);
@@ -421,7 +464,9 @@ const Qdc::ChatDelegate::Layout& Qdc::ChatDelegate::layoutFor(
 	const QColor background = option.palette.color(QPalette::Base);
 	const bool dark = background.lightness() < 128;
 
-	Layout* layout = new Layout(message, width, option.font, option.palette, dark, m_media);
+	Layout* layout = new Layout(message, width, option.font, option.palette, dark, m_media,
+	                            index.data(ChatModel::FoldedRole).toBool(),
+	                            index.data(ChatModel::MoreRole).toInt());
 	m_cache.insert(index.row(), layout);
 
 	for (int n = 0; n < layout->movies.size(); ++n)
@@ -810,6 +855,24 @@ void Qdc::ChatFeed::setModel(QAbstractItemModel* model)
 	        this, &ChatFeed::onRowsInserted);
 
 	/*
+	 * Rows put in among others - a folded row opened - renumber those after them, and
+	 * the delegate's layouts are kept by number; and a row whose line changed in place
+	 * - one more folded into it - is laid out again.
+	 */
+	connect(model, &QAbstractItemModel::rowsInserted, this, [this, model](const QModelIndex&, int, int last) {
+		if (last < model->rowCount() - 1)
+		{
+			m_delegate->invalidateLayout();
+			scheduleDelayedItemsLayout();
+			clearSelection();
+		}
+	});
+	connect(model, &QAbstractItemModel::dataChanged, this, [this](const QModelIndex& from, const QModelIndex& to) {
+		for (int row = from.row(); row <= to.row(); ++row) m_delegate->invalidateRow(row);
+		scheduleDelayedItemsLayout();
+	});
+
+	/*
 	 * The delegate caches a laid out row against its row number, and trimming the
 	 * backlog renumbers every row after the one that went - so without this the feed
 	 * would go on measuring and painting each row with the layout of another.
@@ -1020,6 +1083,8 @@ void Qdc::ChatFeed::mouseMoveEvent(QMouseEvent* event)
 	 */
 	if (anchor.isEmpty() || anchor.startsWith(USER_SCHEME))
 		viewport()->setCursor(Qt::IBeamCursor);
+	else if (anchor.startsWith(EXPAND_SCHEME))
+		viewport()->setCursor(Qt::PointingHandCursor);
 	else
 		viewport()->setCursor(Qt::PointingHandCursor);
 }
@@ -1060,6 +1125,13 @@ void Qdc::ChatFeed::mouseReleaseEvent(QMouseEvent* event)
 
 	/* Released somewhere else, so this was a drag and not a click on the link. */
 	if (anchorAt(event->position().toPoint()) != anchor) return;
+
+	if (anchor.startsWith(EXPAND_SCHEME))
+	{
+		const QModelIndex at = indexAt(event->position().toPoint());
+		if (ChatModel* lines = qobject_cast<ChatModel*>(model()); lines && at.isValid()) lines->expand(at.row());
+		return;
+	}
 
 	const QUrl url(anchor, QUrl::StrictMode);
 

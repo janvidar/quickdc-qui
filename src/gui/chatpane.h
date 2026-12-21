@@ -26,6 +26,7 @@ class Composer;
 class ConnectionBar;
 class HubBridge;
 class HubHeader;
+class SuppressedUsers;
 
 /**
  * What a hub conversation and a private one have in common: a header, a feed of
@@ -129,6 +130,11 @@ signals:
 	/** Files were dropped into this conversation's box; see Composer::filesDropped(). */
 	void filesDropped(const QStringList& paths);
 
+public:
+	/** Who not to be notified about, which the user menu here can change. May be null. */
+	void setSuppressedUsers(SuppressedUsers* suppressed) { m_suppressed = suppressed; }
+	SuppressedUsers* suppressedUsers() const { return m_suppressed; }
+
 protected:
 	/**
 	 * Where the composer's text goes. Called with non-empty, trimmed text.
@@ -175,6 +181,7 @@ protected:
 	void showEvent(QShowEvent* event) override;
 
 private:
+	SuppressedUsers* m_suppressed = nullptr;
 	HubBridge* m_hub;
 	HubHeader* m_header;
 	QTabWidget* m_tabs;

@@ -29,6 +29,8 @@ class QTreeWidgetItem;
 
 namespace Qdc {
 
+class SuppressedUsers;
+
 class BoardBridge;
 class BoardPane;
 class ChatPane;
@@ -82,6 +84,9 @@ public:
 	         ConfigBridge* config, Completed* completed = nullptr,
 	         QWidget* parent = nullptr);
 	~HubsView() override;
+
+	/** Who not to be notified about; null without a configuration. Settings shows the same list. */
+	SuppressedUsers* suppressedUsers() const;
 
 	QString title() const override;
 	Glyph glyph() const override;
@@ -490,6 +495,9 @@ private:
 	/** The nickname this client goes by on a hub: its own for that hub, or the general one. */
 	QString nicknameOn(const Entry& entry) const;
 
+	/** Whether a line is one this client said there, by the name it goes by. */
+	bool isOwnLine(const Entry& entry, const ChatMessage& message) const;
+
 	/** Whether 'pane' is in front of somebody right now. */
 	bool beingLookedAt(const QWidget* pane) const;
 
@@ -554,6 +562,7 @@ private:
 	    conversation - and at construction, because it also answers "is this picture
 	    already ours", which is asked long before anything is attached. */
 	MediaBridge* m_media = nullptr;
+	SuppressedUsers* m_suppressed = nullptr;
 
 	/* See reloadDownloadDirectory(). */
 	QString m_downloadDir;

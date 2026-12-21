@@ -4,6 +4,7 @@
 
 #include <core/boardbridge.h>
 #include <core/configbridge.h>
+#include <core/suppressed.h>
 #include <core/mediabridge.h>
 #include <core/corethread.h>
 #include <core/favourites.h>
@@ -199,6 +200,9 @@ private slots:
 	void markingABoardReadFromItsRowClearsTheCount();
 	void theBoardsOpenOnAHubComeBackWithIt();
 	void aConversationPutBackIsQuietWhenTheyArrive();
+	void aSuppressedPersonNeverNotifies();
+	void aSuppressedMonologueFoldsToOneRowThatOpens();
+	void theSuppressedAreKept();
 	void aHubRowOffersOnlyItsSettings();
 	void aHubsOwnChoicesAreSavedFromItsSettings();
 	void closingAHubLeavesNoBoardRowBehind();
@@ -4488,6 +4492,159 @@ void TestHubs::aHubsOwnChoicesAreSavedFromItsSettings()
 	serve->setCurrentIndex(0);
 	save->click();
 	QTRY_VERIFY(!config.contains(ConfigStore::Session, url, serveKey));
+}
+
+namespace {
+
+Qdc::ChatMessage lineFrom(const Qdc::UserInfo& who, const QString& text, bool privately = false)
+{
+	Qdc::ChatMessage line;
+	line.from = who;
+	line.text = text;
+	line.privateMessage = privately;
+	if (privately) line.context = who.id;
+	return line;
+}
+
+}
+
+/* Somebody suppressed is shown, and nothing more: no alert, private or by name, and nothing unread. */
+void TestHubs::aSuppressedPersonNeverNotifies()
+{
+	Qdc::ConfigBridge config(m_thread);
+	const QString nickname = config.read(Qdc::Settings::Nickname);
+	config.write(Qdc::Settings::Nickname, QStringLiteral("bob"));
+
+	{
+		Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+		QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.51:412")));
+		Qdc::HubBridge* bridge = hubs.currentPane()->hub();
+		logIn(bridge);
+
+		const Qdc::UserInfo alice = adcUser(QStringLiteral("AAAB"), QStringLiteral("alice"), QStringLiteral("CID-ALICE"));
+		emit bridge->userUpdated(alice);
+		QVERIFY(hubs.suppressedUsers());
+		hubs.suppressedUsers()->add(alice);
+
+		QSignalSpy told(&hubs, &Qdc::HubsView::noteworthy);
+		const int before = hubs.badgeCount();
+
+		emit bridge->chatReceived(lineFrom(alice, QStringLiteral("psst"), true));
+		emit bridge->chatReceived(lineFrom(alice, QStringLiteral("bob, look"), false));
+		QCOMPARE(told.size(), 0);
+		QCOMPARE(hubs.badgeCount(), before);
+
+		Qdc::DmPane* dm = hubs.findChild<Qdc::DmPane*>();
+		QVERIFY(dm);
+		QCOMPARE(dm->unreadCount(), 0);
+
+		/* Taken off the list, they are heard again. */
+		hubs.suppressedUsers()->remove(Qdc::SuppressedUsers::key(alice));
+		emit bridge->chatReceived(lineFrom(alice, QStringLiteral("bob, again"), false));
+		QCOMPARE(told.size(), 1);
+		hubs.suppressedUsers()->remove(Qdc::SuppressedUsers::key(alice));
+	}
+
+	config.write(Qdc::Settings::Nickname, nickname);
+}
+
+/*
+ * A long line of theirs is one line with a "see more", and a run of theirs is one row
+ * saying how many it holds; anybody else speaking ends the run. Clicking opens it.
+ */
+void TestHubs::aSuppressedMonologueFoldsToOneRowThatOpens()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	hubs.resize(900, 600);
+	hubs.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&hubs));
+
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.52:412")));
+	Qdc::ChatPane* pane = hubs.currentPane();
+	Qdc::HubBridge* bridge = pane->hub();
+	logIn(bridge);
+
+	const Qdc::UserInfo alice = adcUser(QStringLiteral("AAAB"), QStringLiteral("alice"), QStringLiteral("CID-ALICE2"));
+	const Qdc::UserInfo carol = adcUser(QStringLiteral("AAAC"), QStringLiteral("carol"), QStringLiteral("CID-CAROL"));
+	hubs.suppressedUsers()->add(alice);
+
+	Qdc::ChatFeed* feed = pane->findChild<Qdc::ChatFeed*>();
+	Qdc::ChatModel* lines = qobject_cast<Qdc::ChatModel*>(feed->model());
+	QVERIFY(lines);
+	const int start = lines->rowCount();
+
+	const QString longLine = QStringLiteral("On the matter of ") + QString(300, QLatin1Char('x'));
+	emit bridge->chatReceived(lineFrom(alice, longLine));
+	emit bridge->chatReceived(lineFrom(alice, QStringLiteral("and another thing")));
+	emit bridge->chatReceived(lineFrom(alice, QStringLiteral("line one\nline two")));
+	QCOMPARE(lines->rowCount(), start + 1);
+
+	const QModelIndex folded = lines->index(start);
+	QVERIFY(folded.data(Qdc::ChatModel::FoldedRole).toBool());
+	QCOMPARE(folded.data(Qdc::ChatModel::MoreRole).toInt(), 2);
+
+	/* Somebody else ends the run; a short line of theirs alone is not folded. */
+	emit bridge->chatReceived(lineFrom(carol, QStringLiteral("hello")));
+	emit bridge->chatReceived(lineFrom(alice, QStringLiteral("short")));
+	QCOMPARE(lines->rowCount(), start + 3);
+	QVERIFY(!lines->index(start + 2).data(Qdc::ChatModel::FoldedRole).toBool());
+	QVERIFY(lines->at(start + 2).suppressed);
+	QVERIFY(!lines->at(start + 1).suppressed);
+
+	/* Folded to one line, which says how many more there are. */
+	feed->scrollTo(folded);
+	QTest::qWait(50);
+	const QRect rect = feed->visualRect(folded);
+	QVERIFY2(rect.height() < 3 * feed->fontMetrics().lineSpacing(), qPrintable(QStringLiteral("%1 high, %2 wide, line %3").arg(rect.height()).arg(rect.width()).arg(feed->fontMetrics().lineSpacing())));
+
+	QPoint link;
+	for (int x = rect.left(); x < rect.right() && link.isNull(); x += 3)
+		for (int y = rect.top() + 1; y < rect.bottom() && link.isNull(); y += 3)
+			if (feed->anchorAt(QPoint(x, y)).startsWith(QStringLiteral("qdc-expand:"))) link = QPoint(x, y);
+	QVERIFY2(!link.isNull(), "no see more on the folded row");
+
+	QTest::mouseClick(feed->viewport(), Qt::LeftButton, {}, link);
+	QCOMPARE(lines->rowCount(), start + 5);
+	QVERIFY(!lines->index(start).data(Qdc::ChatModel::FoldedRole).toBool());
+	QCOMPARE(lines->at(start).text, longLine);
+	QCOMPARE(lines->at(start + 1).text, QStringLiteral("and another thing"));
+	QCOMPARE(lines->at(start + 2).text, QStringLiteral("line one\nline two"));
+	QVERIFY(!lines->index(start + 2).data(Qdc::ChatModel::FoldedRole).toBool());
+	QCOMPARE(lines->at(start + 3).from.nick, QStringLiteral("carol"));
+
+	/* After an opened run, a new one starts folded again. */
+	emit bridge->chatReceived(lineFrom(alice, longLine));
+	QVERIFY(lines->index(lines->rowCount() - 1).data(Qdc::ChatModel::FoldedRole).toBool());
+
+	hubs.suppressedUsers()->remove(Qdc::SuppressedUsers::key(alice));
+}
+
+/* The list is stored, by lasting id, and read back. */
+void TestHubs::theSuppressedAreKept()
+{
+	Qdc::ConfigBridge config(m_thread);
+	const Qdc::UserInfo dave = adcUser(QStringLiteral("AAAD"), QStringLiteral("dave"), QStringLiteral("CID-DAVE"));
+	const Qdc::UserInfo erin = adcUser(QStringLiteral("AAAE"), QStringLiteral("erin"), QString());
+	{
+		Qdc::SuppressedUsers list(&config);
+		list.add(dave);
+		list.add(erin);
+		list.add(dave);
+		QCOMPARE(list.entries().size(), 2);
+	}
+
+	Qdc::SuppressedUsers again(&config);
+	QCOMPARE(again.entries().size(), 2);
+	QCOMPARE(again.entries().at(0).key, QStringLiteral("CID-DAVE"));
+	QCOMPARE(again.entries().at(0).nick, QStringLiteral("dave"));
+	QVERIFY(again.contains(adcUser(QStringLiteral("AAAX"), QStringLiteral("dave-renamed"), QStringLiteral("CID-DAVE"))));
+	QVERIFY(again.contains(erin));
+
+	again.remove(QStringLiteral("CID-DAVE"));
+	again.remove(QStringLiteral("erin"));
+	QCOMPARE(Qdc::SuppressedUsers(&config).entries().size(), 0);
+	QCOMPARE(config.getNumber(Qdc::ConfigStore::Application, QStringLiteral("Suppressed users"), QStringLiteral("Total")), 0);
 }
 
 void TestHubs::closingAHubLeavesNoBoardRowBehind()

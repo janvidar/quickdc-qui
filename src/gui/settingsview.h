@@ -38,6 +38,7 @@ class ThemePicker;
 
 class ConfigBridge;
 class HubDirectory;
+class SuppressedUsers;
 struct PeerPort;
 class ReachabilityPanel;
 class UpdateBridge;
@@ -63,6 +64,9 @@ public:
 
 	/** The public hub lists shown on the Connection page are this one's. */
 	void setHubDirectory(HubDirectory* directory);
+
+	/** The people not to be notified about, listed on the Notifications page to be removed. */
+	void setSuppressedUsers(SuppressedUsers* suppressed);
 
 	/** What the Updates page checks with and reports on; none leaves it without. */
 	void setUpdates(UpdateBridge* updates);
@@ -168,6 +172,12 @@ private:
 	QListWidget* m_hubLists = nullptr;
 	QLineEdit* m_hubListUrl = nullptr;
 	QPushButton* m_hubListRemove = nullptr;
+
+	SuppressedUsers* m_suppressed = nullptr;
+	QListWidget* m_suppressedList = nullptr;
+	QPushButton* m_suppressedRemove = nullptr;
+	QLabel* m_suppressedNone = nullptr;
+	void showSuppressed();
 	void showHubLists();
 	QWidget* buildHubLists(QWidget* page);
 	void showListing(const PeerPort& port);

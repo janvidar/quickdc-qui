@@ -23,6 +23,7 @@
 #include <core/favourites.h>
 #include <core/transferbridge.h>
 #include <core/hubbridge.h>
+#include <core/suppressed.h>
 #include <core/mediabridge.h>
 #include <core/home.h>
 
@@ -327,6 +328,7 @@ Qdc::HubsView::HubsView(CoreThread* thread, Favourites* favourites,
 	 * message that the file is already on this disk.
 	 */
 	m_media = new MediaBridge(m_thread, m_config, this);
+	if (m_config) m_suppressed = new SuppressedUsers(m_config, this);
 
 	reloadDownloadDirectory();
 
@@ -563,6 +565,7 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 	Entry* entry = new Entry;
 	entry->bridge = bridge;
 	entry->pane = new HubPane(bridge, m_config);
+	entry->pane->setSuppressedUsers(m_suppressed);
 
 	entry->item = new QTreeWidgetItem(m_tree);
 	entry->item->setData(NameColumn, KindRole, QVariant::fromValue(RowKind::Hub));
@@ -1050,12 +1053,21 @@ void Qdc::HubsView::showAdjacent(int step)
 	m_tree->setCurrentItem(row);
 }
 
-void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
+void Qdc::HubsView::route(Entry& entry, const ChatMessage& arrived)
 {
+	/*
+	 * Somebody not to be bothered by is shown, quieter and folded, and nothing more:
+	 * no alert, and nothing unread. One's own lines are never theirs, whoever one is.
+	 */
+	ChatMessage message = arrived;
+	message.suppressed = m_suppressed && message.fromHub.isEmpty() && m_suppressed->contains(message.from)
+		&& !isOwnLine(entry, message);
+	const bool counts = !message.suppressed;
+
 	if (!message.privateMessage)
 	{
-		entry.pane->post(message);
-		considerLine(entry, message, entry.pane);
+		entry.pane->post(message, counts);
+		if (counts) considerLine(entry, message, entry.pane);
 		return;
 	}
 
@@ -1069,7 +1081,7 @@ void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
 
 	if (context.isEmpty())
 	{
-		entry.pane->post(message);
+		entry.pane->post(message, counts);
 		return;
 	}
 
@@ -1103,8 +1115,19 @@ void Qdc::HubsView::route(Entry& entry, const ChatMessage& message)
 
 	if (!pane) return;
 
-	pane->post(message);
-	considerLine(entry, message, pane);
+	pane->post(message, counts);
+	if (counts) considerLine(entry, message, pane);
+}
+
+bool Qdc::HubsView::isOwnLine(const Entry& entry, const ChatMessage& message) const
+{
+	const QString me = nicknameOn(entry);
+	return !me.isEmpty() && message.from.nick.compare(me, Qt::CaseInsensitive) == 0;
+}
+
+Qdc::SuppressedUsers* Qdc::HubsView::suppressedUsers() const
+{
+	return m_suppressed;
 }
 
 QString Qdc::HubsView::nicknameOn(const Entry& entry) const
@@ -1208,6 +1231,7 @@ Qdc::DmPane* Qdc::HubsView::openDm(Entry& entry, const UserInfo& user)
 	}
 
 	DmPane* pane = new DmPane(entry.bridge, user, m_filelists);
+	pane->setSuppressedUsers(m_suppressed);
 
 	/*
 	 * A file chosen in the browser goes into the download queue with the TTH the
@@ -2438,6 +2462,7 @@ void Qdc::HubsView::showDmMenu(QTreeWidgetItem* item, const QPoint& globalPos)
 	}
 
 	const UserInfo& about = here.id.isEmpty() ? remembered : here;
+	options.suppressed = m_suppressed;
 
 	/*
 	 * Talking is offered and means what it means everywhere else: opening a

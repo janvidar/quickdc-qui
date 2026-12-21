@@ -25,6 +25,8 @@ add_library(qdcbridge STATIC
     filelistbridge.h
     shares.cpp
     shares.h
+    suppressed.cpp
+    suppressed.h
     hubbridge.cpp
     hubbridge.h
     hubdirectory.cpp

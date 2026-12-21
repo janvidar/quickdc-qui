@@ -64,6 +64,9 @@ public:
 	/** Called by the feed when the viewport width changes, or when rows move. */
 	void invalidateLayout();
 
+	/** Lay one row out again, because what it holds changed. */
+	void invalidateRow(int row);
+
 	/**
 	 * Who to ask whether a picture named in a message is on this machine.
 	 *

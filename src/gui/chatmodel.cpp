@@ -29,6 +29,15 @@ QVariant Qdc::ChatModel::data(const QModelIndex& index, int role) const
 		case MessageRole:
 			return QVariant::fromValue(message);
 
+		case FoldedRole:
+		{
+			const Fold& fold = m_folds.at(index.row());
+			return message.suppressed && !fold.open && (!fold.more.isEmpty() || isLong(message));
+		}
+
+		case MoreRole:
+			return static_cast<int>(m_folds.at(index.row()).more.size());
+
 		case Qt::DisplayRole:
 		{
 			/*
@@ -57,12 +66,34 @@ QVariant Qdc::ChatModel::data(const QModelIndex& index, int role) const
 	}
 }
 
+bool Qdc::ChatModel::isLong(const ChatMessage& message)
+{
+	return message.text.size() > LONG_LINE || message.text.trimmed().contains(QLatin1Char('\n'));
+}
+
 void Qdc::ChatModel::append(const ChatMessage& message)
 {
 	const int row = static_cast<int>(m_messages.size());
 
+	if (message.suppressed && row > 0)
+	{
+		const ChatMessage& last = m_messages.at(row - 1);
+		Fold& fold = m_folds[row - 1];
+		const bool same = last.suppressed && !fold.open && last.fromHub.isEmpty() && message.fromHub.isEmpty()
+			&& last.privateMessage == message.privateMessage
+			&& (last.from.sourceId.isEmpty() ? last.from.nick == message.from.nick
+			                                 : last.from.sourceId == message.from.sourceId);
+		if (same)
+		{
+			fold.more.append(message);
+			emit dataChanged(index(row - 1), index(row - 1));
+			return;
+		}
+	}
+
 	beginInsertRows(QModelIndex(), row, row);
 	m_messages.append(message);
+	m_folds.append(Fold());
 	endInsertRows();
 
 	trim();
@@ -74,7 +105,32 @@ void Qdc::ChatModel::clear()
 
 	beginResetModel();
 	m_messages.clear();
+	m_folds.clear();
 	endResetModel();
+}
+
+void Qdc::ChatModel::expand(int row)
+{
+	if (row < 0 || row >= m_messages.size() || m_folds.at(row).open) return;
+
+	const QList<ChatMessage> more = m_folds.at(row).more;
+	m_folds[row] = Fold();
+	m_folds[row].open = true;
+	emit dataChanged(index(row), index(row));
+
+	if (more.isEmpty()) return;
+
+	beginInsertRows(QModelIndex(), row + 1, row + static_cast<int>(more.size()));
+	for (int n = 0; n < more.size(); ++n)
+	{
+		m_messages.insert(row + 1 + n, more.at(n));
+		Fold opened;
+		opened.open = true;
+		m_folds.insert(row + 1 + n, opened);
+	}
+	endInsertRows();
+
+	trim();
 }
 
 void Qdc::ChatModel::setCapacity(int capacity)
@@ -109,5 +165,6 @@ void Qdc::ChatModel::trim()
 	/* One removal for the whole excess, so the view relayouts once. */
 	beginRemoveRows(QModelIndex(), 0, excess - 1);
 	m_messages.remove(0, excess);
+	m_folds.remove(0, excess);
 	endRemoveRows();
 }

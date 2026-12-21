@@ -12,6 +12,8 @@ class QWidget;
 
 namespace Qdc {
 
+class SuppressedUsers;
+
 /** What was picked, and the caller has to carry out. */
 enum class UserChoice {
 	None,
@@ -30,6 +32,9 @@ struct UserMenuOptions {
 	 * often. Empty when they can be done.
 	 */
 	QString unavailable;
+
+	/** Where "Don't notify me about them" is kept; without one it is not offered. */
+	SuppressedUsers* suppressed = nullptr;
 };
 
 /**

@@ -187,6 +187,7 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 
 	SettingsView* settings = new SettingsView(m_config, m_shares, m_drop);
 	settings->setHubDirectory(m_directory);
+	settings->setSuppressedUsers(m_hubs->suppressedUsers());
 	settings->setUpdates(updates);
 	settings->setTransfers(m_transfers);
 	addView(settings);

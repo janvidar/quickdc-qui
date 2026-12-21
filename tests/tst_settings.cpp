@@ -28,6 +28,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <core/hubdirectory.h>
+#include <core/suppressed.h>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -111,6 +112,7 @@ private slots:
 	void thePicturesFollowWhatThePageSays();
 	void aHubIsListedOnlyWhenAskedAndSaysWhyNot();
 	void theHubListsAreChangedOnTheConnectionPage();
+	void theSuppressedAreListedToBeRemoved();
 
 private:
 	QString scratch(const QString& name) const;
@@ -1863,6 +1865,36 @@ void TestSettings::theHubListsAreChangedOnTheConnectionPage()
 	QTRY_VERIFY(shown().contains(ours));
 	reset->click();
 	QTRY_COMPARE(shown(), QStringList{QStringLiteral("https://hublist.uhub.org/hublist.xml.bz2")});
+	settle();
+}
+
+/* Who is not to be notified about is listed on the Notifications page, and taken off it there. */
+void TestSettings::theSuppressedAreListedToBeRemoved()
+{
+	Qdc::Shares shares(m_thread);
+	Qdc::SuppressedUsers suppressed(m_config);
+	Qdc::UserInfo chatty;
+	chatty.nick = QStringLiteral("chatty");
+	chatty.sourceId = QStringLiteral("CID-CHATTY");
+	suppressed.add(chatty);
+	settle();
+
+	Qdc::SettingsView view(m_config, &shares);
+	view.setSuppressedUsers(&suppressed);
+	openPage(view, QStringLiteral("Notifications"));
+
+	QListWidget* list = view.findChild<QListWidget*>(QStringLiteral("suppressedUsers"));
+	QPushButton* remove = view.findChild<QPushButton*>(QStringLiteral("suppressedRemove"));
+	QVERIFY(list && remove);
+	QCOMPARE(list->count(), 1);
+	QCOMPARE(list->item(0)->text(), QStringLiteral("chatty"));
+	QVERIFY(!remove->isEnabled());
+
+	list->setCurrentRow(0);
+	remove->click();
+	QCOMPARE(suppressed.entries().size(), 0);
+	QCOMPARE(list->count(), 0);
+	QVERIFY(!list->isVisibleTo(&view));
 	settle();
 }
 

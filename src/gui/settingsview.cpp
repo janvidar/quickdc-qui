@@ -14,6 +14,7 @@
 #include "widgets.h"
 
 #include <core/hubdirectory.h>
+#include <core/suppressed.h>
 #include <core/configbridge.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
@@ -698,6 +699,33 @@ QWidget* Qdc::SettingsView::buildHubLists(QWidget* page)
 	return lists;
 }
 
+void Qdc::SettingsView::setSuppressedUsers(SuppressedUsers* suppressed)
+{
+	if (m_suppressed) disconnect(m_suppressed, nullptr, this, nullptr);
+	m_suppressed = suppressed;
+	if (m_suppressed) connect(m_suppressed, &SuppressedUsers::changed, this, &SettingsView::showSuppressed);
+	showSuppressed();
+}
+
+void Qdc::SettingsView::showSuppressed()
+{
+	if (!m_suppressedList) return;
+
+	m_suppressedList->clear();
+	const QList<SuppressedUsers::Entry> entries = m_suppressed ? m_suppressed->entries() : QList<SuppressedUsers::Entry>();
+	for (const SuppressedUsers::Entry& entry : entries)
+	{
+		QListWidgetItem* item = new QListWidgetItem(RichText::displayText(entry.nick), m_suppressedList);
+		item->setData(Qt::UserRole, entry.key);
+		item->setToolTip(entry.key);
+	}
+
+	m_suppressedList->setVisible(!entries.isEmpty());
+	m_suppressedRemove->setVisible(!entries.isEmpty());
+	m_suppressedRemove->setEnabled(m_suppressedList->currentRow() >= 0);
+	m_suppressedNone->setVisible(entries.isEmpty());
+}
+
 void Qdc::SettingsView::setHubDirectory(HubDirectory* directory)
 {
 	if (m_directory) disconnect(m_directory, nullptr, this, nullptr);
@@ -1266,6 +1294,34 @@ QWidget* Qdc::SettingsView::buildNotifications()
 	QVBoxLayout* column = stack(page);
 	column->addWidget(when);
 	column->addWidget(how);
+
+	SettingsSection* quiet = new SettingsSection(tr("Not about these people"), page,
+		tr("What they say is still shown, but never notifies you or counts as unread, and a long "
+		   "message or a run of them is folded to one line to open. Add someone from the menu on "
+		   "their name."));
+	m_suppressedList = new QListWidget(page);
+	m_suppressedList->setObjectName(QStringLiteral("suppressedUsers"));
+	m_suppressedList->setMinimumHeight(70);
+	m_suppressedList->setMaximumHeight(160);
+	m_suppressedRemove = new QPushButton(tr("Remove"), page);
+	m_suppressedRemove->setObjectName(QStringLiteral("suppressedRemove"));
+	m_suppressedNone = makeHint(tr("Nobody."), page);
+	QHBoxLayout* buttons = new QHBoxLayout;
+	buttons->setContentsMargins(0, 0, 0, 0);
+	buttons->addWidget(m_suppressedRemove);
+	buttons->addStretch(1);
+	quiet->body()->addWidget(m_suppressedNone);
+	quiet->body()->addWidget(m_suppressedList);
+	quiet->body()->addLayout(buttons);
+	column->addWidget(quiet);
+
+	connect(m_suppressedRemove, &QPushButton::clicked, this, [this] {
+		QListWidgetItem* item = m_suppressedList->currentItem();
+		if (item && m_suppressed) m_suppressed->remove(item->data(Qt::UserRole).toString());
+	});
+	connect(m_suppressedList, &QListWidget::currentRowChanged, this,
+	        [this](int row) { m_suppressedRemove->setEnabled(row >= 0); });
+	showSuppressed();
 
 	return page;
 }

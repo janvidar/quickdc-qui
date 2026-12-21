@@ -6,6 +6,8 @@
 
 #include "richtext.h"
 
+#include <core/suppressed.h>
+
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMenu>
@@ -38,6 +40,19 @@ Qdc::UserChoice Qdc::showUserMenu(QWidget* parent, const UserInfo& user,
 	if (talk || files) menu.addSeparator();
 
 	QAction* copy = menu.addAction(QObject::tr("Copy nickname"));
+
+	/*
+	 * A lighter ignore: what they say is still shown, folded where it runs on, but
+	 * never alerts or counts as unread.
+	 */
+	QAction* quiet = nullptr;
+	if (options.suppressed && !SuppressedUsers::key(user).isEmpty())
+	{
+		menu.addSeparator();
+		quiet = menu.addAction(QObject::tr("Don't notify me about them"));
+		quiet->setCheckable(true);
+		quiet->setChecked(options.suppressed->contains(user));
+	}
 
 	/* A private message is routed by the session id, and a browse by the source id. */
 	const bool reachable = options.unavailable.isEmpty();
@@ -72,6 +87,12 @@ Qdc::UserChoice Qdc::showUserMenu(QWidget* parent, const UserInfo& user,
 
 	if (talk && picked == talk) return UserChoice::Talk;
 	if (files && picked == files) return UserChoice::Browse;
+
+	if (quiet && picked == quiet)
+	{
+		options.suppressed->toggle(user);
+		return UserChoice::None;
+	}
 
 	if (picked == copy)
 	{

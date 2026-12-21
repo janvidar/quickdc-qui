@@ -337,6 +337,12 @@ struct ChatMessage {
 	 * speaker may have left.
 	 */
 	bool replayed = false;
+
+	/**
+	 * From somebody on the do-not-notify list (SuppressedUsers): shown, but never
+	 * alerted about or counted unread, and folded where it runs long.
+	 */
+	bool suppressed = false;
 };
 
 /** What to go looking for. */

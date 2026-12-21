@@ -29,16 +29,39 @@ class ChatModel final : public QAbstractListModel {
 public:
 	enum Role {
 		/** The whole ChatMessage, for the delegate to lay out. */
-		MessageRole = Qt::UserRole + 1
+		MessageRole = Qt::UserRole + 1,
+
+		/**
+		 * Whether the row is drawn folded to one line with a "see more": a line from
+		 * somebody suppressed that runs long, or that others of theirs were folded into.
+		 */
+		FoldedRole,
+
+		/** How many more of their lines are folded into this row. */
+		MoreRole
 	};
+
+	/** A suppressed line this long, or of more than one line, is folded. */
+	static constexpr int LONG_LINE = 160;
+
+	/** Whether 'message' is long enough to be folded, were it suppressed. */
+	static bool isLong(const ChatMessage& message);
 
 	explicit ChatModel(QObject* parent = nullptr);
 
 	int rowCount(const QModelIndex& parent = QModelIndex()) const override;
 	QVariant data(const QModelIndex& index, int role) const override;
 
+	/**
+	 * A suppressed line that follows another of the same person's, with nobody in
+	 * between and the row not yet opened, is folded into that row rather than given
+	 * one of its own: a monologue is one row, saying how many lines it holds.
+	 */
 	void append(const ChatMessage& message);
 	void clear();
+
+	/** Open a folded row: its line in full, and every line folded into it in rows of their own. */
+	void expand(int row);
 
 	/**
 	 * How many lines to keep. Older ones are dropped from the front as new ones
@@ -59,6 +82,14 @@ private:
 	void trim();
 
 	QList<ChatMessage> m_messages;
+
+	/** Beside each row: the lines folded into it, and whether it was opened. */
+	struct Fold {
+		QList<ChatMessage> more;
+		bool open = false;
+	};
+	QList<Fold> m_folds;
+
 	int m_capacity = 4000;
 };
 
