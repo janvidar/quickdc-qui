@@ -669,7 +669,8 @@ jobs:
           ssh="ssh -i $RUNNER_TEMP/symbols_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
           # The list first, so that no symbols are ever there without one.
           rsync -rt --chmod=D755,F644 -e "$ssh" lists/ "$SYMBOLS_HOST:"
-          rsync -rt --chmod=D755,F644 -e "$ssh" symbols/ "$SYMBOLS_HOST:"
+          # Compressed on the way: symbols are text, some 400 MB a build.
+          rsync -rtz --chmod=D755,F644 -e "$ssh" symbols/ "$SYMBOLS_HOST:"
           rm -f "$RUNNER_TEMP/symbols_key"
 
   # A test crash through to a readable stack: an AppImage whose DSN is a
