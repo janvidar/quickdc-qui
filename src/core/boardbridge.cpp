@@ -256,7 +256,8 @@ void Qdc::BoardBridge::take(const QuickDC::Api::Event& event)
 	}
 	else if (const auto* e = event.as<Ev::PostRefused>())
 	{
-		if (m_writing.remove(e->request)) emit postRefused(words(*e));
+		if (m_writing.remove(e->request))
+			emit postRefused(from_std(e->hubUrl), from_std(e->board), words(*e));
 	}
 	else if (const auto* e = event.as<Ev::PostSubmitted>())
 	{
@@ -380,5 +381,6 @@ void Qdc::BoardBridge::write(const QString& hubUrl, const QString& board, const 
 		return;
 
 	m_writing.remove(request);
-	emit postRefused(words(Ev::PostRefused{request, Ev::PostRefused::Why::NoHub, 0, 0, std::string(), to_std(hubUrl), to_std(board)}));
+	emit postRefused(hubUrl, board,
+	                 words(Ev::PostRefused{request, Ev::PostRefused::Why::NoHub, 0, 0, std::string(), to_std(hubUrl), to_std(board)}));
 }

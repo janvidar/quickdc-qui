@@ -936,6 +936,26 @@ void Qdc::Composer::clear()
 	refreshFormatState();
 }
 
+bool Qdc::Composer::isEmpty() const
+{
+	return m_edit->document()->isEmpty();
+}
+
+void Qdc::Composer::setDraft(const QString& message, bool richText)
+{
+	m_edit->clear();
+
+	QTextCursor cursor(m_edit->document());
+	if (richText)
+		RichText::insertMarkdown(cursor, message, m_edit->composeOptions());
+	else
+		cursor.insertText(message);
+
+	cursor.movePosition(QTextCursor::End);
+	m_edit->setTextCursor(cursor);
+	refreshFormatState();
+}
+
 void Qdc::Composer::setClearOnSend(bool clearing)
 {
 	m_clearOnSend = clearing;

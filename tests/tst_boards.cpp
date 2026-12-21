@@ -8,7 +8,9 @@
 #include <gui/richtext.h>
 
 #include <QAbstractButton>
+#include <QClipboard>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QFont>
 #include <QLabel>
 #include <QLineEdit>
@@ -38,6 +40,11 @@ class TestBoards : public QObject {
 	Q_OBJECT
 
 private slots:
+	void aRefusedPostIsPutBackToSendAgain();
+	void aRefusedReplyStillAnswersThePostItAnswered();
+	void aPostThatWentUpIsNotPutBackByALaterRefusal();
+	void aPostNeverSentIsPutBackToo();
+	void aRefusalDoesNotWriteOverAPostBeingWritten();
 	void siblingsAreOrderedByTheHubsTimestamp();
 	void theAuthorsClaimedDateChangesNoOrder();
 	void aTieOnTimestampIsBrokenTheSameWayEveryTime();
@@ -2035,6 +2042,177 @@ void TestBoards::aPictureInAPostIsDrawnOnceItsFileIsHere()
 
 	/* The words around it survive, which is the post still being a post. */
 	QVERIFY(shown->toPlainText().contains(QStringLiteral("the plan is")));
+}
+
+namespace {
+
+/* A board this client may post on, with its own CID known. */
+void postable(Qdc::BoardPane& pane)
+{
+	Qdc::BoardInfo board;
+	board.name = QStringLiteral("general");
+	board.permissions = 1 + 2 + 4;
+
+	pane.setBoard(board);
+	pane.setOwnCid(QStringLiteral("OWNCID"));
+}
+
+}
+
+/*
+ * "Posting too fast" arrives after the composer has closed on a sent post, and the words
+ * were gone with it. They go back in the box instead, as they were written.
+ */
+void TestBoards::aRefusedPostIsPutBackToSendAgain()
+{
+	Qdc::BoardPane pane;
+	postable(pane);
+
+	button(pane, "boardNewPost")->click();
+
+	Qdc::Composer* composer = pane.findChild<Qdc::Composer*>();
+	Qdc::ComposerEdit* box = pane.findChild<Qdc::ComposerEdit*>();
+	QLineEdit* subject = pane.findChild<QLineEdit*>(QStringLiteral("boardComposeSubject"));
+	QVERIFY(composer && box && subject);
+
+	QSignalSpy submitted(&pane, &Qdc::BoardPane::threadSubmitted);
+
+	const QString body = QStringLiteral("The hub will be **offline**.\n\n- Saturday\n- Sunday");
+	subject->setText(QStringLiteral("Hub upgrade"));
+	emit composer->sendRequested(body, true);
+
+	QCOMPARE(submitted.count(), 1);
+	QVERIFY(subject->parentWidget()->isHidden());
+
+	pane.reportRefusal(75, QStringLiteral("Posting too fast"), QString(), QStringLiteral("general"));
+
+	/* Writing again, with what was written: subject, words and formatting. */
+	QVERIFY(!subject->parentWidget()->isHidden());
+	QCOMPARE(subject->text(), QStringLiteral("Hub upgrade"));
+	QCOMPARE(Qdc::RichText::toMarkdown(*box->document()), body);
+
+	const QString said = bands(pane).at(1)->text();
+	QVERIFY2(said.contains(QStringLiteral("Posting too fast")), qPrintable(said));
+	QVERIFY2(said.contains(QStringLiteral("back in the box")), qPrintable(said));
+
+	/* And sent again, it is the same post. */
+	emit composer->sendRequested(Qdc::RichText::toMarkdown(*box->document()), true);
+
+	QCOMPARE(submitted.count(), 2);
+	QCOMPARE(submitted.at(1).at(0).toString(), QStringLiteral("Hub upgrade"));
+	QCOMPARE(submitted.at(1).at(1).toString(), body);
+}
+
+void TestBoards::aRefusedReplyStillAnswersThePostItAnswered()
+{
+	Qdc::BoardPane pane;
+	postable(pane);
+
+	const QString root = QStringLiteral("ROOT");
+	const QString other = QStringLiteral("OTHER");
+
+	pane.addEntry(entry(root, base()));
+	pane.addEntry(entry(other, base() + 5, QString(), QString(), QStringLiteral("Another")));
+	pane.read(root);
+	pane.setPost(post(root, QStringLiteral("The hub will be offline")));
+
+	button(pane, "boardReply")->click();
+
+	Qdc::Composer* composer = pane.findChild<Qdc::Composer*>();
+	Qdc::ComposerEdit* box = pane.findChild<Qdc::ComposerEdit*>();
+
+	QSignalSpy replied(&pane, &Qdc::BoardPane::replySubmitted);
+
+	const QString written = Qdc::RichText::toMarkdown(*box->document()) + QStringLiteral("Noted.");
+	emit composer->sendRequested(written, true);
+	QCOMPARE(replied.count(), 1);
+
+	/* The reader moves on to another post while the hub is answering. */
+	pane.read(other);
+
+	pane.reportRefusal(75, QStringLiteral("Posting too fast"), QString(), QStringLiteral("general"));
+	QCOMPARE(Qdc::RichText::toMarkdown(*box->document()), written);
+
+	/* Sent again, it answers the post it was written to answer, not the one now open. */
+	emit composer->sendRequested(Qdc::RichText::toMarkdown(*box->document()), true);
+
+	QCOMPARE(replied.count(), 2);
+	QCOMPARE(replied.at(1).at(0).toString(), root);
+}
+
+void TestBoards::aPostThatWentUpIsNotPutBackByALaterRefusal()
+{
+	Qdc::BoardPane pane;
+	postable(pane);
+
+	button(pane, "boardNewPost")->click();
+
+	Qdc::Composer* composer = pane.findChild<Qdc::Composer*>();
+	QLineEdit* subject = pane.findChild<QLineEdit*>(QStringLiteral("boardComposeSubject"));
+
+	subject->setText(QStringLiteral("Hub upgrade"));
+	emit composer->sendRequested(QStringLiteral("Offline on Saturday"), false);
+
+	/* Its entry arrives, which is the hub saying yes. */
+	pane.addEntry(entry(QStringLiteral("MINE"), base(), QString(), QString(),
+	                    QStringLiteral("Hub upgrade"), QStringLiteral("OWNCID")));
+
+	/* A refusal of something else is reported, and brings nothing back. */
+	pane.reportRefusal(75, QStringLiteral("Posting too fast"), QString(), QStringLiteral("general"));
+
+	QVERIFY(subject->parentWidget()->isHidden());
+	QVERIFY(!bands(pane).at(1)->text().contains(QStringLiteral("back in the box")));
+}
+
+void TestBoards::aPostNeverSentIsPutBackToo()
+{
+	Qdc::BoardPane pane;
+	postable(pane);
+
+	button(pane, "boardNewPost")->click();
+
+	Qdc::Composer* composer = pane.findChild<Qdc::Composer*>();
+	Qdc::ComposerEdit* box = pane.findChild<Qdc::ComposerEdit*>();
+	QLineEdit* subject = pane.findChild<QLineEdit*>(QStringLiteral("boardComposeSubject"));
+
+	subject->setText(QStringLiteral("Hub upgrade"));
+	emit composer->sendRequested(QStringLiteral("Offline on Saturday"), false);
+
+	/* Refused here rather than by the hub: no hub to send it to. */
+	pane.reportNotSent(QStringLiteral("This post could not be sent: the hub is not connected."));
+
+	QVERIFY(!subject->parentWidget()->isHidden());
+	QCOMPARE(box->toPlainText(), QStringLiteral("Offline on Saturday"));
+	QVERIFY(bands(pane).at(1)->text().contains(QStringLiteral("not connected")));
+}
+
+void TestBoards::aRefusalDoesNotWriteOverAPostBeingWritten()
+{
+	Qdc::BoardPane pane;
+	postable(pane);
+
+	button(pane, "boardNewPost")->click();
+
+	Qdc::Composer* composer = pane.findChild<Qdc::Composer*>();
+	Qdc::ComposerEdit* box = pane.findChild<Qdc::ComposerEdit*>();
+	QLineEdit* subject = pane.findChild<QLineEdit*>(QStringLiteral("boardComposeSubject"));
+
+	subject->setText(QStringLiteral("First"));
+	emit composer->sendRequested(QStringLiteral("The first post"), false);
+
+	/* Already writing the next one when the hub refuses the first. */
+	button(pane, "boardNewPost")->click();
+	subject->setText(QStringLiteral("Second"));
+	composer->setText(QStringLiteral("The second post"));
+
+	QGuiApplication::clipboard()->clear();
+	pane.reportRefusal(75, QStringLiteral("Posting too fast"), QString(), QStringLiteral("general"));
+
+	/* The second is left as it is; the first is somewhere it can be got back from. */
+	QCOMPARE(subject->text(), QStringLiteral("Second"));
+	QCOMPARE(box->toPlainText(), QStringLiteral("The second post"));
+	QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("The first post"));
+	QVERIFY(bands(pane).at(1)->text().contains(QStringLiteral("clipboard")));
 }
 
 QTEST_MAIN(TestBoards)

@@ -13,7 +13,10 @@
 #include <QVector>
 #include <QWidget>
 
+#include <QElapsedTimer>
+
 #include <functional>
+#include <optional>
 
 class QLabel;
 class QLineEdit;
@@ -168,6 +171,13 @@ public slots:
 	 * @param code the status code, drawn as itself so that a reader can look it up.
 	 * @param description the hub's own words, which are a stranger's text.
 	 */
+	/**
+	 * A post written here could not be sent, for a reason this client gives rather than
+	 * the hub; see BoardBridge::postRefused(). Shown as a refusal is, and what was
+	 * written goes back in the box the same way.
+	 */
+	void reportNotSent(const QString& reason);
+
 	void reportRefusal(int code, const QString& description,
 	                   const QString& tth = QString(), const QString& board = QString());
 
@@ -463,6 +473,35 @@ private:
 	 * never saw.
 	 */
 	QString m_replyTo;
+
+	/*
+	 * What was last handed over to be posted, held until the hub's answer to it is known.
+	 *
+	 * The composer closes as a post is sent, because the entry arriving is the only
+	 * acknowledgement there is and nobody should sit looking at what they have already
+	 * sent. But a refusal - "posting too fast" - arrives after that, and by then the words
+	 * would be gone. So they are kept here: the entry arriving lets them go, and a refusal
+	 * puts them back in the box.
+	 */
+	struct Sent {
+		Compose mode = Compose::None;
+		QString parent;
+		QString subject;
+		QString body;
+		bool richText = false;
+	};
+
+	std::optional<Sent> m_sent;
+	QElapsedTimer m_sentClock;
+
+	/**
+	 * Put what was refused back in the box, and say so: the sentence to add to the
+	 * refusal, or nothing when there was nothing of ours waiting on an answer.
+	 */
+	QString putBackWhatWasRefused();
+
+	/** Show a refusal, with its own while before it goes by itself. */
+	void showRefusal(const QString& text);
 };
 
 }

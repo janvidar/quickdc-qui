@@ -845,7 +845,11 @@ void TestBridge::aPostWithNoSessionToGoOnSaysWhy()
 	            QStringLiteral("Hello"), QStringLiteral("A body"), false);
 
 	QCOMPARE(refused.count(), 1);
-	QVERIFY(!refused.at(0).at(0).toString().isEmpty());
+
+	/* Which hub and board it was for, so the board that wrote it can take it back. */
+	QCOMPARE(refused.at(0).at(0).toString(), QStringLiteral("adc://192.0.2.61:412"));
+	QCOMPARE(refused.at(0).at(1).toString(), QStringLiteral("general"));
+	QVERIFY(!refused.at(0).at(2).toString().isEmpty());
 }
 
 /*

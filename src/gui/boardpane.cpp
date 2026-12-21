@@ -10,6 +10,8 @@
 #include "theme.h"
 #include "widgets.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -44,6 +46,13 @@ constexpr int LIST_WIDTH = 380;
  * something about a post nobody is looking at any more.
  */
 constexpr int REFUSAL_MS = 20000;
+
+/*
+ * How long after a post is sent a refusal is still taken to be the answer to it. A hub
+ * answers in well under a second; one that arrives much later is about something else,
+ * and putting old words back in the box for it would bring back a post that went up.
+ */
+constexpr qint64 ANSWER_MS = 120000;
 
 /** The same mapping the chat feed renders a message with; this module reads no theme. */
 Qdc::RichText::RenderColours markup_colours()
@@ -652,6 +661,20 @@ void Qdc::BoardPane::addEntries(const QVector<BoardEntry>& entries)
 {
 	m_threads->add(entries);
 
+	/* What was sent has gone up: its entry is the only acknowledgement there is. */
+	if (m_sent && !m_ownCid.isEmpty())
+	{
+		for (const BoardEntry& entry : entries)
+		{
+			if (entry.cid == m_ownCid && entry.parent == m_sent->parent
+			    && entry.subject == m_sent->subject)
+			{
+				m_sent.reset();
+				break;
+			}
+		}
+	}
+
 	/*
 	 * The post being read may be among them: a tombstone for it arrives the same way as
 	 * anything else, and there is nothing else that would tell this pane about it.
@@ -778,11 +801,58 @@ void Qdc::BoardPane::reportRefusal(int code, const QString& description,
 	if (!board.isEmpty())
 		parts.append(tr("It named the board %1.").arg(RichText::displayText(board)));
 
-	m_refusal->setText(parts.join(QLatin1Char(' ')));
+	const QString kept = putBackWhatWasRefused();
+	if (!kept.isEmpty()) parts.append(kept);
+
+	showRefusal(parts.join(QLatin1Char(' ')));
+}
+
+void Qdc::BoardPane::reportNotSent(const QString& reason)
+{
+	const QString kept = putBackWhatWasRefused();
+	showRefusal(kept.isEmpty() ? reason : reason + QLatin1Char(' ') + kept);
+}
+
+void Qdc::BoardPane::showRefusal(const QString& text)
+{
+	m_refusal->setText(text);
 	m_refusalBand->show();
 
 	/* Restarted rather than left running, so a second refusal gets its own while. */
 	m_refusalTimer->start();
+}
+
+QString Qdc::BoardPane::putBackWhatWasRefused()
+{
+	if (!m_sent) return QString();
+
+	const Sent sent = *m_sent;
+	m_sent.reset();
+
+	if (m_sentClock.elapsed() > ANSWER_MS) return QString();
+
+	/*
+	 * Never over something else being written: that would lose those words instead. The
+	 * refused ones go where they can be got back from.
+	 */
+	const bool writing = m_compose != Compose::None
+		&& (!m_composer->isEmpty() || !m_composeSubject->text().isEmpty());
+
+	if (writing)
+	{
+		QGuiApplication::clipboard()->setText(sent.body);
+		return tr("What you wrote was not put back over the post you are writing now; "
+		          "it is on the clipboard.");
+	}
+
+	showCompose(sent.mode);
+
+	/* The post it answered, which may no longer be the one being read. */
+	m_replyTo = sent.parent;
+	m_composeSubject->setText(sent.subject);
+	m_composer->setDraft(sent.body, sent.richText);
+
+	return tr("What you wrote is back in the box, to send again.");
 }
 
 void Qdc::BoardPane::clearRefusal()
@@ -1255,8 +1325,13 @@ void Qdc::BoardPane::submit(const QString& message, bool richText)
 	 * its appearing among the others. Staying in the composer until then leaves somebody
 	 * looking at what they have already sent with nothing to do in front of them.
 	 *
-	 * A refusal has already returned above without reaching this, with the words still
-	 * in the box, so what is cleared here is only what has actually gone.
+	 * A refusal found here has already returned above with the words still in the box.
+	 * One from the hub comes later, so what was sent is kept until its entry arrives,
+	 * and a refusal puts it back; see m_sent.
 	 */
+	m_sent = Sent{m_compose, m_compose == Compose::Reply ? m_replyTo : QString(),
+	              subject, message, richText};
+	m_sentClock.start();
+
 	showCompose(Compose::None);
 }

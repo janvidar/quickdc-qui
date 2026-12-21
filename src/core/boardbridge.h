@@ -177,8 +177,11 @@ signals:
 	/** What unread() and isRead() answer about a board has moved. */
 	void readStateChanged(const QString& hubUrl, const QString& board);
 
-	/** A post written here could not be sent, in words fit to show somebody. */
-	void postRefused(const QString& reason);
+	/**
+	 * A post written here could not be sent, in words fit to show somebody, with the
+	 * hub and the board it was written for, so the board that wrote it can take it back.
+	 */
+	void postRefused(const QString& hubUrl, const QString& board, const QString& reason);
 
 private:
 	struct Read {

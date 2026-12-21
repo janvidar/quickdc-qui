@@ -1351,7 +1351,15 @@ Qdc::BoardBridge* Qdc::HubsView::bulletins()
 				closeBoard(*entry, board);
 	});
 
-	connect(m_bulletins, &BoardBridge::postRefused, this, [this](const QString& reason) {
+	connect(m_bulletins, &BoardBridge::postRefused, this,
+	        [this](const QString& hubKey, const QString& board, const QString& reason) {
+		/* Told to the board it was written on, which puts the words back to send again. */
+		if (BoardPane* pane = boardPaneFor(hubKey, board))
+		{
+			pane->reportNotSent(reason);
+			return;
+		}
+
 		QMessageBox::information(this, tr("Post"), reason);
 	});
 

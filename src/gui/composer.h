@@ -253,6 +253,16 @@ public:
 
 	void clear();
 
+	/** Whether there is nothing in the box: no words, and no picture either. */
+	bool isEmpty() const;
+
+	/**
+	 * Open the box on a message written before, as it was sent: 'markdown' built back into
+	 * the formatting it came from when 'richText' says it is markdown, and taken as its
+	 * own text when it does not. The cursor at the end.
+	 */
+	void setDraft(const QString& message, bool richText);
+
 	/**
 	 * Open the box with these words in it, as plain text, cursor at the end.
 	 *
