@@ -186,6 +186,7 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	m_rail->addAction(m_restart);
 
 	SettingsView* settings = new SettingsView(m_config, m_shares, m_drop);
+	settings->setHubDirectory(m_directory);
 	settings->setUpdates(updates);
 	settings->setTransfers(m_transfers);
 	addView(settings);

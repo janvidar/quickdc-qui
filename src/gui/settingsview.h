@@ -37,6 +37,8 @@ class UpdatePicture;
 class ThemePicker;
 
 class ConfigBridge;
+class HubDirectory;
+struct PeerPort;
 class ReachabilityPanel;
 class UpdateBridge;
 class Shares;
@@ -58,6 +60,9 @@ public:
 
 	/** Every field from the configuration as it stands. */
 	void load();
+
+	/** The public hub lists shown on the Connection page are this one's. */
+	void setHubDirectory(HubDirectory* directory);
 
 	/** What the Updates page checks with and reports on; none leaves it without. */
 	void setUpdates(UpdateBridge* updates);
@@ -154,6 +159,18 @@ private:
 	QLabel* m_hubOnion = nullptr;
 	QLabel* m_hubOnionLabel = nullptr;
 	HubPicture* m_hubPicture = nullptr;
+	QCheckBox* m_listed = nullptr;
+	QWidget* m_listingFields = nullptr;
+	QLabel* m_listingStatus = nullptr;
+
+	/* The public hub lists, which the core keeps: changed at once, not on Save. */
+	HubDirectory* m_directory = nullptr;
+	QListWidget* m_hubLists = nullptr;
+	QLineEdit* m_hubListUrl = nullptr;
+	QPushButton* m_hubListRemove = nullptr;
+	void showHubLists();
+	QWidget* buildHubLists(QWidget* page);
+	void showListing(const PeerPort& port);
 
 	QLineEdit* m_downloadDir = nullptr;
 	SpeedDial* m_dials[2] = {nullptr, nullptr};

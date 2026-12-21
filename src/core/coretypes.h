@@ -216,6 +216,14 @@ struct PeerPort {
 	QString torProblem;
 	/** Where it takes SOCKS connections once ready, host:port; empty before. */
 	QString torSocks;
+	/**
+	 * The local hub's listing on a public hub list, as CoreStatus says: "off",
+	 * "waiting", "registering", "accepted", "refused" or "failed"; the address it
+	 * is or would be listed at; and the list's answer, or why it is waiting.
+	 */
+	QString hubListing;
+	QString hubListingAddress;
+	QString hubListingMessage;
 };
 
 /** The connection mode in force and what the core decided from it. */

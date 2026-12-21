@@ -27,6 +27,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <core/hubdirectory.h>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -108,6 +109,8 @@ private slots:
 	void updatesCanBeCheckedForAndSayWhereTheyStand();
 	void transferSpeedsAreLimitedInBytesASecond();
 	void thePicturesFollowWhatThePageSays();
+	void aHubIsListedOnlyWhenAskedAndSaysWhyNot();
+	void theHubListsAreChangedOnTheConnectionPage();
 
 private:
 	QString scratch(const QString& name) const;
@@ -1776,6 +1779,90 @@ void TestSettings::thePicturesFollowWhatThePageSays()
 	desktop->setChecked(false);
 	QVERIFY(!toast->summary().contains(QStringLiteral("a notification")));
 	desktop->setChecked(true);
+	settle();
+}
+
+/*
+ * Listing the hub is offered only with the hub on, and is off until ticked; ticked
+ * with no address to give, the page says why nothing is listed. The test core's
+ * list server is a closed port of this machine, so nothing can leave it.
+ */
+void TestSettings::aHubIsListedOnlyWhenAskedAndSaysWhyNot()
+{
+	Qdc::Shares shares(m_thread);
+	m_config->write(Qdc::Settings::HubListServer, QStringLiteral("http://127.0.0.1:1/register"));
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Local hub"));
+
+	QCheckBox* hub = view.findChild<QCheckBox*>(QStringLiteral("localHubEnabled"));
+	QCheckBox* listed = view.findChild<QCheckBox*>(QStringLiteral("localHubListed"));
+	QLineEdit* address = view.findChild<QLineEdit*>(QStringLiteral("localHubPublicAddress"));
+	QLabel* status = view.findChild<QLabel*>(QStringLiteral("localHubListingStatus"));
+	QVERIFY(hub && listed && address && status);
+
+	QVERIFY(!hub->isChecked());
+	QVERIFY(!listed->isChecked());
+	QVERIFY(!listed->isEnabled());
+	QVERIFY(!address->isEnabled());
+
+	hub->setChecked(true);
+	QVERIFY(listed->isEnabled());
+	QVERIFY(!address->isEnabled());
+	listed->setChecked(true);
+	QVERIFY(address->isEnabled());
+
+	QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(QStringLiteral("Not listed yet:")), 10000);
+
+	listed->setChecked(false);
+	hub->setChecked(false);
+	QTRY_VERIFY_WITH_TIMEOUT(status->text().isEmpty(), 10000);
+	settle();
+}
+
+/* The public hub lists are shown, added to, removed from and reset, at once. */
+void TestSettings::theHubListsAreChangedOnTheConnectionPage()
+{
+	Qdc::Shares shares(m_thread);
+	Qdc::HubDirectory directory(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	view.setHubDirectory(&directory);
+	openPage(view, QStringLiteral("Connection"));
+
+	QListWidget* lists = view.findChild<QListWidget*>(QStringLiteral("hubListSources"));
+	QLineEdit* url = view.findChild<QLineEdit*>(QStringLiteral("hubListUrl"));
+	QPushButton* add = view.findChild<QPushButton*>(QStringLiteral("hubListAdd"));
+	QPushButton* remove = view.findChild<QPushButton*>(QStringLiteral("hubListRemove"));
+	QPushButton* reset = view.findChild<QPushButton*>(QStringLiteral("hubListReset"));
+	QVERIFY(lists && url && add && remove && reset);
+
+	const auto shown = [lists] {
+		QStringList urls;
+		for (int n = 0; n < lists->count(); n++) urls << lists->item(n)->data(Qt::UserRole).toString();
+		return urls;
+	};
+	const QString ours = QStringLiteral("http://127.0.0.1:1/hublist.xml");
+
+	reset->click();
+	QTRY_COMPARE(shown(), QStringList{QStringLiteral("https://hublist.uhub.org/hublist.xml.bz2")});
+	QVERIFY(!remove->isEnabled());
+
+	url->setText(ours);
+	add->click();
+	QTRY_VERIFY(shown().contains(ours));
+	QVERIFY(url->text().isEmpty());
+
+	lists->setCurrentRow(static_cast<int>(shown().indexOf(ours)));
+	QVERIFY(remove->isEnabled());
+	remove->click();
+	QTRY_VERIFY(!shown().contains(ours));
+
+	url->setText(ours);
+	add->click();
+	QTRY_VERIFY(shown().contains(ours));
+	reset->click();
+	QTRY_COMPARE(shown(), QStringList{QStringLiteral("https://hublist.uhub.org/hublist.xml.bz2")});
 	settle();
 }
 

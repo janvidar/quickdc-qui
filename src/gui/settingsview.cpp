@@ -13,6 +13,7 @@
 #include "themepicker.h"
 #include "widgets.h"
 
+#include <core/hubdirectory.h>
 #include <core/configbridge.h>
 #include <core/dropbridge.h>
 #include <core/shares.h>
@@ -34,6 +35,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QEvent>
@@ -525,6 +527,7 @@ QWidget* Qdc::SettingsView::buildConnection()
 	column->addWidget(how);
 	column->addWidget(reach);
 	column->addWidget(web);
+	column->addWidget(buildHubLists(page));
 
 	bind(proxy, S::WebProxy);
 	const auto describeProxy = [proxy, proxyHint] {
@@ -615,12 +618,127 @@ void Qdc::SettingsView::applyConnectionMode()
 	m_modeHint->setVisible(mode != NetworkMode::Advanced);
 }
 
+void Qdc::SettingsView::showListing(const PeerPort& port)
+{
+	if (!m_listingStatus) return;
+
+	const QString state = port.hubListing;
+	const QString at = port.hubListingAddress;
+	const QString said = port.hubListingMessage;
+	QString text;
+
+	if (state == QLatin1String("waiting"))
+		text = tr("Not listed yet: %1.").arg(said);
+	else if (state == QLatin1String("registering"))
+		text = tr("Telling the hub list about %1...").arg(at);
+	else if (state == QLatin1String("accepted"))
+		text = tr("The hub list has %1, and shows the hub once it has checked that it is there.").arg(at);
+	else if (state == QLatin1String("refused"))
+		text = tr("The hub list would not take it: %1.").arg(said);
+	else if (state == QLatin1String("failed"))
+		text = tr("Not listed: %1. It is tried again within the hour.").arg(said);
+
+	m_listingStatus->setText(text);
+	m_listingStatus->setVisible(!text.isEmpty());
+}
+
+QWidget* Qdc::SettingsView::buildHubLists(QWidget* page)
+{
+	SettingsSection* lists = new SettingsSection(tr("Hub lists"), page,
+		tr("Where the public hubs on Home come from. Every list is read and merged; where two describe "
+		   "the same hub, the one higher up is believed. Changes take effect at once."));
+
+	m_hubLists = new QListWidget(page);
+	m_hubLists->setObjectName(QStringLiteral("hubListSources"));
+	m_hubLists->setMinimumHeight(90);
+	m_hubLists->setMaximumHeight(160);
+
+	m_hubListUrl = makeText(page);
+	m_hubListUrl->setObjectName(QStringLiteral("hubListUrl"));
+	m_hubListUrl->setPlaceholderText(QStringLiteral("https://example.org/hublist.xml.bz2"));
+
+	QPushButton* add = new QPushButton(tr("Add"), page);
+	add->setObjectName(QStringLiteral("hubListAdd"));
+	m_hubListRemove = new QPushButton(tr("Remove"), page);
+	m_hubListRemove->setObjectName(QStringLiteral("hubListRemove"));
+	QPushButton* reset = new QPushButton(tr("Use the default"), page);
+	reset->setObjectName(QStringLiteral("hubListReset"));
+
+	QHBoxLayout* adding = new QHBoxLayout;
+	adding->setContentsMargins(0, 0, 0, 0);
+	adding->addWidget(m_hubListUrl, 1);
+	adding->addWidget(add);
+	QHBoxLayout* buttons = new QHBoxLayout;
+	buttons->setContentsMargins(0, 0, 0, 0);
+	buttons->addWidget(m_hubListRemove);
+	buttons->addStretch(1);
+	buttons->addWidget(reset);
+
+	lists->body()->addWidget(m_hubLists);
+	lists->body()->addLayout(buttons);
+	lists->body()->addLayout(adding);
+
+	const auto adds = [this] {
+		const QString url = m_hubListUrl->text().trimmed();
+		if (url.isEmpty() || !m_directory) return;
+		m_directory->addSource(url);
+		m_hubListUrl->clear();
+	};
+	connect(add, &QPushButton::clicked, this, adds);
+	connect(m_hubListUrl, &QLineEdit::returnPressed, this, adds);
+	connect(m_hubListRemove, &QPushButton::clicked, this, [this] {
+		QListWidgetItem* item = m_hubLists->currentItem();
+		if (item && m_directory) m_directory->removeSource(item->data(Qt::UserRole).toString());
+	});
+	connect(reset, &QPushButton::clicked, this, [this] { if (m_directory) m_directory->resetSources(); });
+	connect(m_hubLists, &QListWidget::currentRowChanged, this,
+	        [this](int row) { m_hubListRemove->setEnabled(row >= 0); });
+
+	showHubLists();
+	return lists;
+}
+
+void Qdc::SettingsView::setHubDirectory(HubDirectory* directory)
+{
+	if (m_directory) disconnect(m_directory, nullptr, this, nullptr);
+	m_directory = directory;
+	if (m_directory) connect(m_directory, &HubDirectory::sourcesChanged, this, &SettingsView::showHubLists);
+	showHubLists();
+}
+
+void Qdc::SettingsView::showHubLists()
+{
+	if (!m_hubLists) return;
+
+	const QString selected = m_hubLists->currentItem()
+		? m_hubLists->currentItem()->data(Qt::UserRole).toString() : QString();
+	m_hubLists->clear();
+
+	const QList<HubListSource> sources = m_directory ? m_directory->sources() : QList<HubListSource>();
+	for (const HubListSource& source : sources)
+	{
+		QListWidgetItem* item = new QListWidgetItem(source.url, m_hubLists);
+		item->setData(Qt::UserRole, source.url);
+		const QString how = !source.error.isEmpty() ? tr("Failed: %1").arg(source.error)
+			: source.fetching ? tr("Being fetched")
+			: !source.waiting.isEmpty() ? tr("Waiting: %1").arg(source.waiting)
+			: source.fetched.isValid() ? tr("%n hub(s), fetched %1", nullptr, source.hubs)
+			                               .arg(QLocale().toString(source.fetched, QLocale::ShortFormat))
+			: tr("Not fetched yet");
+		item->setToolTip(how);
+		if (source.url == selected) m_hubLists->setCurrentItem(item);
+	}
+
+	m_hubListRemove->setEnabled(m_hubLists->currentRow() >= 0);
+}
+
 void Qdc::SettingsView::showPeerPort()
 {
 	if (!m_config) return;
 
 	const PeerPort port = m_config->peerPort();
 	m_diagram->setPort(port.bound);
+	showListing(port);
 
 	if (!port.bound)
 	{
@@ -767,7 +885,52 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 	hub->body()->addWidget(m_localHub);
 	hub->body()->addWidget(m_localHubFields);
 
-	stack(page)->addWidget(hub);
+	/*
+	 * Listing it publicly. Off unless asked for, and said plainly why: a listing is
+	 * a public statement of where the hub - and so this computer - can be found.
+	 */
+	m_listed = new QCheckBox(tr("List this hub on a public hub list"), page);
+	m_listed->setObjectName(QStringLiteral("localHubListed"));
+	m_listingFields = new QWidget(page);
+	QLineEdit* publicAddress = makeText(m_listingFields);
+	publicAddress->setObjectName(QStringLiteral("localHubPublicAddress"));
+	publicAddress->setPlaceholderText(tr("Found by the reachability check"));
+	publicAddress->setToolTip(tr("A host name or address, with :port if it is not the one the hub listens on. "
+	                             "Leave it empty to use the address the reachability check finds open."));
+	QLineEdit* listServer = makeText(m_listingFields);
+	listServer->setObjectName(QStringLiteral("localHubListServer"));
+	listServer->setPlaceholderText(QString::fromUtf8(S::HubListServer.fallback));
+	m_listingStatus = makeHint(QString(), m_listingFields);
+	m_listingStatus->setObjectName(QStringLiteral("localHubListingStatus"));
+	m_listingStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+	QFormLayout* listingForm = makeForm(m_listingFields);
+	listingForm->addRow(tr("Public address"), publicAddress);
+	listingForm->addRow(tr("Hub list"), listServer);
+	listingForm->addRow(m_listingStatus);
+
+	SettingsSection* listing = new SettingsSection(tr("Found by anyone"), page,
+		tr("A hub list shows the hub to everyone who browses it, with its name, description and address - "
+		   "which is where this computer can be reached. The list checks that the hub is really there "
+		   "before showing it. Not in Tor mode."));
+	listing->body()->addWidget(m_listed);
+	listing->body()->addWidget(m_listingFields);
+
+	const auto enableListing = [this] {
+		m_listed->setEnabled(m_localHub->isChecked());
+		m_listingFields->setEnabled(m_localHub->isChecked() && m_listed->isChecked());
+	};
+	connect(m_localHub, &QCheckBox::toggled, this, enableListing);
+	connect(m_listed, &QCheckBox::toggled, this, enableListing);
+
+	QVBoxLayout* column = stack(page);
+	column->addWidget(hub);
+	column->addWidget(listing);
+
+	bind(m_listed, S::HubListed);
+	bind(publicAddress, S::HubPublicAddress);
+	bind(listServer, S::HubListServer);
+	m_loaders.push_back(enableListing);
 
 	bind(m_localHub, S::HubEnabled);
 	bind(name, S::HubName);

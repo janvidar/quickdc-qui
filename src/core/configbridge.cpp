@@ -296,6 +296,9 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 	port.torSummary = QString::fromStdString(status->torSummary);
 	port.torProblem = QString::fromStdString(status->torProblem);
 	port.torSocks = QString::fromStdString(status->torSocks);
+	port.hubListing = QString::fromStdString(status->hubListing);
+	port.hubListingAddress = QString::fromStdString(status->hubListingAddress);
+	port.hubListingMessage = QString::fromStdString(status->hubListingMessage);
 	return port;
 }
 

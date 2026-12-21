@@ -55,6 +55,9 @@ extern const Number HubHandshakeTimeout;
 extern const Number HubIdleTimeout;
 extern const Number HubLingerTimeout;
 extern const Flag   HubCheckClaims;
+extern const Flag   HubListed;
+extern const Text   HubListServer;
+extern const Text   HubPublicAddress;
 
 extern const Flag   ChatMediaFetch;
 extern const Number ChatMediaLimit;
