@@ -113,6 +113,9 @@ private:
 	/** Replace the mention under the cursor with 'nickname'. */
 	void completeMention(const QString& nickname);
 
+	/** Turn the block under 'cursor' back into prose: out of any list, unmarked, unindented. */
+	void makeParagraph(QTextCursor cursor);
+
 	QCompleter* m_completer;
 	QStringListModel* m_nicknames;
 

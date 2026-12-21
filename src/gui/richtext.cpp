@@ -166,34 +166,24 @@ QString normalise_breaks(const QString& text)
 	return normalised;
 }
 
+/*
+ * One list item, however many lines it holds. A soft break inside a block is one item
+ * drawn on two lines, so the lines after the first are indented under the marker, which
+ * keeps them in the item rather than making each an item of its own.
+ */
+void append_item(QStringList& out, const QString& marker, const QString& line)
+{
+	const QStringList parts = line.split(QLatin1Char('\n'));
+	const QString hang(marker.size(), QLatin1Char(' '));
+
+	out.append(marker + parts.first());
+	for (qsizetype n = 1; n < parts.size(); n++)
+		out.append(parts[n].isEmpty() ? QString() : hang + parts[n]);
+}
+
 Qdc::RichText::BlockKind kind_of(const QTextBlock& block)
 {
-	const QVariant kind =
-		block.blockFormat().property(Qdc::RichText::BlockKindProperty);
-
-	if (kind.isValid()) return static_cast<Qdc::RichText::BlockKind>(kind.toInt());
-
-	/*
-	 * A QTextList the property knows nothing about, which is what a paste from a browser
-	 * arrives as. Read rather than ignored, so a pasted list is still sent as one.
-	 */
-	if (const QTextList* list = block.textList())
-	{
-		switch (list->format().style())
-		{
-			case QTextListFormat::ListDecimal:
-			case QTextListFormat::ListLowerAlpha:
-			case QTextListFormat::ListUpperAlpha:
-			case QTextListFormat::ListLowerRoman:
-			case QTextListFormat::ListUpperRoman:
-				return Qdc::RichText::Number;
-
-			default:
-				return Qdc::RichText::Bullet;
-		}
-	}
-
-	return Qdc::RichText::Paragraph;
+	return Qdc::RichText::blockKind(block);
 }
 
 
@@ -1174,6 +1164,39 @@ bool Qdc::RichText::hasMarkup(const QTextDocument& document)
 	return false;
 }
 
+Qdc::RichText::BlockKind Qdc::RichText::blockKind(const QTextBlock& block)
+{
+	const QVariant kind = block.blockFormat().property(BlockKindProperty);
+	const BlockKind marked = kind.isValid() ? static_cast<BlockKind>(kind.toInt()) : Paragraph;
+
+	/* Qt has no quote or code block of its own, so for those the mark is all there is. */
+	if (marked == Quote || marked == CodeBlock) return marked;
+
+	/*
+	 * A list item is whatever Qt draws as one. The mark is not consulted: Qt takes a
+	 * block out of its list on Backspace and carries the mark into every block Return
+	 * makes, so a mark without a list is a bullet nobody can see. A list the mark knows
+	 * nothing about is what a paste from a browser arrives as.
+	 */
+	if (const QTextList* list = block.textList())
+	{
+		switch (list->format().style())
+		{
+			case QTextListFormat::ListDecimal:
+			case QTextListFormat::ListLowerAlpha:
+			case QTextListFormat::ListUpperAlpha:
+			case QTextListFormat::ListLowerRoman:
+			case QTextListFormat::ListUpperRoman:
+				return Number;
+
+			default:
+				return Bullet;
+		}
+	}
+
+	return Paragraph;
+}
+
 QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 {
 	QStringList out;
@@ -1184,6 +1207,15 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 	for (QTextBlock block = document.begin(); block.isValid(); block = block.next())
 	{
 		const BlockKind kind = kind_of(block);
+
+		/*
+		 * A line of prose straight after a quote or a list item is, to markdown, more of
+		 * that quote or item - so a reply typed under a quote would arrive inside it.
+		 * The blank line is what ends them, as the box shows them ended.
+		 */
+		const bool openEnded = previous == Quote || previous == Bullet || previous == Number;
+		if (openEnded && kind == Paragraph && !out.isEmpty() && !out.last().isEmpty())
+			out.append(QString());
 
 		QString line;
 
@@ -1242,17 +1274,10 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 				break;
 
 			case Bullet:
-				/*
-				 * A marker per line: a block may hold soft breaks, from a paste or from
-				 * an editor that puts two lines in one item, and each of those lines is
-				 * an item of its own once it is written down.
-				 */
-				for (const QString& part : line.split(QLatin1Char('\n')))
-					out.append(QStringLiteral("- ") + part);
+				append_item(out, QStringLiteral("- "), line);
 				break;
 
 			case Number:
-			{
 				/*
 				 * Numbered from where this run of items started rather than from the
 				 * block's position in the document, so a second list further down
@@ -1260,10 +1285,8 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 				 */
 				if (previous != Number) ordinal = 0;
 
-				for (const QString& part : line.split(QLatin1Char('\n')))
-					out.append(QStringLiteral("%1. ").arg(++ordinal) + part);
+				append_item(out, QStringLiteral("%1. ").arg(++ordinal), line);
 				break;
-			}
 
 			case CodeBlock:
 			{

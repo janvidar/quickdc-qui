@@ -11,6 +11,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextList>
 #include <QTest>
 
 /**
@@ -380,7 +381,8 @@ void TestRichText::quoteAndCodeBlockRoundTrip()
 
 	const QString markdown = Qdc::RichText::toMarkdown(document);
 
-	QCOMPARE(markdown, QStringLiteral("> as you said\nagreed\n```\n  indented();\n```"));
+	/* A blank line after the quote, or markdown reads the reply as more of the quote. */
+	QCOMPARE(markdown, QStringLiteral("> as you said\n\nagreed\n```\n  indented();\n```"));
 
 	const QString html = Qdc::RichText::renderMarkdown(markdown, options());
 
@@ -398,13 +400,34 @@ void TestRichText::listsRoundTripAndKeepTheirNumbers()
 
 	QTextCursor cursor(&document);
 
-	const auto item = [&cursor](Qdc::RichText::BlockKind kind, const QString& text,
-	                            bool first) {
+	/*
+	 * Items as the composer makes them: blocks of a QTextList, which is what draws the
+	 * markers. A run of them shares one list, and prose between two runs ends the first.
+	 */
+	QTextList* list = nullptr;
+	const auto item = [&cursor, &list](Qdc::RichText::BlockKind kind, const QString& text,
+	                                   bool first) {
 		if (!first) cursor.insertBlock();
 
-		QTextBlockFormat format = cursor.blockFormat();
+		QTextBlockFormat format;
 		format.setProperty(Qdc::RichText::BlockKindProperty, kind);
 		cursor.setBlockFormat(format);
+
+		if (kind == Qdc::RichText::Paragraph)
+		{
+			list = nullptr;
+		}
+		else if (list)
+		{
+			list->add(cursor.block());
+		}
+		else
+		{
+			QTextListFormat style;
+			style.setStyle(kind == Qdc::RichText::Number ? QTextListFormat::ListDecimal
+			                                             : QTextListFormat::ListDisc);
+			list = cursor.createList(style);
+		}
 
 		cursor.insertText(text);
 	};
@@ -417,6 +440,7 @@ void TestRichText::listsRoundTripAndKeepTheirNumbers()
 
 	QTextDocument numbered;
 	cursor = QTextCursor(&numbered);
+	list = nullptr;
 
 	item(Qdc::RichText::Number, QStringLiteral("one"), true);
 	item(Qdc::RichText::Number, QStringLiteral("two"), false);
@@ -425,7 +449,7 @@ void TestRichText::listsRoundTripAndKeepTheirNumbers()
 
 	/* A list further down starts at one again rather than counting on. */
 	QCOMPARE(Qdc::RichText::toMarkdown(numbered),
-	         QStringLiteral("1. one\n2. two\nprose between\n1. one again"));
+	         QStringLiteral("1. one\n2. two\n\nprose between\n1. one again"));
 
 	const QString html = Qdc::RichText::renderMarkdown(
 		QStringLiteral("- first\n- second"), options());

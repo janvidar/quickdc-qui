@@ -474,6 +474,25 @@ void Qdc::ComposerEdit::completeMention(const QString& nickname)
 	setTextCursor(cursor);
 }
 
+void Qdc::ComposerEdit::makeParagraph(QTextCursor cursor)
+{
+	cursor.beginEditBlock();
+
+	const QTextBlock block = cursor.block();
+	if (QTextList* list = block.textList()) list->remove(block);
+
+	QTextBlockFormat format = cursor.blockFormat();
+	format.clearProperty(RichText::BlockKindProperty);
+	format.setIndent(0);
+	format.setLeftMargin(0);
+	cursor.setBlockFormat(format);
+
+	cursor.endEditBlock();
+	setTextCursor(cursor);
+
+	emit cursorPositionChanged();
+}
+
 void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 {
 	QAbstractItemView* popup = m_completer->popup();
@@ -524,12 +543,39 @@ void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 		return;
 	}
 
+	const QTextCursor here = textCursor();
+	const RichText::BlockKind kind = RichText::blockKind(here.block());
+	const bool setApart = kind == RichText::Quote || kind == RichText::Bullet
+		|| kind == RichText::Number;
+
+	/*
+	 * Return on an empty item or an empty line of a quote is how a list or a quote is
+	 * left, as in every other editor; otherwise the only way out is the button, and
+	 * everything typed below goes on being part of what is above it.
+	 */
+	if (isReturn && setApart && here.block().text().isEmpty() && !here.hasSelection())
+	{
+		makeParagraph(here);
+		return;
+	}
+
+	/*
+	 * And Backspace at the start of one puts that block back to prose, rather than
+	 * joining it to the block above: the marker is the thing in front of the cursor.
+	 */
+	if (event->key() == Qt::Key_Backspace && event->modifiers() == Qt::NoModifier
+	    && setApart && here.atBlockStart() && !here.hasSelection())
+	{
+		makeParagraph(here);
+		return;
+	}
+
 	/*
 	 * Shift+Return is the only way to get a new line here, so inside a list it has to
 	 * mean the next item. QTextEdit would otherwise insert a soft break, which leaves
 	 * two lines sharing one bullet.
 	 */
-	if (isReturn && textCursor().block().textList())
+	if (isReturn && here.block().textList())
 	{
 		QTextCursor cursor = textCursor();
 		cursor.insertBlock();
@@ -983,7 +1029,11 @@ void Qdc::Composer::toggleBlockKind(RichText::BlockKind kind)
 
 	while (true)
 	{
+		/* A block is one kind at a time, and a quote drawn with a bullet would be sent without it. */
+		if (QTextList* list = cursor.block().textList()) list->remove(cursor.block());
+
 		QTextBlockFormat format = cursor.blockFormat();
+		format.setIndent(0);
 		format.setProperty(RichText::BlockKindProperty,
 		                   lifting ? RichText::Paragraph : kind);
 
@@ -1022,18 +1072,7 @@ void Qdc::Composer::toggleBlockKind(RichText::BlockKind kind)
 
 Qdc::RichText::BlockKind Qdc::Composer::blockKindAtCursor() const
 {
-	const QTextBlock block = m_edit->textCursor().block();
-
-	const QVariant kind = block.blockFormat().property(RichText::BlockKindProperty);
-	if (kind.isValid()) return static_cast<RichText::BlockKind>(kind.toInt());
-
-	if (const QTextList* list = block.textList())
-	{
-		return list->format().style() == QTextListFormat::ListDecimal
-			? RichText::Number : RichText::Bullet;
-	}
-
-	return RichText::Paragraph;
+	return RichText::blockKind(m_edit->textCursor().block());
 }
 
 void Qdc::Composer::toggleList(RichText::BlockKind kind)

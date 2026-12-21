@@ -14,6 +14,7 @@
 #include <functional>
 #include <QUrl>
 
+class QTextBlock;
 class QTextDocument;
 
 namespace Qdc {
@@ -149,6 +150,16 @@ enum Property {
 	 */
 	MediaProperty = 0x1002
 };
+
+/**
+ * What kind of paragraph a block of the composer's document is, as the person writing
+ * it sees it - which is what it is sent as.
+ *
+ * A quote or a code block is what BlockKindProperty says, since Qt has neither. A list
+ * item is whatever Qt has in a list, whatever the property says: the two drift apart
+ * as Qt edits its lists, and what is drawn is the one that has to be right.
+ */
+BlockKind blockKind(const QTextBlock& block);
 
 /**
  * Serialize a composer document to markdown.
