@@ -640,6 +640,18 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 		if (Entry* found = entryFor(bridge)) route(*found, message);
 	});
 
+	connect(bridge, &HubBridge::historyReplayed, this,
+	        [this, bridge](int count, bool gap) {
+		Entry* found = entryFor(bridge);
+		if (!found) return;
+
+		if (count > 0)
+			found->pane->postNotice(tr("%n line(s) said while you were away.", nullptr, count));
+		if (gap)
+			found->pane->postNotice(tr("The hub no longer has all of what was said while you were "
+			                           "away."));
+	});
+
 	connect(bridge, &HubBridge::chatMediaReady, this,
 	        [this](const QString& tth, const QString& path) {
 		if (m_mediaHere.value(tth) == path) return;
@@ -1092,6 +1104,9 @@ bool Qdc::HubsView::beingLookedAt(const QWidget* pane) const
 
 void Qdc::HubsView::considerLine(Entry& entry, const ChatMessage& message, ChatPane* pane)
 {
+	/* History the hub replayed is not somebody saying something now. */
+	if (message.replayed) return;
+
 	const QString nick = message.from.nick;
 	if (nick.isEmpty() || beingLookedAt(pane)) return;
 

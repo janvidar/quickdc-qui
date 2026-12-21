@@ -223,7 +223,7 @@ void Qdc::ChatPane::post(const ChatMessage& message)
 	 * which is exactly the question being asked - and also false for the whole
 	 * window being hidden, which is the right answer too.
 	 */
-	if (isVisible()) return;
+	if (isVisible() || message.replayed) return;
 
 	++m_unread;
 	emit unreadChanged(m_unread);

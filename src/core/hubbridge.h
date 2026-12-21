@@ -304,6 +304,14 @@ signals:
 	void chatReceived(const Qdc::ChatMessage& message);
 
 	/**
+	 * The hub has finished replaying what was said while this client was away
+	 * (HIS0); the lines came before it as chatReceived(), marked replayed.
+	 *
+	 * @param gap the hub's history did not reach back far enough to hold it all.
+	 */
+	void historyReplayed(int count, bool gap);
+
+	/**
 	 * What requestHistory() went to fetch, oldest first.
 	 *
 	 * The conversation is echoed back because several may be asked for at once

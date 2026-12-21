@@ -144,6 +144,7 @@ Qdc::ChatMessage convert(const QuickDC::Api::ChatLine& line)
 	chat.action         = line.action;
 	chat.richText       = line.richText;
 	chat.privateMessage = line.privateMessage;
+	chat.replayed       = line.replayed;
 	return chat;
 }
 
@@ -375,6 +376,12 @@ template<>
 void Qdc::HubBridge::handle(const QuickDC::Api::Events::ChatReceived& e)
 {
 	emit chatReceived(convert(e.line));
+}
+
+template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::HistoryReplayed& e)
+{
+	emit historyReplayed(static_cast<int>(e.count), e.gap);
 }
 
 template<>

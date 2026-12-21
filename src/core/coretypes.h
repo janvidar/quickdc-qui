@@ -321,6 +321,14 @@ struct ChatMessage {
 	bool richText = false;
 
 	bool privateMessage = false;
+
+	/**
+	 * Said while this client was away and replayed by the hub as it came back
+	 * (HIS0): history, which is not news to be counted unread or alerted about.
+	 * 'from' then carries only the nickname and lasting id the hub gave, since the
+	 * speaker may have left.
+	 */
+	bool replayed = false;
 };
 
 /** What to go looking for. */
