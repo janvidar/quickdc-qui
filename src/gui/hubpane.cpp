@@ -19,6 +19,7 @@
 #include <core/hubbridge.h>
 
 #include <QClipboard>
+#include <QComboBox>
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -581,6 +582,32 @@ QWidget* Qdc::HubPane::buildSessionPage()
 		"the greyed text in each one shows. A password is kept in the clear in "
 		"session.conf, as the rest of this is."), page));
 
+	/*
+	 * What this hub does where Settings says one thing for every hub. Fetching a
+	 * picture or a post tells whoever has it that it is being looked at, and
+	 * offering posts tells whoever asks that they were read here: disclosures that
+	 * are made to a hub's people, which is why they can be decided per hub.
+	 */
+	QLabel* doing = new QLabel(tr("What this hub gets"), page);
+	doing->setFont(bolder);
+	doing->setContentsMargins(0, 10, 0, 0);
+	form->addRow(doing);
+
+	const QString labels[3] = {tr("Fetch pictures in chat"), tr("Fetch board threads ahead"),
+	                           tr("Offer posts read here")};
+	const char* names[3] = {"hubFetchPictures", "hubFetchAhead", "hubOfferPosts"};
+	for (int n = 0; n < 3; ++n)
+	{
+		m_choices[n] = new QComboBox(page);
+		m_choices[n]->setObjectName(QString::fromLatin1(names[n]));
+		m_choices[n]->addItems({QString(), tr("Always"), tr("Never")});
+		form->addRow(labels[n], m_choices[n]);
+		connect(m_choices[n], &QComboBox::currentIndexChanged, this, &HubPane::markSessionEdited);
+	}
+	form->addRow(makeNote(tr(
+		"Fetching a picture or a post lets whoever has it know it is being looked at, and "
+		"offering posts lets others know they were read here."), page));
+
 	m_sessionForm = new QWidget(page);
 	m_sessionForm->setLayout(form);
 
@@ -639,6 +666,11 @@ QWidget* Qdc::HubPane::buildSessionPage()
 	return scroll;
 }
 
+void Qdc::HubPane::openSettings()
+{
+	header()->showSettings();
+}
+
 void Qdc::HubPane::showSessionPage(bool shown)
 {
 	if (!m_sessionPage) return;
@@ -694,6 +726,18 @@ void Qdc::HubPane::loadSession()
 	m_description->setPlaceholderText(m_config->read(S::Description));
 	m_email->setPlaceholderText(m_config->read(S::Email));
 	m_password->setPlaceholderText(tr("none"));
+	m_loadedIdentity = {m_nickname->text(), m_description->text(), m_email->text(), m_password->text()};
+
+	const Settings::Flag* general[3] = {&S::ChatMediaFetch, &S::BoardPrefetch, &S::BoardServe};
+	for (int n = 0; n < 3; ++n)
+	{
+		const QString key = S::keyOf(*general[n]);
+		const bool decided = m_config->contains(ConfigStore::Session, group, key);
+		m_loadedChoices[n] = !decided ? 0 : m_config->getBool(ConfigStore::Session, group, key) ? 1 : 2;
+		m_choices[n]->setItemText(0, m_config->read(*general[n]) ? tr("As in Settings (yes)")
+		                                                          : tr("As in Settings (no)"));
+		m_choices[n]->setCurrentIndex(m_loadedChoices[n]);
+	}
 
 	m_loadingSession = false;
 
@@ -751,6 +795,19 @@ void Qdc::HubPane::saveSession()
 	 */
 	m_config->save(ConfigStore::Session);
 
+	const Choice choices[3] = {Choice::FetchPictures, Choice::FetchAhead, Choice::OfferPosts};
+	for (int n = 0; n < 3; ++n)
+	{
+		const int now = m_choices[n]->currentIndex();
+		if (now == m_loadedChoices[n]) continue;
+		m_loadedChoices[n] = now;
+		emit choiceSaved(group, choices[n], now == 0 ? std::nullopt : std::optional<bool>(now == 1));
+	}
+
+	const QStringList identity = {m_nickname->text(), m_description->text(), m_email->text(), m_password->text()};
+	const bool renamed = identity != m_loadedIdentity;
+	m_loadedIdentity = identity;
+
 	m_saveSession->setEnabled(false);
 	m_revertSession->setEnabled(false);
 	m_sessionStatus->setText(tr("Saved."));
@@ -765,7 +822,7 @@ void Qdc::HubPane::saveSession()
 	const bool live = hub()->netStatus() == NetStatus::Connected
 		|| hub()->netStatus() == NetStatus::TlsConnected;
 
-	if (!live) return;
+	if (!live || !renamed) return;
 
 	const auto answer = QMessageBox::question(this, tr("Reconnect"),
 		tr("Saved. This hub already knows you by the old identity, and will keep "
@@ -1096,7 +1153,20 @@ void Qdc::DmPane::setPresent(bool present, const QString& nickname)
 
 	if (!present)
 	{
-		postNotice(tr("%1 has left the hub.").arg(who));
+		postNotice(tr("%1 has left the hub.").arg(who), false);
+		return;
+	}
+
+	/*
+	 * A conversation put back at start was never seen to be left, so their being
+	 * there is no news - but a new name since it was last open is.
+	 */
+	if (m_restored)
+	{
+		m_restored = false;
+		/* Kept before names were, the client ID stood in for one: not a name to say was changed. */
+		if (!nickname.isEmpty() && nickname != peerId() && m_user.nick != nickname)
+			postNotice(tr("%1 is now called %2.").arg(who, RichText::displayText(m_user.nick)), false);
 		return;
 	}
 
@@ -1107,7 +1177,7 @@ void Qdc::DmPane::setPresent(bool present, const QString& nickname)
 	postNotice(m_user.nick == nickname
 		? tr("%1 is back.").arg(who)
 		: tr("%1 is back, now called %2.")
-			.arg(who, RichText::displayText(m_user.nick)));
+			.arg(who, RichText::displayText(m_user.nick)), false);
 }
 
 QString Qdc::DmPane::paneTitle() const
@@ -1133,6 +1203,7 @@ void Qdc::DmPane::restoreOffline()
 	 * back the way it was left.
 	 */
 	m_present = false;
+	m_restored = true;
 
 	applySendable();
 	applyBand();

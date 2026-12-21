@@ -7,8 +7,11 @@
 
 #include "chatpane.h"
 
+#include <optional>
+
 #include <functional>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -50,6 +53,12 @@ public:
 
 	void setFavourite(bool favourite);
 
+	/** Show this hub's settings tab. */
+	void openSettings();
+
+	/** What a hub decides for itself, against the general setting. */
+	enum class Choice { FetchPictures, FetchAhead, OfferPosts };
+
 	/**
 	 * Asks in place of the dialog whether a hub's changed certificate is to be
 	 * trusted, for a test; empty puts the dialog back.
@@ -58,6 +67,13 @@ public:
 
 signals:
 	void favouriteToggled(const QString& hubUrl, bool favourite);
+
+	/**
+	 * Saved: this hub is to follow the general setting (nullopt), or always or
+	 * never do what 'choice' names. The core keeps it; whoever holds the bridge
+	 * tells it.
+	 */
+	void choiceSaved(const QString& hubUrl, Qdc::HubPane::Choice choice, std::optional<bool> decided);
 
 	/** A user was chosen from the list; open a conversation with them. */
 	void directMessageRequested(const Qdc::UserInfo& user);
@@ -199,6 +215,12 @@ private:
 	QPushButton* m_revertSession = nullptr;
 	QLabel* m_sessionStatus = nullptr;
 
+	/* What this hub does against the general settings: follow them, always or never. */
+	QComboBox* m_choices[3] = {nullptr, nullptr, nullptr};
+	int m_loadedChoices[3] = {0, 0, 0};
+	/* The identity as loaded, so that saving only a choice does not offer to reconnect. */
+	QStringList m_loadedIdentity;
+
 	/** The page the header's settings button reveals. */
 	QWidget* m_sessionPage = nullptr;
 
@@ -316,6 +338,8 @@ private:
 	 * list or from a message they just sent, and both mean they are there.
 	 */
 	bool m_present = true;
+	/** Put back at start and not yet seen on the hub this run; see setPresent(). */
+	bool m_restored = false;
 
 	UserInfo m_user;
 	FilelistView* m_files;

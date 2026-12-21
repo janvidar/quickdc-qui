@@ -166,9 +166,10 @@ public:
 
 	/**
 	 * The conversations open on a hub, by the id their transcripts are filed
-	 * under. In the order they were opened.
+	 * under. In the order they were opened; in 'names', who each is with, empty
+	 * where only the id is known.
 	 */
-	QStringList openConversations(const QString& hubUrl) const;
+	QStringList openConversations(const QString& hubUrl, QStringList* names = nullptr) const;
 
 	/** The boards open on a hub, in the order their rows are listed. */
 	QStringList openBoards(const QString& hubUrl) const;
@@ -483,17 +484,6 @@ private:
 
 	/** A row for 'bridge', connecting it when this opened it rather than adopted it. */
 	void addHub(HubBridge* bridge, bool connect);
-
-	/**
-	 * A per hub choice with three answers: follow the general setting, always, or
-	 * never.
-	 *
-	 * Ticked from the hub's own group in the session store, 'key' there, and handed
-	 * to 'decide' to have the core write: the answer, or none for following the
-	 * general setting.
-	 */
-	void addHubChoice(QMenu& menu, const QString& title, const QString& hubUrl,
-	                  const QString& key, const std::function<void(std::optional<bool>)>& decide);
 
 	void showPane(ChatPane* pane);
 

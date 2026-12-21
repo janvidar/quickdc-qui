@@ -92,6 +92,9 @@ public:
 	void setUserListVisible(bool visible);
 	void setSettingsVisible(bool visible);
 
+	/** Press the settings button, as if clicked: the hub's settings show. */
+	void showSettings();
+
 	/** Show the presence figure where the star would be; see setPresence(). */
 	void setPresenceVisible(bool visible);
 

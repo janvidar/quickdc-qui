@@ -58,13 +58,17 @@ public:
 	/**
 	 * Show a line here.
 	 *
-	 * Raises the unread count unless this pane is the one on screen. Whether the
-	 * line belongs here at all is the caller's judgement.
+	 * Raises the unread count unless this pane is the one on screen or 'counts' is
+	 * false. Whether the line belongs here at all is the caller's judgement.
 	 */
-	void post(const ChatMessage& message);
+	void post(const ChatMessage& message, bool counts = true);
 
-	/** A note from the client rather than from the hub: an error, a status. */
-	void postNotice(const QString& text);
+	/**
+	 * A note from the client rather than from the hub: an error, a status. One that
+	 * only records what happened, such as somebody coming and going, passes 'counts'
+	 * false: it is there to scroll back through, not to be called to.
+	 */
+	void postNotice(const QString& text, bool counts = true);
 
 	/**
 	 * Put back what was said before this session, oldest first.

@@ -289,6 +289,11 @@ void Qdc::HubHeader::setPresenceVisible(bool visible)
 	m_presence->setVisible(visible);
 }
 
+void Qdc::HubHeader::showSettings()
+{
+	if (m_settings->isVisible()) m_settings->setChecked(true);
+}
+
 void Qdc::HubHeader::setSettingsVisible(bool visible)
 {
 	m_settings->setVisible(visible);

@@ -199,7 +199,7 @@ void Qdc::ChatPane::clearUnread()
 	emit unreadChanged(0);
 }
 
-void Qdc::ChatPane::post(const ChatMessage& message)
+void Qdc::ChatPane::post(const ChatMessage& message, bool counts)
 {
 	m_model->append(message);
 
@@ -223,7 +223,7 @@ void Qdc::ChatPane::post(const ChatMessage& message)
 	 * which is exactly the question being asked - and also false for the whole
 	 * window being hidden, which is the right answer too.
 	 */
-	if (isVisible() || message.replayed) return;
+	if (isVisible() || message.replayed || !counts) return;
 
 	++m_unread;
 	emit unreadChanged(m_unread);
@@ -234,7 +234,7 @@ void Qdc::ChatPane::restore(const QList<ChatMessage>& messages)
 	for (const ChatMessage& message : messages) m_model->append(message);
 }
 
-void Qdc::ChatPane::postNotice(const QString& text)
+void Qdc::ChatPane::postNotice(const QString& text, bool counts)
 {
 	/*
 	 * Carried as a hub message rather than as a user's line, because that is what
@@ -247,7 +247,7 @@ void Qdc::ChatPane::postNotice(const QString& text)
 	notice.text = text;
 	notice.received = QDateTime::currentDateTime();
 
-	post(notice);
+	post(notice, counts);
 }
 
 void Qdc::ChatPane::say(const QString& message, bool richText)

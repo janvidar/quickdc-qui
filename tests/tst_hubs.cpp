@@ -57,6 +57,7 @@
 #include <QTreeWidget>
 #include <QFile>
 #include <QFileDialog>
+#include <QComboBox>
 #include <QMenu>
 #include <QTimer>
 #include <QFileDialog>
@@ -197,6 +198,9 @@ private slots:
 	void postsNobodyHasOpenedReachTheRailBadge();
 	void markingABoardReadFromItsRowClearsTheCount();
 	void theBoardsOpenOnAHubComeBackWithIt();
+	void aConversationPutBackIsQuietWhenTheyArrive();
+	void aHubRowOffersOnlyItsSettings();
+	void aHubsOwnChoicesAreSavedFromItsSettings();
 	void closingAHubLeavesNoBoardRowBehind();
 	void aDocumentThatIsNotAPostTakesItsEntryOffTheBoard();
 	void whatWasTypedSurvivesLeavingTheSettings();
@@ -4040,8 +4044,7 @@ void TestHubs::aBoardRowOffersTheBoardsOwnMenu()
 	 * And not the hub's, which is the row above. Answering with that from here would
 	 * offer the hub's choices from something that is not the hub.
 	 */
-	QVERIFY(!offered.contains(QStringLiteral("Fetch pictures on this hub")));
-	QVERIFY(!offered.contains(QStringLiteral("Follow the general setting")));
+	QVERIFY(!offered.contains(QStringLiteral("Settings for this hub…")));
 }
 
 void TestHubs::aBoardShowsWhatIsHeldOfIt()
@@ -4285,6 +4288,206 @@ void TestHubs::theBoardsOpenOnAHubComeBackWithIt()
 
 	/* The name on the wire until the hub describes it, which it has not yet done. */
 	QCOMPARE(rows->topLevelItem(row)->child(0)->text(0), QStringLiteral("general"));
+}
+
+namespace {
+
+/* What QuickDC itself wrote into a conversation: its notices, in order. */
+QStringList noticesIn(Qdc::ChatPane* pane)
+{
+	QStringList said;
+	Qdc::ChatFeed* feed = pane->findChild<Qdc::ChatFeed*>();
+	if (!feed || !feed->model()) return said;
+	QAbstractItemModel* lines = feed->model();
+	for (int n = 0; n < lines->rowCount(); ++n)
+	{
+		const Qdc::ChatMessage line = lines->data(lines->index(n, 0), Qdc::ChatModel::MessageRole).value<Qdc::ChatMessage>();
+		if (!line.fromHub.isEmpty()) said << line.text;
+	}
+	return said;
+}
+
+/* The hub pane open on 'url' in 'hubs'. */
+Qdc::HubPane* hubPaneFor(Qdc::HubsView& hubs, const QString& url)
+{
+	for (Qdc::HubPane* pane : hubs.findChildren<Qdc::HubPane*>())
+		if (pane->hub() && pane->hub()->url() == url) return pane;
+	return nullptr;
+}
+
+/* Right-click 'row' and take 'choice' from the menu, or nothing; what it offered. */
+QStringList pickFromMenu(QTreeWidget* rows, QTreeWidgetItem* row, const QString& choice)
+{
+	QStringList offered;
+	QTimer watcher;
+	watcher.setInterval(20);
+	QObject::connect(&watcher, &QTimer::timeout, [&] {
+		for (QWidget* top : QApplication::topLevelWidgets())
+		{
+			QMenu* menu = qobject_cast<QMenu*>(top);
+			if (!menu || !menu->isVisible()) continue;
+			QAction* wanted = nullptr;
+			for (QAction* action : menu->actions())
+			{
+				if (action->isSeparator()) continue;
+				offered.append(action->text());
+				if (action->text() == choice) wanted = action;
+			}
+			if (wanted)
+			{
+				menu->setActiveAction(wanted);
+				QTest::keyClick(menu, Qt::Key_Return);
+			}
+			else
+			{
+				menu->close();
+			}
+			return;
+		}
+	});
+	watcher.start();
+	emit rows->customContextMenuRequested(rows->visualItemRect(row).center());
+	watcher.stop();
+	return offered;
+}
+
+}
+
+/*
+ * Conversations put back at start are with somebody by name, and their arriving is
+ * no news: nothing is written, and nothing counts as unread. A new name since is
+ * said, still without calling for attention; and so is their leaving.
+ */
+void TestHubs::aConversationPutBackIsQuietWhenTheyArrive()
+{
+	using Qdc::ConfigStore;
+	Qdc::ConfigBridge config(m_thread);
+	const QString url = QStringLiteral("adc://192.0.2.49:412");
+
+	{
+		Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+		QVERIFY(hubs.openHub(url));
+		Qdc::HubBridge* bridge = hubs.currentPane()->hub();
+		logIn(bridge);
+
+		for (const auto& [sid, nick, cid] : {std::tuple{"AAAB", "alice", "CID-ALICE"}, std::tuple{"AAAC", "bob", "CID-BOB"}})
+		{
+			const Qdc::UserInfo who = adcUser(QString::fromLatin1(sid), QString::fromLatin1(nick), QString::fromLatin1(cid));
+			emit bridge->userUpdated(who);
+			Qdc::ChatMessage hello;
+			hello.from = who;
+			hello.context = who.id;
+			hello.privateMessage = true;
+			hello.text = QStringLiteral("hello");
+			emit bridge->chatReceived(hello);
+		}
+		QCOMPARE(hubs.findChildren<Qdc::DmPane*>().size(), 2);
+	}
+
+	QCOMPARE(config.getString(ConfigStore::Session, url, QStringLiteral("Conversation name 0")), QStringLiteral("alice"));
+	/* As a conversation kept before names were: only its client ID. */
+	config.remove(ConfigStore::Session, url, QStringLiteral("Conversation name 0"));
+	QTRY_VERIFY(Qdc::HubBridge::sessionHubs(m_thread).contains(url));
+
+	Qdc::HubsView reopened(m_thread, nullptr, m_filelists, nullptr, &config);
+	QVERIFY(reopened.restoreSession());
+	Qdc::HubPane* hub = hubPaneFor(reopened, url);
+	QVERIFY(hub);
+
+	Qdc::DmPane* alice = nullptr;
+	Qdc::DmPane* bob = nullptr;
+	for (Qdc::DmPane* dm : reopened.findChildren<Qdc::DmPane*>())
+	{
+		if (dm->peerId() == QStringLiteral("CID-ALICE")) alice = dm;
+		if (dm->peerId() == QStringLiteral("CID-BOB")) bob = dm;
+	}
+	QVERIFY(alice && bob);
+
+	/* Named before they are seen, where the name was kept. */
+	QCOMPARE(bob->peer().nick, QStringLiteral("bob"));
+
+	const QStringList before = noticesIn(alice);
+	logIn(hub->hub());
+	emit hub->hub()->userUpdated(adcUser(QStringLiteral("AAAD"), QStringLiteral("alice"), QStringLiteral("CID-ALICE")));
+	emit hub->hub()->userUpdated(adcUser(QStringLiteral("AAAE"), QStringLiteral("robert"), QStringLiteral("CID-BOB")));
+
+	QCOMPARE(noticesIn(alice), before);
+	QVERIFY2(noticesIn(bob).contains(QStringLiteral("bob is now called robert.")), qPrintable(noticesIn(bob).join('|')));
+	QVERIFY(!noticesIn(bob).join('|').contains(QStringLiteral("CID-BOB")));
+
+	emit hub->hub()->userLeft(adcUser(QStringLiteral("AAAD"), QStringLiteral("alice"), QStringLiteral("CID-ALICE")), QString(), true);
+	QVERIFY(noticesIn(alice).last().contains(QStringLiteral("has left the hub")));
+
+	QCOMPARE(alice->unreadCount(), 0);
+	QCOMPARE(bob->unreadCount(), 0);
+	QVERIFY2(reopened.badgeCount() == hub->unreadCount(), qPrintable(noticesIn(hub).join('|')));
+}
+
+/* A hub's row offers its settings, and the choices about the hub are there rather than in the menu. */
+void TestHubs::aHubRowOffersOnlyItsSettings()
+{
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	hubs.resize(900, 600);
+	hubs.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&hubs));
+
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.44:412")));
+	Qdc::HubPane* hub = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(hub);
+
+	QTreeWidget* rows = hubTree(hubs);
+	const QStringList offered = pickFromMenu(rows, rows->topLevelItem(0), QStringLiteral("Settings for this hub…"));
+	QCOMPARE(offered, QStringList{QStringLiteral("Settings for this hub…")});
+
+	QTabWidget* tabs = hub->findChild<QTabWidget*>();
+	QVERIFY(tabs);
+	QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Settings"));
+	QVERIFY(hub->findChild<QComboBox*>(QStringLiteral("hubFetchPictures"))->isVisible());
+}
+
+/* Always, never, or as Settings has it: saved with the hub's page, and kept by the core per hub. */
+void TestHubs::aHubsOwnChoicesAreSavedFromItsSettings()
+{
+	using Qdc::ConfigStore;
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	const QString url = QStringLiteral("adc://192.0.2.45:412");
+	QVERIFY(hubs.openHub(url));
+	Qdc::HubPane* hub = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(hub);
+
+	QComboBox* pictures = hub->findChild<QComboBox*>(QStringLiteral("hubFetchPictures"));
+	QComboBox* serve = hub->findChild<QComboBox*>(QStringLiteral("hubOfferPosts"));
+	QPushButton* save = nullptr;
+	for (QPushButton* button : hub->findChildren<QPushButton*>())
+		if (button->text() == QStringLiteral("Save")) save = button;
+	QVERIFY(pictures && serve && save);
+
+	QCOMPARE(pictures->currentIndex(), 0);
+	QVERIFY(pictures->itemText(0).startsWith(QStringLiteral("As in Settings")));
+	QVERIFY(!save->isEnabled());
+
+	const QString fetchKey = Qdc::Settings::keyOf(Qdc::Settings::ChatMediaFetch);
+	const QString serveKey = Qdc::Settings::keyOf(Qdc::Settings::BoardServe);
+
+	pictures->setCurrentIndex(2);
+	serve->setCurrentIndex(1);
+	QVERIFY(save->isEnabled());
+	save->click();
+	QTRY_VERIFY(config.contains(ConfigStore::Session, url, fetchKey));
+	QTRY_VERIFY(config.contains(ConfigStore::Session, url, serveKey));
+	QCOMPARE(config.getBool(ConfigStore::Session, url, fetchKey), false);
+	QCOMPARE(config.getBool(ConfigStore::Session, url, serveKey), true);
+
+	pictures->setCurrentIndex(0);
+	save->click();
+	QTRY_VERIFY(!config.contains(ConfigStore::Session, url, fetchKey));
+	QVERIFY(config.contains(ConfigStore::Session, url, serveKey));
+
+	serve->setCurrentIndex(0);
+	save->click();
+	QTRY_VERIFY(!config.contains(ConfigStore::Session, url, serveKey));
 }
 
 void TestHubs::closingAHubLeavesNoBoardRowBehind()

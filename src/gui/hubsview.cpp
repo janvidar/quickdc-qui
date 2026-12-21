@@ -39,7 +39,6 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
-#include <QActionGroup>
 #include <QMenu>
 #include <QMessageBox>
 #include <QApplication>
@@ -62,15 +61,10 @@ namespace {
 namespace S = Qdc::Settings;
 
 /*
- * The groups this view follows, and the keys a hub may answer for itself under the
- * same names in its own group of the session store - which is how the per hub choices
- * in the tree's menu are written. Read once and kept in hand, because a post or a
+ * The groups this view follows. Read once and kept in hand, because a post or a
  * picture arriving is no time to be reading a preference file.
  */
-const QString MEDIA_FETCH = S::keyOf(S::ChatMediaFetch);
 const QString DOWNLOADS_GROUP = S::groupOf(S::DownloadDirectory);
-const QString BOARD_PREFETCH = S::keyOf(S::BoardPrefetch);
-const QString BOARD_SERVE = S::keyOf(S::BoardServe);
 const QString USER_GROUP = S::groupOf(S::ClientId);
 
 /*
@@ -88,6 +82,8 @@ const QString USER_GROUP = S::groupOf(S::ClientId);
  */
 const QString DMS_TOTAL = QStringLiteral("Conversations");
 const QString DMS_ENTRY = QStringLiteral("Conversation ");
+/* Who it was with by name, so that a conversation put back shows one before they appear. */
+const QString DMS_NAME = QStringLiteral("Conversation name ");
 
 /** And the boards open on a hub, in the same shape and in the same group. */
 const QString BOARDS_TOTAL = QStringLiteral("Boards");
@@ -605,6 +601,17 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 
 	if (m_favourites) entry->pane->setFavourite(m_favourites->contains(bridge->url()));
 
+	connect(entry->pane, &HubPane::choiceSaved, this,
+	        [this](const QString& hubUrl, HubPane::Choice choice, std::optional<bool> decided) {
+		if (choice == HubPane::Choice::FetchPictures)
+		{
+			if (m_media) m_media->setFetchOn(hubUrl, decided);
+			return;
+		}
+		bulletins()->setPolicy(hubUrl, choice == HubPane::Choice::FetchAhead
+			? BoardBridge::Policy::FetchAhead : BoardBridge::Policy::Serve, decided);
+	});
+
 	connect(entry->pane, &HubPane::favouriteToggled, this,
 	        [this](const QString& hubUrl, bool favourite) {
 		if (!m_favourites) return;
@@ -736,7 +743,7 @@ QList<Qdc::DmPane*> Qdc::HubsView::conversationsOf(const Entry& entry) const
 	return found;
 }
 
-QStringList Qdc::HubsView::openConversations(const QString& hubUrl) const
+QStringList Qdc::HubsView::openConversations(const QString& hubUrl, QStringList* names) const
 {
 	QStringList ids;
 
@@ -747,7 +754,11 @@ QStringList Qdc::HubsView::openConversations(const QString& hubUrl) const
 		for (const DmPane* dm : conversationsOf(*entry))
 		{
 			const QString id = dm->peerId();
-			if (!id.isEmpty() && !ids.contains(id)) ids.append(id);
+			if (!id.isEmpty() && !ids.contains(id))
+			{
+				ids.append(id);
+				if (names) names->append(dm->peer().nick == id ? QString() : dm->peer().nick);
+			}
 		}
 
 		break;
@@ -792,13 +803,17 @@ void Qdc::HubsView::saveSession()
 
 	for (const QString& hubUrl : hubs)
 	{
-		const QStringList dms = openConversations(hubUrl);
+		QStringList names;
+		const QStringList dms = openConversations(hubUrl, &names);
 
 		const int before = m_config->getNumber(ConfigStore::Session, hubUrl,
 		                                       DMS_TOTAL, 0);
 
 		for (int n = 0; n < before; ++n)
+		{
 			m_config->remove(ConfigStore::Session, hubUrl, DMS_ENTRY + QString::number(n));
+			m_config->remove(ConfigStore::Session, hubUrl, DMS_NAME + QString::number(n));
+		}
 
 		m_config->setNumber(ConfigStore::Session, hubUrl, DMS_TOTAL,
 		                    static_cast<int>(dms.size()));
@@ -807,6 +822,8 @@ void Qdc::HubsView::saveSession()
 		{
 			m_config->setString(ConfigStore::Session, hubUrl,
 			                    DMS_ENTRY + QString::number(n), dms.at(n));
+			if (!names.at(n).isEmpty())
+				m_config->setString(ConfigStore::Session, hubUrl, DMS_NAME + QString::number(n), names.at(n));
 		}
 
 		/* The boards in the same shape, and shrinking without leaving a tail either. */
@@ -857,7 +874,8 @@ void Qdc::HubsView::restoreConversations(Entry& entry)
 		UserInfo user;
 		user.id = peer;
 		user.sourceId = peer;
-		user.nick = peer;
+		user.nick = m_config->getString(ConfigStore::Session, hubUrl,
+			DMS_NAME + QString::number(n), peer);
 
 		if (DmPane* pane = openDm(entry, user)) pane->restoreOffline();
 	}
@@ -2316,66 +2334,13 @@ void Qdc::HubsView::showHubMenu(const QPoint& at)
 	ChatPane* pane = m_panes.value(item, nullptr);
 	if (!pane || !pane->hub()) return;
 
-	const QString hubUrl = HubBridge::settingsUrl(pane->hub()->url());
-
+	/* What a hub decides for itself is on its own settings page, beside who you are there. */
 	QMenu menu(this);
+	QAction* settings = menu.addAction(tr("Settings for this hub…"));
+	if (menu.exec(m_tree->viewport()->mapToGlobal(at)) != settings) return;
 
-	addHubChoice(menu, tr("Fetch pictures on this hub"), hubUrl, MEDIA_FETCH,
-	             [this, hubUrl](std::optional<bool> fetch) {
-		if (m_media) m_media->setFetchOn(hubUrl, fetch);
-	});
-
-	menu.addSeparator();
-
-	/*
-	 * Both of these are the same disclosure said twice - fetching a post tells whoever
-	 * has it that it is being read, and answering for one tells whoever asks that it
-	 * has been - and both are decided per hub, because that is the scope the
-	 * disclosure has.
-	 */
-	addHubChoice(menu, tr("Fetch a thread ahead on this hub"), hubUrl, BOARD_PREFETCH,
-	             [this, hubUrl](std::optional<bool> fetch) {
-		bulletins()->setPolicy(hubUrl, BoardBridge::Policy::FetchAhead, fetch);
-	});
-
-	menu.addSeparator();
-
-	addHubChoice(menu, tr("Offer posts read on this hub"), hubUrl, BOARD_SERVE,
-	             [this, hubUrl](std::optional<bool> serve) {
-		bulletins()->setPolicy(hubUrl, BoardBridge::Policy::Serve, serve);
-	});
-
-	menu.exec(m_tree->viewport()->mapToGlobal(at));
-}
-
-void Qdc::HubsView::addHubChoice(QMenu& menu, const QString& title,
-                                 const QString& hubUrl, const QString& key,
-                                 const std::function<void(std::optional<bool>)>& decide)
-{
-	if (!m_config) return;
-
-	menu.addAction(title)->setEnabled(false);
-
-	const bool decided = m_config->contains(ConfigStore::Session, hubUrl, key);
-	const bool chosen = decided && m_config->getBool(ConfigStore::Session, hubUrl, key);
-
-	QActionGroup* choices = new QActionGroup(&menu);
-
-	const auto choice = [&](const QString& text, bool ticked, bool answer,
-	                        bool opinion) {
-		QAction* action = menu.addAction(text);
-		action->setCheckable(true);
-		action->setChecked(ticked);
-		choices->addAction(action);
-
-		connect(action, &QAction::triggered, this, [answer, opinion, decide] {
-			decide(opinion ? std::optional<bool>(answer) : std::nullopt);
-		});
-	};
-
-	choice(tr("Follow the general setting"), !decided, false, false);
-	choice(tr("Always"), decided && chosen, true, true);
-	choice(tr("Never"), decided && !chosen, false, true);
+	m_tree->setCurrentItem(item);
+	if (HubPane* hub = qobject_cast<HubPane*>(pane)) hub->openSettings();
 }
 
 void Qdc::HubsView::showBoardMenu(QTreeWidgetItem* item, const QPoint& globalPos)
