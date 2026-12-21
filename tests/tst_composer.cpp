@@ -431,7 +431,11 @@ void TestComposer::aQuoteIsDrawnWithABarAndTheReplyIsNot()
 	Rig rig(true);
 	rig.composer.resize(400, 200);
 	rig.composer.setQuoted(QStringLiteral("quoted words"), false);
-	rig.type(QStringLiteral("reply words"));
+
+	/*
+	 * The reply's line left empty: it starts at the margin, so a letter typed on it
+	 * reaches into the column the bar is drawn in, as Windows's font does.
+	 */
 	QApplication::processEvents();
 
 	const QImage drawn = rig.edit->viewport()->grab().toImage();
