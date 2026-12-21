@@ -15,8 +15,13 @@
 #include <gui/composer.h>
 #include <gui/richtext.h>
 
+#include <QImage>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QTest>
+#include <QAbstractTextDocumentLayout>
+#include <QApplication>
+#include <QClipboard>
 #include <QTextBlock>
 #include <QTextList>
 #include <QToolButton>
@@ -33,6 +38,15 @@ private slots:
 	void aLineBreakInsideAnItemIsOneItem();
 	void aBulletThatIsNotDrawnIsNotSent();
 	void quotingAListItemTakesItOutOfTheList();
+
+	void aQuotedPostIsSentAsItIsShown();
+	void aQuotedPostWithAListKeepsTheReplyOutsideIt();
+	void aPastedListIsSentAsItIsShown();
+	void linesPastedIntoAListItemAreSentAsTheyAreShown();
+	void linesPastedIntoAQuoteAreSentAsTheyAreShown();
+	void pastedTextThatLooksLikeMarkupStaysText();
+
+	void aQuoteIsDrawnWithABarAndTheReplyIsNot();
 };
 
 namespace {
@@ -95,6 +109,53 @@ struct Rig {
 /* The bar the feed draws down a quote, and the marker in front of a bullet. */
 const QString QUOTE_BAR = QStringLiteral("&#9615;");
 const QString BULLET = QStringLiteral("&#8226;");
+
+/*
+ * What the box draws against what the feed draws of what is sent: the bullets, and
+ * the quoted lines. The feed puts a bar on every line of a quote that has words on it,
+ * and a bullet in front of every item. A difference is a message that reads otherwise
+ * than it was written.
+ */
+bool shownIsSent(const Rig& rig, QString* why)
+{
+	int bullets = 0;
+	int quoted = 0;
+
+	for (QTextBlock block = rig.edit->document()->begin(); block.isValid(); block = block.next())
+	{
+		const Qdc::RichText::BlockKind kind = Qdc::RichText::blockKind(block);
+
+		if (kind == Qdc::RichText::Bullet) bullets++;
+
+		if (kind == Qdc::RichText::Quote)
+		{
+			QString text = block.text();
+			text.replace(QChar::LineSeparator, QLatin1Char('\n'));
+			for (const QString& line : text.split(QLatin1Char('\n')))
+				if (!line.trimmed().isEmpty()) quoted++;
+		}
+	}
+
+	const QString html = rig.rendered();
+	const int sentBullets = html.count(BULLET);
+	const int sentBars = html.count(QUOTE_BAR);
+
+	if (sentBullets == bullets && sentBars == quoted) return true;
+
+	*why = QStringLiteral("shown: %1 bullets, %2 quoted lines; sent: %3 bullets, %4 quoted lines\n%5")
+		.arg(bullets).arg(quoted).arg(sentBullets).arg(sentBars).arg(rig.sent());
+	return false;
+}
+
+#define QVERIFY_SHOWN_IS_SENT(rig) \
+	do { QString why; QVERIFY2(shownIsSent(rig, &why), qPrintable(why)); } while (0)
+
+/* Through the clipboard and the box's own paste, as somebody pasting does. The clipboard takes the data. */
+void paste(Rig& rig, QMimeData* data)
+{
+	QApplication::clipboard()->setMimeData(data);
+	rig.edit->paste();
+}
 
 }
 
@@ -229,6 +290,114 @@ void TestComposer::quotingAListItemTakesItOutOfTheList()
 	QVERIFY(!rig.block(0).textList());
 	QCOMPARE(Qdc::RichText::blockKind(rig.block(0)), Qdc::RichText::Quote);
 	QCOMPARE(rig.sent(), QStringLiteral("> item"));
+}
+
+void TestComposer::aQuotedPostIsSentAsItIsShown()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("Some **bold** news.\n\nAnd `code` too."), true);
+	rig.type(QStringLiteral("Answer."));
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+
+	/* The emphasis leaves as emphasis, and the answer outside the quote. */
+	QVERIFY2(rig.sent().contains(QStringLiteral("> Some **bold** news.")), qPrintable(rig.sent()));
+	QVERIFY2(rig.sent().endsWith(QStringLiteral("\n\nAnswer.")), qPrintable(rig.sent()));
+}
+
+void TestComposer::aQuotedPostWithAListKeepsTheReplyOutsideIt()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("Points:\n\n- first\n- second"), true);
+	rig.type(QStringLiteral("Agreed on both."));
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+	QVERIFY2(rig.sent().endsWith(QStringLiteral("\n\nAgreed on both.")), qPrintable(rig.sent()));
+}
+
+void TestComposer::aPastedListIsSentAsItIsShown()
+{
+	Rig rig(true);
+
+	QMimeData* data = new QMimeData;
+	data->setHtml(QStringLiteral("<ul><li>alpha</li><li><b>beta</b></li></ul><p>after</p>"));
+	data->setText(QStringLiteral("alpha\nbeta\nafter"));
+	paste(rig, data);
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+	QVERIFY2(rig.sent().contains(QStringLiteral("**beta**")), qPrintable(rig.sent()));
+}
+
+void TestComposer::linesPastedIntoAListItemAreSentAsTheyAreShown()
+{
+	Rig rig(true);
+	rig.type(QStringLiteral("one"));
+	rig.click(QStringLiteral("Bulleted list"));
+	rig.press(Qt::Key_Return);
+
+	QMimeData* data = new QMimeData;
+	data->setText(QStringLiteral("two\nthree"));
+	paste(rig, data);
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+
+	QMimeData* html = new QMimeData;
+	html->setHtml(QStringLiteral("<p>four</p><p><i>five</i></p>"));
+	paste(rig, html);
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+}
+
+void TestComposer::linesPastedIntoAQuoteAreSentAsTheyAreShown()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("quoted"), false);
+	rig.putCursor(0, true);
+
+	QMimeData* data = new QMimeData;
+	data->setText(QStringLiteral(" more\nand a line\n\nafter a gap"));
+	paste(rig, data);
+
+	QVERIFY_SHOWN_IS_SENT(rig);
+}
+
+void TestComposer::pastedTextThatLooksLikeMarkupStaysText()
+{
+	Rig rig(true);
+
+	const QString text = QStringLiteral("- not a list\n> not a quote\n**not bold**");
+
+	QMimeData* data = new QMimeData;
+	data->setText(text);
+	paste(rig, data);
+
+	/* Nothing was formatted, so it goes as the text it is, and is read as that. */
+	QVERIFY(!Qdc::RichText::hasMarkup(*rig.edit->document()));
+	QCOMPARE(rig.edit->toPlainText(), text);
+	QVERIFY_SHOWN_IS_SENT(rig);
+}
+
+void TestComposer::aQuoteIsDrawnWithABarAndTheReplyIsNot()
+{
+	Rig rig(true);
+	rig.composer.resize(400, 200);
+	rig.composer.setQuoted(QStringLiteral("quoted words"), false);
+	rig.type(QStringLiteral("reply words"));
+	QApplication::processEvents();
+
+	const QImage drawn = rig.edit->viewport()->grab().toImage();
+	const QAbstractTextDocumentLayout* layout = rig.edit->document()->documentLayout();
+	const int x = static_cast<int>(rig.edit->document()->documentMargin()) + 3;
+
+	const auto inkAt = [&](int block) {
+		const QRectF rect = layout->blockBoundingRect(rig.block(block));
+		return drawn.pixelColor(x, static_cast<int>(rect.center().y()));
+	};
+
+	/* Beside the quote, the bar; beside the reply, the same empty background as below all the text. */
+	const QColor background = drawn.pixelColor(x, drawn.height() - 2);
+	QVERIFY2(inkAt(0) != background, qPrintable(inkAt(0).name()));
+	QCOMPARE(inkAt(1), background);
 }
 
 QTEST_MAIN(TestComposer)

@@ -84,6 +84,9 @@ signals:
 protected:
 	void keyPressEvent(QKeyEvent* event) override;
 
+	/** The text, with quotes and code blocks marked out the way the feed marks them. */
+	void paintEvent(QPaintEvent* event) override;
+
 	/**
 	 * Whether a drop or a paste is something this box can take.
 	 *

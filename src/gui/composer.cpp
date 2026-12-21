@@ -3,8 +3,10 @@
  */
 
 #include "composer.h"
+#include "theme.h"
 
 #include <QAbstractItemView>
+#include <QAbstractTextDocumentLayout>
 #include <QCompleter>
 #include <QFrame>
 #include <QGridLayout>
@@ -491,6 +493,53 @@ void Qdc::ComposerEdit::makeParagraph(QTextCursor cursor)
 	setTextCursor(cursor);
 
 	emit cursorPositionChanged();
+}
+
+void Qdc::ComposerEdit::paintEvent(QPaintEvent* event)
+{
+	/*
+	 * Quotes and code blocks drawn as the feed draws them - a quote with a bar down
+	 * its edge, a code block on a panel - so where one ends is where it can be seen to
+	 * end. Qt has neither, and an indent alone looks like nothing in particular.
+	 */
+	const Theme& current = theme();
+	const QAbstractTextDocumentLayout* layout = document()->documentLayout();
+	const QPointF offset(-horizontalScrollBar()->value(), -verticalScrollBar()->value());
+	const qreal edge = document()->documentMargin();
+	const QRectF shown = viewport()->rect();
+
+	QList<QRectF> quotes;
+	QList<QRectF> code;
+
+	for (QTextBlock block = document()->begin(); block.isValid(); block = block.next())
+	{
+		const RichText::BlockKind kind = RichText::blockKind(block);
+		if (kind != RichText::Quote && kind != RichText::CodeBlock) continue;
+
+		const QRectF rect = layout->blockBoundingRect(block).translated(offset);
+		if (!rect.intersects(shown)) continue;
+
+		(kind == RichText::Quote ? quotes : code).append(rect);
+	}
+
+	if (!code.isEmpty())
+	{
+		QPainter painter(viewport());
+		for (const QRectF& rect : code)
+			painter.fillRect(QRectF(edge + offset.x(), rect.top(),
+			                        shown.width() - 2 * edge, rect.height()),
+			                 palette().color(QPalette::AlternateBase));
+	}
+
+	QTextEdit::paintEvent(event);
+
+	if (!quotes.isEmpty())
+	{
+		QPainter painter(viewport());
+		for (const QRectF& rect : quotes)
+			painter.fillRect(QRectF(edge + offset.x() + 2, rect.top(), 3, rect.height()),
+			                 current.border);
+	}
 }
 
 void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
