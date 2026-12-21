@@ -11,6 +11,8 @@
 
 #include <functional>
 
+#include <QElapsedTimer>
+#include <QList>
 #include <QWidget>
 
 class QSplitter;
@@ -84,6 +86,16 @@ public:
 
 	/** Whether a file may go into a message here: not on a hub that cannot carry one. */
 	bool acceptsFiles() const;
+
+	/**
+	 * The hub refused something, with no word of what: a line said here may be among it.
+	 *
+	 * A hub's flood limit is told this way - uhub says "chatting too fast" once and drops
+	 * the line, and every line after it while the limit lasts, without another word. So
+	 * what was said here and has not come back from the hub is put back in the box to say
+	 * again, and for a while after, a line that does not come back soon is put back too.
+	 */
+	void reportRefusal();
 
 signals:
 	void unreadChanged(int count);
@@ -171,6 +183,29 @@ private:
 	QSplitter* m_messages;
 
 	int m_unread = 0;
+
+	/*
+	 * What was said here and has not yet come back from the hub, which passes every line
+	 * back to whoever said it: coming back is the only sign there is that it went out.
+	 */
+	struct Said {
+		QString text;
+		bool richText = false;
+		QElapsedTimer clock;
+	};
+
+	QList<Said> m_said;
+
+	/** Since the hub last refused something; invalid when it never has. */
+	QElapsedTimer m_refused;
+
+	void say(const QString& message, bool richText);
+
+	/** Put back the lines that have waited longer than 'waited' for the hub, if any. */
+	void putBack(qint64 waited, const QString& why);
+
+	/** After a refusal, the lines the hub dropped without saying so. */
+	void checkUnanswered();
 };
 
 }

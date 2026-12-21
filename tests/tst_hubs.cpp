@@ -83,6 +83,11 @@ class TestHubs : public QObject {
 	Q_OBJECT
 
 private slots:
+	void aChatLineTheHubRefusedIsPutBack();
+	void aChatLineThatCameBackIsNotPutBack();
+	void aChatLineDroppedInSilenceAfterARefusalIsPutBack();
+	void aRefusedChatLineDoesNotWriteOverTheNextOne();
+	void aHubCommandIsNotPutBackByARefusal();
 	void initTestCase();
 	void cleanupTestCase();
 
@@ -5408,6 +5413,143 @@ void TestHubs::theFeedMeasuresTheSpeakerItDraws()
 	                                     .arg(tall).arg(shortRow)));
 
 	QCOMPARE(tall, delegate.sizeHint(option, model.index(1)).height());
+}
+
+namespace {
+
+/* A hub pane with nothing connected behind it, and what it shows. */
+struct ChatRig {
+	explicit ChatRig(Qdc::CoreThread* thread, Qdc::FilelistBridge* filelists)
+		: config(thread), held(config), hubs(thread, nullptr, filelists, nullptr, &config)
+	{
+		hubs.openHub(QStringLiteral("adc://192.0.2.77:1511"));
+		pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+		composer = pane ? pane->findChild<Qdc::Composer*>() : nullptr;
+		box = pane ? pane->findChild<Qdc::ComposerEdit*>() : nullptr;
+		model = pane ? pane->findChild<Qdc::ChatModel*>() : nullptr;
+	}
+
+	QString notices() const
+	{
+		QStringList all;
+		for (int n = 0; n < model->rowCount(); ++n)
+		{
+			const Qdc::ChatMessage line = model->data(model->index(n), Qdc::ChatModel::MessageRole)
+				.value<Qdc::ChatMessage>();
+			if (!line.fromHub.isEmpty()) all.append(line.text);
+		}
+		return all.join(QLatin1Char('\n'));
+	}
+
+	void echo(const QString& text)
+	{
+		Qdc::ChatMessage line;
+		line.from.id = QStringLiteral("AAAB");
+		line.from.nick = QStringLiteral("me");
+		line.text = text;
+		line.received = QDateTime::currentDateTime();
+		pane->post(line);
+	}
+
+	Qdc::ConfigBridge config;
+	NotSetUp held;
+	Qdc::HubsView hubs;
+	Qdc::HubPane* pane = nullptr;
+	Qdc::Composer* composer = nullptr;
+	Qdc::ComposerEdit* box = nullptr;
+	Qdc::ChatModel* model = nullptr;
+};
+
+}
+
+/* uhub's "chatting too fast" drops the line; it goes back in the box rather than away. */
+void TestHubs::aChatLineTheHubRefusedIsPutBack()
+{
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.composer && rig.box && rig.model);
+
+	emit rig.composer->sendRequested(QStringLiteral("first line"), false);
+	emit rig.composer->sendRequested(QStringLiteral("second line"), false);
+
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 10,
+	                              QStringLiteral("You are chatting too fast"));
+
+	QTRY_COMPARE(rig.box->toPlainText(), QStringLiteral("first line\nsecond line"));
+
+	const QString said = rig.notices();
+	QVERIFY2(said.contains(QStringLiteral("chatting too fast")), qPrintable(said));
+	QVERIFY2(said.contains(QStringLiteral("back in the box")), qPrintable(said));
+}
+
+void TestHubs::aChatLineThatCameBackIsNotPutBack()
+{
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.composer && rig.box);
+
+	emit rig.composer->sendRequested(QStringLiteral("went out"), false);
+	emit rig.composer->sendRequested(QStringLiteral("did not"), false);
+	rig.echo(QStringLiteral("went out"));
+
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 10,
+	                              QStringLiteral("You are chatting too fast"));
+
+	QTRY_COMPARE(rig.box->toPlainText(), QStringLiteral("did not"));
+}
+
+/*
+ * uhub warns once and then drops every line while the limit lasts without a word, so
+ * the line said again straight after being put back would be lost the second time.
+ */
+void TestHubs::aChatLineDroppedInSilenceAfterARefusalIsPutBack()
+{
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.composer && rig.box);
+
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 10,
+	                              QStringLiteral("You are chatting too fast"));
+	QTRY_VERIFY(rig.notices().contains(QStringLiteral("chatting too fast")));
+	QCOMPARE(rig.box->toPlainText(), QString());
+
+	emit rig.composer->sendRequested(QStringLiteral("said again"), false);
+	emit rig.composer->sendRequested(QStringLiteral("and came back"), false);
+	rig.echo(QStringLiteral("and came back"));
+
+	QTest::qWait(1000);
+	QCOMPARE(rig.box->toPlainText(), QString());
+
+	QTRY_COMPARE_WITH_TIMEOUT(rig.box->toPlainText(), QStringLiteral("said again"), 8000);
+	QVERIFY(rig.notices().contains(QStringLiteral("did not pass on")));
+}
+
+void TestHubs::aRefusedChatLineDoesNotWriteOverTheNextOne()
+{
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.composer && rig.box);
+
+	emit rig.composer->sendRequested(QStringLiteral("the first"), false);
+	rig.composer->setText(QStringLiteral("the next"));
+
+	QGuiApplication::clipboard()->clear();
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 10,
+	                              QStringLiteral("You are chatting too fast"));
+
+	QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("the first"));
+	QCOMPARE(rig.box->toPlainText(), QStringLiteral("the next"));
+	QVERIFY(rig.notices().contains(QStringLiteral("clipboard")));
+}
+
+/* A command to the hub is answered, never passed back, so it is never taken as dropped. */
+void TestHubs::aHubCommandIsNotPutBackByARefusal()
+{
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.composer && rig.box);
+
+	emit rig.composer->sendRequested(QStringLiteral("+help"), false);
+
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 10, QStringLiteral("No such command"));
+	QTRY_VERIFY(rig.notices().contains(QStringLiteral("No such command")));
+
+	QCOMPARE(rig.box->toPlainText(), QString());
 }
 
 #include "tst_hubs.moc"

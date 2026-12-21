@@ -12,11 +12,29 @@
 
 #include <core/hubbridge.h>
 
+#include <algorithm>
+
+#include <QClipboard>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QShowEvent>
 #include <QSplitter>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
+
+namespace {
+
+/* A line the hub has not passed back in this long has been answered, one way or the other. */
+constexpr qint64 SAID_MS = 30000;
+
+/* How soon, once the hub has refused something, a line not passed back is taken as dropped. */
+constexpr qint64 ECHO_MS = 5000;
+
+/* How long a hub that has refused something is watched for lines it drops in silence. */
+constexpr qint64 WARY_MS = 120000;
+
+}
 
 Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	: QWidget(parent)
@@ -78,7 +96,7 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	layout->addWidget(m_header);
 	layout->addWidget(m_tabs, 1);
 
-	connect(m_composer, &Composer::sendRequested, this, &ChatPane::sendMessage);
+	connect(m_composer, &Composer::sendRequested, this, &ChatPane::say);
 	connect(m_feed, &ChatFeed::linkActivated, this, &ChatPane::linkActivated);
 	connect(m_composer, &Composer::attachRequested, this, &ChatPane::attachRequested);
 	connect(m_composer, &Composer::imagePasted, this, &ChatPane::imagePasted);
@@ -185,6 +203,21 @@ void Qdc::ChatPane::post(const ChatMessage& message)
 {
 	m_model->append(message);
 
+	/* One of ours come back: it went out. */
+	if (message.fromHub.isEmpty())
+	{
+		for (int n = 0; n < m_said.size(); ++n)
+		{
+			/* Trimmed: a line that would read as a hub command goes out behind a space. */
+			if (m_said.at(n).text.trimmed() == message.text.trimmed()
+			    && m_said.at(n).richText == message.richText)
+			{
+				m_said.removeAt(n);
+				break;
+			}
+		}
+	}
+
 	/*
 	 * isVisible() is false for a pane that is not the current one in a stack,
 	 * which is exactly the question being asked - and also false for the whole
@@ -215,6 +248,78 @@ void Qdc::ChatPane::postNotice(const QString& text)
 	notice.received = QDateTime::currentDateTime();
 
 	post(notice);
+}
+
+void Qdc::ChatPane::say(const QString& message, bool richText)
+{
+	m_said.erase(std::remove_if(m_said.begin(), m_said.end(),
+	                            [](const Said& one) { return one.clock.elapsed() > SAID_MS; }),
+	             m_said.end());
+
+	/*
+	 * A command to the hub is answered rather than passed back, so it is never held: it
+	 * would come back as dropped every time. Markdown that begins the same way is not
+	 * one - see HubBridge::textForHub().
+	 */
+	const bool command = !richText && (message.startsWith(QLatin1Char('+'))
+	                                   || message.startsWith(QLatin1Char('!')));
+
+	if (!command)
+	{
+		Said said{message, richText, QElapsedTimer()};
+		said.clock.start();
+		m_said.append(said);
+	}
+
+	sendMessage(message, richText);
+
+	if (m_refused.isValid() && m_refused.elapsed() < WARY_MS)
+		QTimer::singleShot(ECHO_MS + 100, this, &ChatPane::checkUnanswered);
+}
+
+void Qdc::ChatPane::reportRefusal()
+{
+	m_refused.start();
+	putBack(0, tr("What you wrote is back in the box, to send again."));
+}
+
+void Qdc::ChatPane::checkUnanswered()
+{
+	putBack(ECHO_MS, tr("The hub did not pass on what you wrote, so it is back in the box, "
+	                    "to send again."));
+}
+
+void Qdc::ChatPane::putBack(qint64 waited, const QString& why)
+{
+	QStringList lines;
+	bool richText = true;
+
+	for (int n = 0; n < m_said.size();)
+	{
+		const Said& one = m_said.at(n);
+		if (one.clock.elapsed() > SAID_MS) { m_said.removeAt(n); continue; }
+		if (one.clock.elapsed() < waited) { ++n; continue; }
+
+		lines.append(one.text);
+		richText = richText && one.richText;
+		m_said.removeAt(n);
+	}
+
+	if (lines.isEmpty()) return;
+
+	const QString text = lines.join(richText ? QStringLiteral("\n\n") : QStringLiteral("\n"));
+
+	/* Never over something else being written: that would lose those words instead. */
+	if (!m_composer->isEmpty())
+	{
+		QGuiApplication::clipboard()->setText(text);
+		postNotice(tr("The hub did not take what you wrote. It was not put back over what "
+		              "you are writing now; it is on the clipboard."));
+		return;
+	}
+
+	m_composer->setDraft(text, richText && m_composer->isRichTextEnabled());
+	postNotice(why);
 }
 
 void Qdc::ChatPane::showEvent(QShowEvent* event)

@@ -505,6 +505,14 @@ void Qdc::Testing::announceNetStatus(CoreThread* thread, const HubBridge& hub, b
 	post(thread, [thread, told] { thread->channel()->deliver(told); });
 }
 
+void Qdc::Testing::announceRefused(CoreThread* thread, const HubBridge& hub, int code,
+                                   const QString& message, const QString& command)
+{
+	const QuickDC::Api::Events::HubRefused refused{hub.handle(), code, message.toStdString(),
+	                                               command.toStdString()};
+	post(thread, [thread, refused] { thread->channel()->deliver(refused); });
+}
+
 void Qdc::Testing::announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
                                                bool address)
 {

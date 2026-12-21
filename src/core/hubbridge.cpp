@@ -331,6 +331,12 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubSystemError& e)
 }
 
 template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubRefused& e)
+{
+	emit refused(e.code, from(e.message), from(e.command));
+}
+
+template<>
 void Qdc::HubBridge::handle(const QuickDC::Api::Events::KickRefused& e)
 {
 	using Why = QuickDC::Api::Events::KickRefused::Why;

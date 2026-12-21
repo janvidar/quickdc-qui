@@ -293,6 +293,14 @@ signals:
 	/** Something the core wants to complain about, already formatted. */
 	void systemError(const QString& message);
 
+	/**
+	 * The hub declined something, in its own words: a flood limit among others, and
+	 * nothing says which line it was about.
+	 *
+	 * @param command the command it named, or empty where it named none.
+	 */
+	void refused(int code, const QString& message, const QString& command);
+
 	void chatReceived(const Qdc::ChatMessage& message);
 
 	/**

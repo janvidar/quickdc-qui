@@ -658,6 +658,24 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 		if (Entry* found = entryFor(bridge)) found->pane->postNotice(text);
 	});
 
+	/*
+	 * Said where the hub is, in the hub's words; and every conversation on it takes back
+	 * what it said that the hub has not passed on, since nothing says which one it was.
+	 */
+	connect(bridge, &HubBridge::refused, this,
+	        [this, bridge](int, const QString& message, const QString& command) {
+		Entry* found = entryFor(bridge);
+		if (!found) return;
+
+		found->pane->postNotice(message.isEmpty() ? tr("The hub refused something it was sent.")
+		                                          : tr("The hub says: %1").arg(message));
+
+		if (!command.isEmpty() && command != QLatin1String("MSG")) return;
+
+		found->pane->reportRefusal();
+		for (DmPane* dm : conversationsOf(*found)) dm->reportRefusal();
+	});
+
 	connect(bridge, &HubBridge::authenticationRequired, this,
 	        [this, bridge](){
 		if (Entry* found = entryFor(bridge)) promptForPassword(*found);
