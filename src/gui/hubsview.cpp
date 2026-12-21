@@ -280,7 +280,6 @@ Qdc::HubsView::HubsView(CoreThread* thread, Favourites* favourites,
 	, m_tree(new QTreeWidget(this))
 	, m_stack(new QStackedWidget(this))
 	, m_empty(new QWidget(this))
-	, m_connect(new QPushButton(tr("Connect to a hub…"), this))
 {
 	m_tree->setObjectName(QStringLiteral("hubTree"));
 	m_tree->setHeaderHidden(true);
@@ -325,8 +324,6 @@ Qdc::HubsView::HubsView(CoreThread* thread, Favourites* favourites,
 	emptyLayout->addStretch(2);
 
 	m_stack->addWidget(m_empty);
-
-	connect(m_connect, &QPushButton::clicked, this, &HubsView::promptForHub);
 
 	/*
 	 * Built here rather than when something is first attached: it reads back what
@@ -421,10 +418,8 @@ Qdc::HubsView::HubsView(CoreThread* thread, Favourites* favourites,
 	side->setObjectName(QStringLiteral("secondaryNav"));
 	side->setAutoFillBackground(true);
 	QVBoxLayout* sideLayout = new QVBoxLayout(side);
-	sideLayout->setContentsMargins(0, 0, 0, 6);
-	sideLayout->setSpacing(6);
+	sideLayout->setContentsMargins(0, 0, 0, 0);
 	sideLayout->addWidget(m_tree, 1);
-	sideLayout->addWidget(m_connect);
 
 	m_split->addWidget(side);
 	m_split->addWidget(m_stack);

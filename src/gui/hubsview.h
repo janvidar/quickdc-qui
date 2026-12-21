@@ -580,7 +580,6 @@ private:
 	QTreeWidget* m_tree;
 	QStackedWidget* m_stack;
 	QWidget* m_empty;
-	QPushButton* m_connect;
 
 	QList<Entry*> m_entries;
 
