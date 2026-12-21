@@ -274,7 +274,9 @@ void Qdc::ChatPane::say(const QString& message, bool richText)
 	sendMessage(message, richText);
 
 	if (m_refused.isValid() && m_refused.elapsed() < WARY_MS)
-		QTimer::singleShot(ECHO_MS + 100, this, &ChatPane::checkUnanswered);
+		/* Precise: a coarse timer, Qt's default from two seconds on, may fire 5% early -
+		   before the line is old enough to be put back, and nothing would look again. */
+		QTimer::singleShot(ECHO_MS + 100, Qt::PreciseTimer, this, &ChatPane::checkUnanswered);
 }
 
 void Qdc::ChatPane::reportRefusal()
