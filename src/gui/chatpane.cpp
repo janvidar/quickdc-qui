@@ -118,6 +118,8 @@ Qdc::ConnectionBar* Qdc::ChatPane::connectionBar() const
 void Qdc::ChatPane::setMediaResolver(
 	std::function<RichText::LocalMedia(const QString& tth)> media)
 {
+	/* The box too, so a picture being written is drawn as the one the feed will show. */
+	m_composer->setMediaResolver(media);
 	m_feed->setMediaResolver(std::move(media));
 }
 

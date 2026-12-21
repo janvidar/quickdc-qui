@@ -12,6 +12,8 @@
 #include <QTextEdit>
 #include <QWidget>
 
+#include <functional>
+
 class QCompleter;
 class QStringListModel;
 class QToolButton;
@@ -49,6 +51,12 @@ public:
 
 	/** Whether Return sends or makes a paragraph; see Composer::Fill for which is which. */
 	void setReturnSends(bool sends);
+
+	/** How a picture on this machine is found, so the box can show it; see Composer::setMediaResolver(). */
+	void setMediaResolver(std::function<RichText::LocalMedia(const QString& tth)> media);
+
+	/** What the box shows pictures with, at the size there is room for. */
+	RichText::ComposeOptions composeOptions() const;
 
 	QSize sizeHint() const override;
 
@@ -129,6 +137,8 @@ private:
 
 	/** See setReturnSends(). */
 	bool m_returnSends = true;
+
+	std::function<RichText::LocalMedia(const QString& tth)> m_media;
 };
 
 /**
@@ -153,6 +163,15 @@ public:
 	void setNicknames(const QStringList& nicknames);
 
 	void setPlaceholderText(const QString& text);
+
+	/**
+	 * How a picture on this machine is found by its hash.
+	 *
+	 * The same answer the feed is given, so that a picture in the box - pasted, or in a
+	 * post being quoted - is drawn as the picture the message will show, rather than as
+	 * a name. Left unset, every picture is its name.
+	 */
+	void setMediaResolver(std::function<RichText::LocalMedia(const QString& tth)> media);
 
 	/** Disable everything, with a reason shown in place of the placeholder. */
 	void setSendable(bool sendable, const QString& reason = QString());

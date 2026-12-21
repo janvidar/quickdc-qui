@@ -7,11 +7,13 @@
 #include "markdown.h"
 
 #include <QFontDatabase>
+#include <QImageReader>
 #include <QFileInfo>
 #include <QUrlQuery>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTextList>
 #include <QTextFragment>
@@ -1211,10 +1213,12 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 		/*
 		 * A line of prose straight after a quote or a list item is, to markdown, more of
 		 * that quote or item - so a reply typed under a quote would arrive inside it.
-		 * The blank line is what ends them, as the box shows them ended.
+		 * The blank line is what ends them, as the box shows them ended; an empty block
+		 * there already is one.
 		 */
 		const bool openEnded = previous == Quote || previous == Bullet || previous == Number;
-		if (openEnded && kind == Paragraph && !out.isEmpty() && !out.last().isEmpty())
+		if (openEnded && kind == Paragraph && block.length() > 1
+		    && !out.isEmpty() && !out.last().isEmpty())
 			out.append(QString());
 
 		QString line;
@@ -1225,6 +1229,17 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 			if (!fragment.isValid()) continue;
 
 			const QTextCharFormat format = fragment.charFormat();
+
+			/* A picture the box shows as itself; see insertAttachment(). */
+			if (format.isImageFormat())
+			{
+				const QString href = format.anchorHref();
+				const Attachment file = readMagnet(QUrl(href, QUrl::StrictMode));
+				if (file.isValid())
+					line += QStringLiteral("![%1](%2)").arg(escape_markdown(file.name), href);
+				continue;
+			}
+
 			const QString text = normalise_breaks(fragment.text());
 
 			if (text.isEmpty()) continue;
@@ -1314,6 +1329,313 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 	while (!out.isEmpty() && out.last().trimmed().isEmpty()) out.removeLast();
 
 	return out.join(QLatin1Char('\n'));
+}
+
+namespace {
+
+namespace Markdown = Qdc::Markdown;
+
+QTextCharFormat code_format(QTextCharFormat format)
+{
+	format.setProperty(Qdc::RichText::CodeProperty, true);
+	format.setFontFixedPitch(true);
+	format.setFontFamilies({Qdc::RichText::monospaceFamily()});
+	return format;
+}
+
+/* The composer's document, built from a parsed message one node at a time. */
+class Composing {
+public:
+	Composing(QTextCursor& cursor, const Qdc::RichText::ComposeOptions& options)
+		: m_cursor(cursor), m_options(options) { }
+
+	void blocks(const QList<Markdown::Node>& nodes, const QTextBlockFormat& base)
+	{
+		bool first = true;
+
+		for (const Markdown::Node& node : nodes)
+		{
+			/* A blank line between two blocks is an empty block in the box. */
+			if (!first) block(base);
+			first = false;
+
+			switch (node.kind)
+			{
+				case Markdown::Kind::Paragraph:
+					block(base);
+					inlines(node.children, QTextCharFormat(), base);
+					break;
+
+				case Markdown::Kind::Heading:
+				{
+					QTextCharFormat strong;
+					strong.setFontWeight(QFont::Bold);
+					block(base);
+					inlines(node.children, strong, base);
+					break;
+				}
+
+				case Markdown::Kind::CodeBlock:
+				{
+					QTextBlockFormat code = base;
+					code.setProperty(Qdc::RichText::BlockKindProperty, Qdc::RichText::CodeBlock);
+					code.setLeftMargin(12);
+
+					QString literal = node.literal;
+					if (literal.endsWith(QLatin1Char('\n'))) literal.chop(1);
+
+					for (const QString& line : literal.split(QLatin1Char('\n')))
+					{
+						block(code);
+						m_cursor.insertText(line, code_format(QTextCharFormat()));
+					}
+					break;
+				}
+
+				case Markdown::Kind::BlockQuote:
+				{
+					QTextBlockFormat quote = base;
+					quote.setProperty(Qdc::RichText::BlockKindProperty, Qdc::RichText::Quote);
+					quote.setLeftMargin(12);
+					blocks(node.children, quote);
+					break;
+				}
+
+				case Markdown::Kind::List:
+				{
+					QTextList* list = nullptr;
+					items(node, node.ordered, base, list);
+					break;
+				}
+
+				case Markdown::Kind::ThematicBreak:
+					block(base);
+					m_cursor.insertText(QStringLiteral("———"));
+					break;
+
+				case Markdown::Kind::Table:
+					for (const Markdown::Node& row : node.children)
+					{
+						block(base);
+						bool firstCell = true;
+						for (const Markdown::Node& cell : row.children)
+						{
+							if (!firstCell) m_cursor.insertText(QStringLiteral(" | "));
+							firstCell = false;
+							inlines(cell.children, QTextCharFormat(), base);
+						}
+					}
+					break;
+
+				default:
+					blocks(node.children, base);
+					break;
+			}
+		}
+	}
+
+private:
+	/* A new block, or the one the cursor is in when nothing has been written yet. */
+	void block(const QTextBlockFormat& format)
+	{
+		if (!m_started)
+		{
+			m_cursor.setBlockFormat(format);
+			m_started = true;
+		}
+		else
+		{
+			m_cursor.insertBlock(format, QTextCharFormat());
+		}
+	}
+
+	/* A nested list goes on as items of the one it is in: the box holds one level. */
+	void items(const Markdown::Node& list, bool ordered, const QTextBlockFormat& base,
+	           QTextList*& into)
+	{
+		for (const Markdown::Node& item : list.children)
+		{
+			block(base);
+
+			QTextBlockFormat mark;
+			mark.setProperty(Qdc::RichText::BlockKindProperty,
+			                 ordered ? Qdc::RichText::Number : Qdc::RichText::Bullet);
+			m_cursor.mergeBlockFormat(mark);
+
+			if (!into)
+			{
+				QTextListFormat style;
+				style.setStyle(ordered ? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
+				style.setIndent(1);
+				into = m_cursor.createList(style);
+			}
+			else
+			{
+				into->add(m_cursor.block());
+			}
+
+			/* An item's paragraphs are lines of the one item, so they stay under its marker. */
+			bool firstPart = true;
+			for (const Markdown::Node& part : item.children)
+			{
+				if (part.kind == Markdown::Kind::List)
+				{
+					items(part, ordered, base, into);
+					continue;
+				}
+
+				if (!firstPart) m_cursor.insertText(QString(QChar::LineSeparator));
+				firstPart = false;
+
+				m_inItem = true;
+				if (part.kind == Markdown::Kind::CodeBlock)
+					m_cursor.insertText(part.literal.trimmed(), code_format(QTextCharFormat()));
+				else
+					inlines(part.children, QTextCharFormat(), base);
+				m_inItem = false;
+			}
+		}
+	}
+
+	void inlines(const QList<Markdown::Node>& nodes, const QTextCharFormat& format,
+	             const QTextBlockFormat& base)
+	{
+		for (const Markdown::Node& node : nodes)
+		{
+			switch (node.kind)
+			{
+				case Markdown::Kind::Text:
+					m_cursor.insertText(node.literal, format);
+					break;
+
+				case Markdown::Kind::SoftBreak:
+				case Markdown::Kind::HardBreak:
+					/* A line of its own, which is what Return makes; in an item, a line of the item. */
+					if (m_inItem) m_cursor.insertText(QString(QChar::LineSeparator), format);
+					else block(m_cursor.blockFormat());
+					break;
+
+				case Markdown::Kind::Emphasis:
+				{
+					QTextCharFormat italic = format;
+					italic.setFontItalic(true);
+					inlines(node.children, italic, base);
+					break;
+				}
+
+				case Markdown::Kind::Strong:
+				{
+					QTextCharFormat bold = format;
+					bold.setFontWeight(QFont::Bold);
+					inlines(node.children, bold, base);
+					break;
+				}
+
+				case Markdown::Kind::Code:
+					m_cursor.insertText(node.literal, code_format(format));
+					break;
+
+				case Markdown::Kind::Link:
+				case Markdown::Kind::Image:
+				{
+					const QUrl url(node.destination, QUrl::StrictMode);
+					Qdc::RichText::Attachment file = Qdc::RichText::readMagnet(url);
+
+					if (file.isValid())
+					{
+						file.inlineMedia = node.kind == Markdown::Kind::Image;
+						Qdc::RichText::insertAttachment(m_cursor, file, m_options, format);
+					}
+					else if (node.kind == Markdown::Kind::Link && Qdc::RichText::isLinkable(url))
+					{
+						QTextCharFormat link = format;
+						link.setAnchor(true);
+						link.setAnchorHref(url.toString());
+						link.setFontUnderline(true);
+						inlines(node.children, link, base);
+					}
+					else
+					{
+						/* A link nobody would follow, or a picture that is not a file: its words. */
+						inlines(node.children, format, base);
+					}
+					break;
+				}
+
+				default:
+					inlines(node.children, format, base);
+					break;
+			}
+		}
+	}
+
+	QTextCursor& m_cursor;
+	const Qdc::RichText::ComposeOptions& m_options;
+	bool m_started = false;
+	bool m_inItem = false;
+};
+
+}
+
+void Qdc::RichText::insertAttachment(QTextCursor& cursor, const Attachment& file,
+                                     const ComposeOptions& options, const QTextCharFormat& around)
+{
+	if (!file.isValid()) return;
+
+	const QString href = writeMagnet(file);
+
+	const LocalMedia here = (file.inlineMedia && options.media) ? options.media(file.tth)
+	                                                            : LocalMedia();
+	if (here.isValid() && cursor.document())
+	{
+		QSize shown = here.size;
+		if (options.pictureWidth > 0 && shown.width() > options.pictureWidth)
+			shown = QSize(options.pictureWidth, shown.height() * options.pictureWidth / shown.width());
+		if (options.pictureHeight > 0 && shown.height() > options.pictureHeight)
+			shown = QSize(shown.width() * options.pictureHeight / shown.height(), options.pictureHeight);
+		shown = shown.expandedTo(QSize(1, 1));
+
+		/* Read at the size it is drawn at, as the feed does. */
+		QImageReader reader(here.path);
+		reader.setAutoTransform(true);
+		reader.setScaledSize(shown);
+		const QImage image = reader.read();
+
+		if (!image.isNull())
+		{
+			/* Named by its hash: the path is ours, and only the hash is the message's. */
+			const QUrl name(QStringLiteral("qdc-picture:") + file.tth);
+			cursor.document()->addResource(QTextDocument::ImageResource, name, image);
+
+			QTextImageFormat picture;
+			picture.setName(name.toString());
+			picture.setWidth(shown.width());
+			picture.setHeight(shown.height());
+			picture.setAnchor(true);
+			picture.setAnchorHref(href);
+			picture.setProperty(MediaProperty, true);
+			picture.setToolTip(file.name);
+
+			cursor.insertImage(picture);
+			return;
+		}
+	}
+
+	QTextCharFormat link = around;
+	link.setAnchor(true);
+	link.setAnchorHref(href);
+	link.setFontUnderline(true);
+	if (file.inlineMedia) link.setProperty(MediaProperty, true);
+
+	cursor.insertText(file.name, link);
+}
+
+void Qdc::RichText::insertMarkdown(QTextCursor& cursor, const QString& markdown,
+                                   const ComposeOptions& options)
+{
+	cursor.beginEditBlock();
+	Composing(cursor, options).blocks(Markdown::parse(markdown).children, cursor.blockFormat());
+	cursor.endEditBlock();
 }
 
 QString Qdc::RichText::toPlainText(const QString& markdown)

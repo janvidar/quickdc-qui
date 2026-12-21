@@ -561,6 +561,8 @@ QString Qdc::BoardPane::reading() const
 void Qdc::BoardPane::setMediaResolver(
 	std::function<RichText::LocalMedia(const QString& tth)> media)
 {
+	/* The box too, so a picture in a post being written or quoted is drawn as itself. */
+	m_composer->setMediaResolver(media);
 	m_media = std::move(media);
 
 	refreshReading();

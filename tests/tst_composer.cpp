@@ -16,6 +16,8 @@
 #include <gui/richtext.h>
 
 #include <QImage>
+#include <QTemporaryDir>
+#include <QTextImageFormat>
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QTest>
@@ -47,6 +49,13 @@ private slots:
 	void pastedTextThatLooksLikeMarkupStaysText();
 
 	void aQuoteIsDrawnWithABarAndTheReplyIsNot();
+
+	void markdownComesBackOutOfTheBoxAsItWentIn_data();
+	void markdownComesBackOutOfTheBoxAsItWentIn();
+	void aQuotedPictureThatIsHereIsShownWhole();
+	void aQuotedPictureThatIsNotHereIsStillSentAsAPicture();
+	void aQuotedAttachmentIsSentAsTheFileNotAsItsChip();
+	void aPictureAttachedIsShownAndSentAsOne();
 };
 
 namespace {
@@ -155,6 +164,46 @@ void paste(Rig& rig, QMimeData* data)
 {
 	QApplication::clipboard()->setMimeData(data);
 	rig.edit->paste();
+}
+
+
+/* A picture file, and a lookup that finds it by any hash, as the hub view's does by the right one. */
+struct Picture {
+	QTemporaryDir dir;
+	QString path;
+
+	Picture()
+	{
+		path = dir.filePath(QStringLiteral("picture.png"));
+		QImage image(800, 500, QImage::Format_RGB32);
+		image.fill(QColor(0x3a, 0x7b, 0xd5));
+		image.save(path);
+	}
+
+	std::function<Qdc::RichText::LocalMedia(const QString&)> resolver() const
+	{
+		const QString at = path;
+		return [at](const QString&) {
+			Qdc::RichText::LocalMedia here;
+			here.path = at;
+			here.size = QSize(800, 500);
+			return here;
+		};
+	}
+};
+
+const QString MAGNET = QStringLiteral(
+	"magnet:?xt=urn:tree:tiger:AAXFLX5NO4T54FMVTGZ6UXER2QKN6J2IGGL3W7A&dn=pasted.png&xl=123456");
+
+/* The picture objects in the box, as Qt holds them. */
+QList<QTextImageFormat> pictures(const Rig& rig)
+{
+	QList<QTextImageFormat> found;
+	for (QTextBlock block = rig.edit->document()->begin(); block.isValid(); block = block.next())
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+			if (it.fragment().charFormat().isImageFormat())
+				found.append(it.fragment().charFormat().toImageFormat());
+	return found;
 }
 
 }
@@ -398,6 +447,102 @@ void TestComposer::aQuoteIsDrawnWithABarAndTheReplyIsNot()
 	const QColor background = drawn.pixelColor(x, drawn.height() - 2);
 	QVERIFY2(inkAt(0) != background, qPrintable(inkAt(0).name()));
 	QCOMPARE(inkAt(1), background);
+}
+
+void TestComposer::markdownComesBackOutOfTheBoxAsItWentIn_data()
+{
+	QTest::addColumn<QString>("markdown");
+
+	QTest::newRow("emphasis") << QStringLiteral("plain **bold** *italic* `code` end");
+	QTest::newRow("paragraphs") << QStringLiteral("first\n\nsecond");
+	QTest::newRow("lines") << QStringLiteral("one line\nthe next");
+	QTest::newRow("bullets") << QStringLiteral("- one\n- two");
+	QTest::newRow("numbers") << QStringLiteral("1. one\n2. two");
+	QTest::newRow("list then prose") << QStringLiteral("- one\n\nafter");
+	QTest::newRow("quote") << QStringLiteral("> quoted\n\nreply");
+	QTest::newRow("code block") << QStringLiteral("```\nint x;\n```");
+	QTest::newRow("link") << QStringLiteral("see [the site](https://example.org/) now");
+	QTest::newRow("attachment") << QStringLiteral("[pasted.png](") + MAGNET + QStringLiteral(")");
+	QTest::newRow("picture") << QStringLiteral("![pasted.png](") + MAGNET + QStringLiteral(")");
+}
+
+void TestComposer::markdownComesBackOutOfTheBoxAsItWentIn()
+{
+	QFETCH(QString, markdown);
+
+	QTextDocument document;
+	QTextCursor cursor(&document);
+	Qdc::RichText::insertMarkdown(cursor, markdown, Qdc::RichText::ComposeOptions());
+
+	QCOMPARE(Qdc::RichText::toMarkdown(document), markdown);
+}
+
+void TestComposer::aQuotedPictureThatIsHereIsShownWhole()
+{
+	Picture picture;
+	Rig rig(true);
+	rig.composer.setMediaResolver(picture.resolver());
+
+	rig.composer.setQuoted(QStringLiteral("Look:\n\n![pasted.png](") + MAGNET + QStringLiteral(")"), true);
+	rig.type(QStringLiteral("Nice."));
+
+	/* The picture itself, scaled to fit but far taller than a line - not a strip of its top. */
+	const QList<QTextImageFormat> shown = pictures(rig);
+	QCOMPARE(shown.size(), 1);
+	QVERIFY2(shown.first().height() >= 100, qPrintable(QString::number(shown.first().height())));
+	QVERIFY(qAbs(shown.first().width() / shown.first().height() - 800.0 / 500.0) < 0.05);
+
+	/* And sent as the picture it is, quoted, with the answer after it. */
+	QVERIFY2(rig.sent().contains(QStringLiteral("> ![pasted.png](") + MAGNET + QStringLiteral(")")),
+	         qPrintable(rig.sent()));
+	QVERIFY2(rig.sent().endsWith(QStringLiteral("\n\nNice.")), qPrintable(rig.sent()));
+}
+
+void TestComposer::aQuotedPictureThatIsNotHereIsStillSentAsAPicture()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("![pasted.png](") + MAGNET + QStringLiteral(")"), true);
+
+	/* Its name in the box, since there is nothing to draw; the '!' kept on the wire. */
+	QVERIFY(pictures(rig).isEmpty());
+	QVERIFY2(rig.edit->toPlainText().contains(QStringLiteral("pasted.png")), qPrintable(rig.edit->toPlainText()));
+	QVERIFY2(rig.sent().startsWith(QStringLiteral("> ![pasted.png](") + MAGNET), qPrintable(rig.sent()));
+}
+
+void TestComposer::aQuotedAttachmentIsSentAsTheFileNotAsItsChip()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("[pasted.png](") + MAGNET + QStringLiteral(")"), true);
+
+	/* The file's name as the link's words: no size, no glyph, nothing of how the feed draws it. */
+	QVERIFY2(rig.sent().startsWith(QStringLiteral("> [pasted.png](") + MAGNET + QStringLiteral(")")),
+	         qPrintable(rig.sent()));
+	QVERIFY2(!rig.sent().contains(QStringLiteral("KiB")), qPrintable(rig.sent()));
+}
+
+void TestComposer::aPictureAttachedIsShownAndSentAsOne()
+{
+	Picture picture;
+	Rig rig(true);
+	rig.composer.setMediaResolver(picture.resolver());
+
+	Qdc::RichText::Attachment file = Qdc::RichText::readMagnet(QUrl(MAGNET));
+	file.inlineMedia = true;
+	rig.composer.insertAttachment(file);
+
+	QCOMPARE(pictures(rig).size(), 1);
+	QVERIFY2(rig.sent().startsWith(QStringLiteral("![pasted.png](") + MAGNET + QStringLiteral(")")),
+	         qPrintable(rig.sent()));
+	QVERIFY(Qdc::RichText::hasMarkup(*rig.edit->document()));
+
+	/* Copied and pasted again, within the box, it is still the picture. */
+	rig.edit->selectAll();
+	rig.edit->copy();
+	rig.edit->clear();
+	rig.edit->paste();
+
+	QCOMPARE(pictures(rig).size(), 1);
+	QVERIFY2(rig.sent().startsWith(QStringLiteral("![pasted.png](") + MAGNET), qPrintable(rig.sent()));
 }
 
 QTEST_MAIN(TestComposer)

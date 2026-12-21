@@ -177,6 +177,24 @@ void Qdc::ComposerEdit::setReturnSends(bool sends)
 	m_returnSends = sends;
 }
 
+void Qdc::ComposerEdit::setMediaResolver(std::function<RichText::LocalMedia(const QString& tth)> media)
+{
+	m_media = std::move(media);
+}
+
+Qdc::RichText::ComposeOptions Qdc::ComposerEdit::composeOptions() const
+{
+	RichText::ComposeOptions options;
+	options.media = m_media;
+
+	/* The width of the box, less the room a quote's indent takes, and never a sliver. */
+	const int room = viewport()->width() - 2 * static_cast<int>(document()->documentMargin()) - 24;
+	options.pictureWidth = qBound(120, room, 480);
+	options.pictureHeight = 240;
+
+	return options;
+}
+
 void Qdc::ComposerEdit::setFillAvailable(bool available)
 {
 	if (m_fillAvailable == available) return;
@@ -373,6 +391,20 @@ void Qdc::ComposerEdit::insertFromMimeData(const QMimeData* source)
 			if (!fragment.isValid()) continue;
 
 			const QTextCharFormat had = fragment.charFormat();
+
+			/*
+			 * A picture is the one object a message can carry, and only one that names a
+			 * file by its hash - a picture out of a web page is an address of somebody
+			 * else's, and fetching it would tell them who looked.
+			 */
+			if (had.isImageFormat())
+			{
+				RichText::Attachment file =
+					RichText::readMagnet(QUrl(had.anchorHref(), QUrl::StrictMode));
+				file.inlineMedia = true;
+				RichText::insertAttachment(out, file, composeOptions(), QTextCharFormat());
+				continue;
+			}
 
 			QTextCharFormat kept;
 			if (had.fontWeight() >= QFont::Bold) kept.setFontWeight(QFont::Bold);
@@ -805,6 +837,11 @@ void Qdc::Composer::setNicknames(const QStringList& nicknames)
 	m_edit->setNicknames(nicknames);
 }
 
+void Qdc::Composer::setMediaResolver(std::function<RichText::LocalMedia(const QString& tth)> media)
+{
+	m_edit->setMediaResolver(std::move(media));
+}
+
 void Qdc::Composer::setPlaceholderText(const QString& text)
 {
 	m_edit->setPlaceholderText(text);
@@ -923,34 +960,42 @@ void Qdc::Composer::setQuoted(const QString& body, bool richText)
 	 * the whole lot is escaped on the way back out - which is markdown for "these are
 	 * not markers", and exactly the opposite of what was meant.
 	 *
-	 * So a body that said it was markdown is rendered and inserted as rich text, and one
-	 * that did not is inserted as the literal text it is.
-	 */
-	if (richText)
-	{
-		RichText::RenderOptions options;
-		options.fontPointSize = m_edit->font().pointSizeF();
-
-		m_edit->insertHtml(RichText::renderMarkdown(body, options));
-	}
-	else
-	{
-		m_edit->insertPlainText(body);
-	}
-
-	/*
-	 * And every block of it marked as a quote, which is what makes it leave as one. The
-	 * mark is a property of the block rather than anything in the text, so it cannot be
-	 * carried by the HTML above and is applied here - over whatever the quoted post's own
-	 * blocks were, since a list inside something being quoted is still quoted.
+	 * So a body that said it was markdown is built into the box from its markdown -
+	 * attachments as attachments and pictures as pictures - and one that did not is
+	 * inserted as the literal text it is.
 	 */
 	QTextCursor cursor(m_edit->document());
+
+	if (richText)
+		RichText::insertMarkdown(cursor, body, m_edit->composeOptions());
+	else
+		cursor.insertText(body);
+
+	/*
+	 * And every block of it marked as a quote, which is what makes it leave as one. A
+	 * list inside something being quoted is still quoted: its items keep their markers
+	 * as text, since a quote is one kind of block and cannot be an item as well.
+	 */
 	cursor.movePosition(QTextCursor::Start);
 
 	while (true)
 	{
+		const QTextBlock block = cursor.block();
+
+		if (QTextList* list = block.textList())
+		{
+			const QString marker = list->format().style() == QTextListFormat::ListDecimal
+				? QStringLiteral("%1. ").arg(list->itemNumber(block) + 1)
+				: QStringLiteral("\u2022 ");
+			list->remove(block);
+
+			QTextCursor front(block);
+			front.insertText(marker, QTextCharFormat());
+		}
+
 		QTextBlockFormat format = cursor.blockFormat();
 		format.setProperty(RichText::BlockKindProperty, RichText::Quote);
+		format.setIndent(0);
 		format.setLeftMargin(12);
 		cursor.setBlockFormat(format);
 
@@ -1282,18 +1327,11 @@ void Qdc::Composer::insertAttachment(const RichText::Attachment& file)
 
 	QTextCursor cursor = m_edit->textCursor();
 
-	QTextCharFormat format;
-	format.setAnchor(true);
-	format.setAnchorHref(RichText::writeMagnet(file));
-	format.setFontUnderline(true);
-
-	/* A picture is shown where it was written; anything else is offered as a file. */
-	if (file.inlineMedia) format.setProperty(RichText::MediaProperty, true);
-
-	/* Its own words, so the link reads as the file rather than as whatever was selected
-	   when the button was pressed. */
+	/* A picture that is here is shown as itself; anything else is its own name, so the
+	   link reads as the file rather than as whatever was selected when the button was
+	   pressed. */
 	cursor.clearSelection();
-	cursor.insertText(file.name, format);
+	RichText::insertAttachment(cursor, file, m_edit->composeOptions(), QTextCharFormat());
 
 	QTextCharFormat plain;
 	plain.setAnchor(false);

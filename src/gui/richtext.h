@@ -15,6 +15,8 @@
 #include <QUrl>
 
 class QTextBlock;
+class QTextCharFormat;
+class QTextCursor;
 class QTextDocument;
 
 namespace Qdc {
@@ -195,6 +197,41 @@ struct LocalMedia {
 
 	bool isValid() const { return !path.isEmpty() && size.isValid(); }
 };
+
+/**
+ * How the composer's document shows what it holds that is not text.
+ *
+ * A picture the sender asked to be shown, and that is on this machine, is drawn in the
+ * box as the picture, at no more than this size - the same thing the reader of the
+ * message will see, which is the point. One that is not here is its name, as a link.
+ */
+struct ComposeOptions {
+	std::function<LocalMedia(const QString& tth)> media;
+	int pictureWidth = 360;
+	int pictureHeight = 200;
+};
+
+/**
+ * Put a file into a composer's document at 'cursor', as the composer holds one.
+ *
+ * A picture to be shown that is here goes in as the picture: an image whose anchor is
+ * the magnet, written back out as `![name](magnet)`. Anything else goes in as its name,
+ * anchored to the magnet, with MediaProperty when it asks to be shown. 'around' is the
+ * format of the text it sits in.
+ */
+void insertAttachment(QTextCursor& cursor, const Attachment& file,
+                      const ComposeOptions& options, const QTextCharFormat& around);
+
+/**
+ * The composer's own document for 'markdown', inserted at 'cursor': the inverse of
+ * toMarkdown().
+ *
+ * Built from the parsed tree rather than from rendered HTML, which is for looking at:
+ * the HTML of an attachment is a chip whose words would become the link's text, and a
+ * picture in it is not a picture any more. What the composer cannot hold - a heading,
+ * a table, nesting - is kept as the nearest thing it can.
+ */
+void insertMarkdown(QTextCursor& cursor, const QString& markdown, const ComposeOptions& options);
 
 /** Colours for rendering. Passed in so this module never reads the theme. */
 struct RenderColours {
