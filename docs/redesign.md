@@ -730,7 +730,8 @@ containers doing NAT with nftables, qdc in each client container.
   addFallbackSource; MediaBridge lost the post offer. Which board rows were open
   on a hub stays a window matter, kept in the session store as before.
   qdc: `board-load`, `board-subscribe [from-start]`, `board-leave`, `board-read
-  [fetch]`, `board-mark-read`, `board-post` (a thread, or `reply <tth>`),
+  [fetch]`, `board-mark-read`, `board-post` (a thread, or `reply <tth>`), `board-post-md`
+  (the same with a markdown body, sent as RT1),
   `board-withdraw`, `board-policy`. Scenario boards: three cores on c's hub - a
   posts, b sees the entry and fetches nothing until it reads, fetches from a,
   reads one reply without fetching ahead and then with it fetches the rest of the
