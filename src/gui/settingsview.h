@@ -29,6 +29,7 @@ namespace Qdc {
 
 class ChoiceCards;
 class ConnectionDiagram;
+class HubBoards;
 class HubPicture;
 class SpeedDial;
 class TransferBridge;
@@ -164,6 +165,7 @@ private:
 	QLabel* m_hubOnionLabel = nullptr;
 	HubPicture* m_hubPicture = nullptr;
 	QCheckBox* m_listed = nullptr;
+	HubBoards* m_hubBoards = nullptr;
 	QWidget* m_listingFields = nullptr;
 	QLabel* m_listingStatus = nullptr;
 

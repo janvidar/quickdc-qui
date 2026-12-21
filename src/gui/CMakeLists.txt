@@ -41,6 +41,8 @@ add_library(qdcgui STATIC
     filelistview.h
     homeview.cpp
     homeview.h
+    hubboards.cpp
+    hubboards.h
     hubbrowser.cpp
     hubbrowser.h
     hublistmodel.cpp

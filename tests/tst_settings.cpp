@@ -18,7 +18,10 @@
 #include <gui/setupview.h>
 #include <gui/themepicker.h>
 
+#include <QApplication>
 #include <QDateTime>
+#include <QDialog>
+#include <QMessageBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -112,6 +115,7 @@ private slots:
 	void thePicturesFollowWhatThePageSays();
 	void aHubIsListedOnlyWhenAskedAndSaysWhyNot();
 	void theHubListsAreChangedOnTheConnectionPage();
+	void theLocalHubsBoardsAreAddedChangedAndRemoved();
 	void theSuppressedAreListedToBeRemoved();
 
 private:
@@ -1819,6 +1823,82 @@ void TestSettings::aHubIsListedOnlyWhenAskedAndSaysWhyNot()
 	listed->setChecked(false);
 	hub->setChecked(false);
 	QTRY_VERIFY_WITH_TIMEOUT(status->text().isEmpty(), 10000);
+	settle();
+}
+
+/*
+ * A board is a [Local hub board NAME] group: added from a title, its name made of it,
+ * changed without its name changing, and removed by taking every key out of it.
+ */
+void TestSettings::theLocalHubsBoardsAreAddedChangedAndRemoved()
+{
+	Qdc::Shares shares(m_thread);
+	settle();
+	Qdc::SettingsView view(m_config, &shares);
+	openPage(view, QStringLiteral("Local hub"));
+
+	QListWidget* list = view.findChild<QListWidget*>(QStringLiteral("localHubBoards"));
+	QPushButton* add = view.findChild<QPushButton*>(QStringLiteral("localHubBoardAdd"));
+	QPushButton* edit = view.findChild<QPushButton*>(QStringLiteral("localHubBoardEdit"));
+	QPushButton* remove = view.findChild<QPushButton*>(QStringLiteral("localHubBoardRemove"));
+	QCheckBox* hub = view.findChild<QCheckBox*>(QStringLiteral("localHubEnabled"));
+	QVERIFY(list && add && edit && remove && hub);
+	QCOMPARE(list->count(), 0);
+	QVERIFY(!list->isEnabled());
+	hub->setChecked(true);
+	QVERIFY(add->isEnabled());
+	QVERIFY(!edit->isEnabled());
+
+	const QString group = QStringLiteral("Local hub board site-news");
+	const auto inDialog = [](std::function<void(QDialog*)> act) {
+		QTimer::singleShot(0, [act] {
+			QDialog* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+			QVERIFY(dialog);
+			act(dialog);
+		});
+	};
+
+	inDialog([](QDialog* dialog) {
+		QLineEdit* title = dialog->findChild<QLineEdit*>(QStringLiteral("boardTitle"));
+		QLineEdit* name = dialog->findChild<QLineEdit*>(QStringLiteral("boardName"));
+		QTest::keyClicks(title, QStringLiteral("Site news!"));
+		QCOMPARE(name->text(), QStringLiteral("site-news"));
+		QComboBox* posting = dialog->findChild<QComboBox*>(QStringLiteral("boardPosting"));
+		posting->setCurrentIndex(1);
+		dialog->accept();
+	});
+	add->click();
+
+	QCOMPARE(m_config->getString(Qdc::ConfigStore::Application, group, QStringLiteral("Title")), QStringLiteral("Site news!"));
+	QCOMPARE(m_config->getNumber(Qdc::ConfigStore::Application, group, QStringLiteral("User permissions")), 13);
+	QCOMPARE(m_config->getNumber(Qdc::ConfigStore::Application, group, QStringLiteral("Max entries")), 512);
+	QCOMPARE(list->count(), 1);
+	QCOMPARE(list->item(0)->text(), QStringLiteral("Site news! (site-news)"));
+
+	list->setCurrentRow(0);
+	inDialog([](QDialog* dialog) {
+		QLineEdit* name = dialog->findChild<QLineEdit*>(QStringLiteral("boardName"));
+		QVERIFY(name->isReadOnly());
+		QComboBox* posting = dialog->findChild<QComboBox*>(QStringLiteral("boardPosting"));
+		QCOMPARE(posting->currentIndex(), 1);
+		dialog->findChild<QLineEdit*>(QStringLiteral("boardDescription"))->setText(QStringLiteral("What is new"));
+		dialog->accept();
+	});
+	edit->click();
+	QCOMPARE(m_config->getString(Qdc::ConfigStore::Application, group, QStringLiteral("Description")), QStringLiteral("What is new"));
+	QCOMPARE(list->count(), 1);
+
+	list->setCurrentRow(0);
+	QTimer::singleShot(0, [] {
+		QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+		QVERIFY(box);
+		box->button(QMessageBox::Yes)->click();
+	});
+	remove->click();
+	QVERIFY(m_config->keys(Qdc::ConfigStore::Application, group).isEmpty());
+	QVERIFY(!m_config->groups(Qdc::ConfigStore::Application).contains(group));
+	QCOMPARE(list->count(), 0);
+	hub->setChecked(false);
 	settle();
 }
 

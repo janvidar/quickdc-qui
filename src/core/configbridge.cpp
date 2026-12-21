@@ -86,6 +86,16 @@ bool Qdc::ConfigBridge::contains(ConfigStore store, const QString& group,
 	return find(store, group, key) != nullptr;
 }
 
+QStringList Qdc::ConfigBridge::groups(ConfigStore store) const
+{
+	return m_thread ? m_thread->channel()->groups(store) : QStringList();
+}
+
+QStringList Qdc::ConfigBridge::keys(ConfigStore store, const QString& group) const
+{
+	return m_thread ? m_thread->channel()->keys(store, group) : QStringList();
+}
+
 void Qdc::ConfigBridge::write(ConfigStore store, const QString& group,
                               const QString& key, const QString& value)
 {

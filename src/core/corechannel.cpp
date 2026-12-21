@@ -177,6 +177,26 @@ const QString* Qdc::CoreChannel::setting(ConfigStore store, const QString& group
 	return value == section->constEnd() ? nullptr : &value.value();
 }
 
+QStringList Qdc::CoreChannel::groups(ConfigStore store)
+{
+	adoptSnapshot();
+
+	QStringList names;
+	const Store& from_ = of(store);
+	for (auto section = from_.groups.constBegin(); section != from_.groups.constEnd(); ++section)
+		if (!section->isEmpty()) names.append(section.key());
+	return names;
+}
+
+QStringList Qdc::CoreChannel::keys(ConfigStore store, const QString& group)
+{
+	adoptSnapshot();
+
+	const Store& from_ = of(store);
+	const auto section = from_.groups.constFind(group);
+	return section == from_.groups.constEnd() ? QStringList() : section->keys();
+}
+
 std::uint64_t Qdc::CoreChannel::writeAhead(ConfigStore store, const QString& group,
                                           const QStringList& removeKeys,
                                           const QList<QPair<QString, QString>>& values)

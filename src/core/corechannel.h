@@ -114,6 +114,10 @@ public:
 	/** The value, or null. This object's thread only, as is everything below. */
 	const QString* setting(ConfigStore store, const QString& group, const QString& key);
 
+	/** The groups holding at least one key, and the keys in one. */
+	QStringList groups(ConfigStore store);
+	QStringList keys(ConfigStore store, const QString& group);
+
 	/**
 	 * Write here at once, ahead of the core, and return the number to send the
 	 * write under. Until SettingsWritten names it, changes the core reports to

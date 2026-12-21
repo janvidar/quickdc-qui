@@ -64,6 +64,10 @@ public:
 	/** Whether the key is present, as distinct from present and empty. */
 	bool contains(ConfigStore store, const QString& group, const QString& key) const;
 
+	/** The groups holding any key, in no particular order. */
+	QStringList groups(ConfigStore store) const;
+	QStringList keys(ConfigStore store, const QString& group) const;
+
 	void setString(ConfigStore store, const QString& group, const QString& key,
 	               const QString& value);
 	void setNumber(ConfigStore store, const QString& group, const QString& key,

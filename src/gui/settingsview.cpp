@@ -4,6 +4,7 @@
 
 #include "settingsview.h"
 
+#include "hubboards.h"
 #include "reachabilitypanel.h"
 #include "glyphs.h"
 #include "richtext.h"
@@ -951,8 +952,16 @@ QWidget* Qdc::SettingsView::buildLocalHub()
 	connect(m_localHub, &QCheckBox::toggled, this, enableListing);
 	connect(m_listed, &QCheckBox::toggled, this, enableListing);
 
+	m_hubBoards = new HubBoards(m_config, page);
+	SettingsSection* boards = new SettingsSection(tr("Bulletin boards"), page,
+		tr("Boards on the hub, where people post and reply in threads that stay. Everyone on the hub "
+		   "sees a board as soon as it is added, and it goes from them when it is removed."));
+	boards->body()->addWidget(m_hubBoards);
+	connect(m_localHub, &QCheckBox::toggled, m_hubBoards, &QWidget::setEnabled);
+
 	QVBoxLayout* column = stack(page);
 	column->addWidget(hub);
+	column->addWidget(boards);
 	column->addWidget(listing);
 
 	bind(m_listed, S::HubListed);
@@ -1606,6 +1615,8 @@ void Qdc::SettingsView::load()
 	applyConnectionMode();
 	showPeerPort();
 	m_localHubFields->setEnabled(m_localHub->isChecked());
+	m_hubBoards->setEnabled(m_localHub->isChecked());
+	m_hubBoards->load();
 }
 
 void Qdc::SettingsView::refreshShareList()
