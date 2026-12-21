@@ -32,13 +32,16 @@ public:
 		MessageRole = Qt::UserRole + 1,
 
 		/**
-		 * Whether the row is drawn folded to one line with a "see more": a line from
+		 * Whether the row is drawn folded to one line that opens: a line from
 		 * somebody suppressed that runs long, or that others of theirs were folded into.
 		 */
 		FoldedRole,
 
 		/** How many more of their lines are folded into this row. */
-		MoreRole
+		MoreRole,
+
+		/** Whether the row ends an opened one - its last line - and so offers to fold it again. */
+		FoldableRole
 	};
 
 	/** A suppressed line this long, or of more than one line, is folded. */
@@ -63,6 +66,9 @@ public:
 	/** Open a folded row: its line in full, and every line folded into it in rows of their own. */
 	void expand(int row);
 
+	/** Fold again what expand() opened, given any row of it; the row it is folded into is returned, or -1. */
+	int collapse(int row);
+
 	/**
 	 * How many lines to keep. Older ones are dropped from the front as new ones
 	 * arrive.
@@ -83,11 +89,19 @@ private:
 
 	QList<ChatMessage> m_messages;
 
-	/** Beside each row: the lines folded into it, and whether it was opened. */
+	/**
+	 * Beside each row: the lines folded into it, and whether it was opened. A row opened
+	 * holds in 'span' how many rows came out of it; each of those, 'back' to it.
+	 */
 	struct Fold {
 		QList<ChatMessage> more;
 		bool open = false;
+		int back = 0;
+		int span = 0;
 	};
+
+	/** The opened row 'row' belongs to, or -1. */
+	int openedHead(int row) const;
 	QList<Fold> m_folds;
 
 	int m_capacity = 4000;

@@ -53,8 +53,36 @@ constexpr int IDLE_AFTER_MS = 2000;
  */
 const QString USER_SCHEME = QStringLiteral("qdc-user:");
 
-/* What a folded row's "see more" is linked to: like USER_SCHEME, found and never followed out. */
+/* What a folded row's chevron is linked to, and an opened one's: like USER_SCHEME, found and never followed out. */
 const QString EXPAND_SCHEME = QStringLiteral("qdc-expand:");
+const QString COLLAPSE_SCHEME = QStringLiteral("qdc-collapse:");
+
+/**
+ * A chevron, pointing down to open or up to fold, drawn rather than typed: few fonts
+ * have U+2304 and U+2303, and one that lacks them draws a box.
+ */
+QImage chevron(bool down, const QColor& colour, const QFontMetricsF& metrics, qreal ratio)
+{
+	const QSizeF size(metrics.averageCharWidth() * 1.8, metrics.ascent());
+	QImage image((size * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(ratio);
+	image.fill(Qt::transparent);
+
+	QPainter painter(&image);
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setPen(QPen(colour, qMax<qreal>(1.2, metrics.height() / 11.0), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+
+	const qreal half = size.height() * 0.18;
+	const qreal middle = size.height() * 0.6;
+	const qreal left = size.width() * 0.2;
+	const qreal right = size.width() * 0.8;
+	const qreal tip = down ? middle + half : middle - half;
+	const qreal ends = down ? middle - half : middle + half;
+	const QPointF points[] = {{left, ends}, {size.width() / 2, tip}, {right, ends}};
+	painter.drawPolyline(points, 3);
+
+	return image;
+}
 
 /**
  * A stable colour for a nickname.
@@ -106,7 +134,7 @@ public:
 	Layout(const ChatMessage& message, int width, const QFont& font,
 	       const QPalette& palette, bool darkBackground,
 	       const std::function<RichText::LocalMedia(const QString&)>& media,
-	       bool folded = false, int more = 0)
+	       bool folded = false, int more = 0, bool foldable = false)
 	{
 		document.setDefaultFont(font);
 		document.setDocumentMargin(0.0);
@@ -240,25 +268,21 @@ public:
 		 */
 		if (folded)
 		{
-			const QString see = more > 0
-				? (more == 1 ? QObject::tr("see more, 1 more message")
-				             : QObject::tr("see more, %1 more messages").arg(more))
-				: QObject::tr("see more");
+			const QString count = more > 0 ? QObject::tr("%n more", "", more) : QString();
 
-			/* As much of the first line as fits beside the link, so that it is one line. */
+			/* As much of the first line as fits beside the chevron, so that it is one line. */
 			const QString plain = message.richText ? RichText::toPlainText(message.text) : message.text;
 			const QString first = RichText::displayText(plain.trimmed().section(QLatin1Char('\n'), 0, 0).simplified());
 			const QFontMetricsF metrics(font);
-			const qreal room = width - options.indent - metrics.horizontalAdvance(QStringLiteral(" (%1)  ").arg(see));
+			const qreal toggle = metrics.averageCharWidth() * 1.8 + metrics.horizontalAdvance(QStringLiteral("  %1  ").arg(count));
+			const qreal room = width - options.indent - toggle;
 			QString fits = metrics.elidedText(first, Qt::ElideRight, qMax<qreal>(room, metrics.averageCharWidth() * 8));
 			if (fits == first && plain.trimmed().contains(QLatin1Char('\n'))) fits += QStringLiteral("\u2026");
-			const QString shown = fits.toHtmlEscaped();
-			const QString link = QStringLiteral("<a href=\"%1\" style=\"color:%2\">(%3)</a>")
-				.arg(EXPAND_SCHEME, palette.color(QPalette::Link).name(), see.toHtmlEscaped());
 
 			document.setHtml(QStringLiteral("<div style=\"margin-left:%1px; text-indent:-%1px;\">%2"
-			                                "<span style=\"color:%3\">%4</span> %5</div>")
-				.arg(options.indent).arg(options.prefix, muted.name(), shown, link));
+			                                "<span style=\"color:%3\">%4</span></div>")
+				.arg(options.indent).arg(options.prefix, muted.name(), fits.toHtmlEscaped()));
+			appendToggle(true, count, font, palette);
 			document.setTextWidth(width);
 			return;
 		}
@@ -326,7 +350,45 @@ public:
 		}
 
 		document.setHtml(html);
+		if (foldable) appendToggle(false, QString(), font, palette);
 		document.setTextWidth(width);
+	}
+
+	/**
+	 * The chevron at the end of the row, and beside it 'label', linked to opening the row
+	 * or to folding it again. Where it starts is kept, so that copying leaves it out.
+	 */
+	void appendToggle(bool down, const QString& label, const QFont& font, const QPalette& palette)
+	{
+		const QColor link = palette.color(QPalette::Link);
+		const QString href = down ? EXPAND_SCHEME : COLLAPSE_SCHEME;
+		const QString name = down ? QStringLiteral("qdc-chevron:down") : QStringLiteral("qdc-chevron:up");
+		const QFontMetricsF metrics(font);
+		const QImage image = chevron(down, link, metrics, qApp->devicePixelRatio());
+		document.addResource(QTextDocument::ImageResource, QUrl(name), image);
+
+		QTextCursor cursor(&document);
+		cursor.movePosition(QTextCursor::End);
+		toggleAt = cursor.position();
+		cursor.insertText(QStringLiteral(" "), QTextCharFormat());
+
+		QTextImageFormat picture;
+		picture.setName(name);
+		picture.setWidth(image.deviceIndependentSize().width());
+		picture.setHeight(image.deviceIndependentSize().height());
+		picture.setVerticalAlignment(QTextCharFormat::AlignBaseline);
+		picture.setAnchor(true);
+		picture.setAnchorHref(href);
+		picture.setToolTip(down ? QObject::tr("Show all") : QObject::tr("Fold"));
+		cursor.insertImage(picture);
+
+		if (label.isEmpty()) return;
+
+		QTextCharFormat text;
+		text.setForeground(link);
+		text.setAnchor(true);
+		text.setAnchorHref(href);
+		cursor.insertText(QStringLiteral(" ") + label, text);
 	}
 
 	~Layout()
@@ -373,6 +435,9 @@ public:
 
 	/** A line the hub wrote, which paint() puts a band behind. */
 	bool notice = false;
+
+	/** Where the chevron to open or fold the row starts, or -1 if there is none. */
+	int toggleAt = -1;
 };
 
 bool Qdc::operator==(const FeedPos& left, const FeedPos& right)
@@ -466,7 +531,8 @@ const Qdc::ChatDelegate::Layout& Qdc::ChatDelegate::layoutFor(
 
 	Layout* layout = new Layout(message, width, option.font, option.palette, dark, m_media,
 	                            index.data(ChatModel::FoldedRole).toBool(),
-	                            index.data(ChatModel::MoreRole).toInt());
+	                            index.data(ChatModel::MoreRole).toInt(),
+	                            index.data(ChatModel::FoldableRole).toBool());
 	m_cache.insert(index.row(), layout);
 
 	for (int n = 0; n < layout->movies.size(); ++n)
@@ -660,7 +726,9 @@ QString Qdc::ChatDelegate::plainText(const QModelIndex& index,
 	const int width = option.rect.width() - 2 * MARGIN_X;
 	if (width <= 0) return QString();
 
-	return layoutFor(index, width, option).document.toPlainText();
+	const Layout& layout = layoutFor(index, width, option);
+	const QString text = layout.document.toPlainText();
+	return layout.toggleAt >= 0 ? text.left(layout.toggleAt) : text;
 }
 
 void Qdc::ChatDelegate::setSelection(const FeedPos& from, const FeedPos& to)
@@ -1083,8 +1151,6 @@ void Qdc::ChatFeed::mouseMoveEvent(QMouseEvent* event)
 	 */
 	if (anchor.isEmpty() || anchor.startsWith(USER_SCHEME))
 		viewport()->setCursor(Qt::IBeamCursor);
-	else if (anchor.startsWith(EXPAND_SCHEME))
-		viewport()->setCursor(Qt::PointingHandCursor);
 	else
 		viewport()->setCursor(Qt::PointingHandCursor);
 }
@@ -1130,6 +1196,16 @@ void Qdc::ChatFeed::mouseReleaseEvent(QMouseEvent* event)
 	{
 		const QModelIndex at = indexAt(event->position().toPoint());
 		if (ChatModel* lines = qobject_cast<ChatModel*>(model()); lines && at.isValid()) lines->expand(at.row());
+		return;
+	}
+
+	/* Folded again, the row it went back into is kept in sight: what was below it may have been all there was on screen. */
+	if (anchor.startsWith(COLLAPSE_SCHEME))
+	{
+		const QModelIndex at = indexAt(event->position().toPoint());
+		ChatModel* lines = qobject_cast<ChatModel*>(model());
+		const int head = lines && at.isValid() ? lines->collapse(at.row()) : -1;
+		if (head >= 0) scrollTo(lines->index(head), EnsureVisible);
 		return;
 	}
 

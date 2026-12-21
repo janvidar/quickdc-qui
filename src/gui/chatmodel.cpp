@@ -38,6 +38,12 @@ QVariant Qdc::ChatModel::data(const QModelIndex& index, int role) const
 		case MoreRole:
 			return static_cast<int>(m_folds.at(index.row()).more.size());
 
+		case FoldableRole:
+		{
+			const int head = openedHead(index.row());
+			return head >= 0 && index.row() == head + m_folds.at(head).span;
+		}
+
 		case Qt::DisplayRole:
 		{
 			/*
@@ -120,17 +126,52 @@ void Qdc::ChatModel::expand(int row)
 
 	if (more.isEmpty()) return;
 
+	m_folds[row].span = static_cast<int>(more.size());
+
 	beginInsertRows(QModelIndex(), row + 1, row + static_cast<int>(more.size()));
 	for (int n = 0; n < more.size(); ++n)
 	{
 		m_messages.insert(row + 1 + n, more.at(n));
 		Fold opened;
 		opened.open = true;
+		opened.back = n + 1;
 		m_folds.insert(row + 1 + n, opened);
 	}
 	endInsertRows();
 
 	trim();
+}
+
+int Qdc::ChatModel::openedHead(int row) const
+{
+	if (row < 0 || row >= m_folds.size() || !m_folds.at(row).open) return -1;
+
+	/* Its head may have been trimmed away, which leaves nothing to fold into. */
+	const int head = row - m_folds.at(row).back;
+	if (head < 0 || !m_folds.at(head).open || m_folds.at(head).back != 0) return -1;
+	return row <= head + m_folds.at(head).span ? head : -1;
+}
+
+int Qdc::ChatModel::collapse(int row)
+{
+	const int head = openedHead(row);
+	if (head < 0) return -1;
+
+	const int span = m_folds.at(head).span;
+	Fold folded;
+	folded.more = m_messages.mid(head + 1, span);
+
+	if (span > 0)
+	{
+		beginRemoveRows(QModelIndex(), head + 1, head + span);
+		m_messages.remove(head + 1, span);
+		m_folds.remove(head + 1, span);
+		endRemoveRows();
+	}
+
+	m_folds[head] = folded;
+	emit dataChanged(index(head), index(head));
+	return head;
 }
 
 void Qdc::ChatModel::setCapacity(int capacity)

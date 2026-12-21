@@ -4549,8 +4549,9 @@ void TestHubs::aSuppressedPersonNeverNotifies()
 }
 
 /*
- * A long line of theirs is one line with a "see more", and a run of theirs is one row
- * saying how many it holds; anybody else speaking ends the run. Clicking opens it.
+ * A long line of theirs is one line with a chevron, and a run of theirs is one row
+ * saying how many it holds; anybody else speaking ends the run. The chevron opens it,
+ * and one at the end of what was opened folds it again.
  */
 void TestHubs::aSuppressedMonologueFoldsToOneRowThatOpens()
 {
@@ -4598,11 +4599,15 @@ void TestHubs::aSuppressedMonologueFoldsToOneRowThatOpens()
 	const QRect rect = feed->visualRect(folded);
 	QVERIFY2(rect.height() < 3 * feed->fontMetrics().lineSpacing(), qPrintable(QStringLiteral("%1 high, %2 wide, line %3").arg(rect.height()).arg(rect.width()).arg(feed->fontMetrics().lineSpacing())));
 
-	QPoint link;
-	for (int x = rect.left(); x < rect.right() && link.isNull(); x += 3)
-		for (int y = rect.top() + 1; y < rect.bottom() && link.isNull(); y += 3)
-			if (feed->anchorAt(QPoint(x, y)).startsWith(QStringLiteral("qdc-expand:"))) link = QPoint(x, y);
-	QVERIFY2(!link.isNull(), "no see more on the folded row");
+	const auto find = [feed](const QModelIndex& row, const QString& scheme) {
+		const QRect area = feed->visualRect(row);
+		for (int x = area.left(); x < area.right(); x += 2)
+			for (int y = area.top() + 1; y < area.bottom(); y += 2)
+				if (feed->anchorAt(QPoint(x, y)).startsWith(scheme)) return QPoint(x, y);
+		return QPoint();
+	};
+	const QPoint link = find(folded, QStringLiteral("qdc-expand:"));
+	QVERIFY2(!link.isNull(), "no chevron on the folded row");
 
 	QTest::mouseClick(feed->viewport(), Qt::LeftButton, {}, link);
 	QCOMPARE(lines->rowCount(), start + 5);
@@ -4612,6 +4617,39 @@ void TestHubs::aSuppressedMonologueFoldsToOneRowThatOpens()
 	QCOMPARE(lines->at(start + 2).text, QStringLiteral("line one\nline two"));
 	QVERIFY(!lines->index(start + 2).data(Qdc::ChatModel::FoldedRole).toBool());
 	QCOMPARE(lines->at(start + 3).from.nick, QStringLiteral("carol"));
+
+	/* Only the run's last line offers to fold it, and copying it leaves the chevron out. */
+	QVERIFY(!lines->index(start).data(Qdc::ChatModel::FoldableRole).toBool());
+	QVERIFY(!lines->index(start + 1).data(Qdc::ChatModel::FoldableRole).toBool());
+	QVERIFY(lines->index(start + 2).data(Qdc::ChatModel::FoldableRole).toBool());
+	QVERIFY(!lines->index(start + 3).data(Qdc::ChatModel::FoldableRole).toBool());
+
+	feed->scrollTo(lines->index(start + 2));
+	QTest::qWait(50);
+	QVERIFY(find(lines->index(start + 1), QStringLiteral("qdc-collapse:")).isNull());
+	const QPoint fold = find(lines->index(start + 2), QStringLiteral("qdc-collapse:"));
+	QVERIFY2(!fold.isNull(), "no chevron to fold the opened run");
+
+	QStyleOptionViewItem option;
+	option.rect = feed->visualRect(lines->index(start + 2));
+	option.font = feed->font();
+	const QString copied = static_cast<Qdc::ChatDelegate*>(feed->itemDelegate())->plainText(lines->index(start + 2), option);
+	QVERIFY2(copied.endsWith(QStringLiteral("line two")), qPrintable(copied));
+
+	QTest::mouseClick(feed->viewport(), Qt::LeftButton, {}, fold);
+	QCOMPARE(lines->rowCount(), start + 3);
+	QVERIFY(lines->index(start).data(Qdc::ChatModel::FoldedRole).toBool());
+	QCOMPARE(lines->index(start).data(Qdc::ChatModel::MoreRole).toInt(), 2);
+	QCOMPARE(lines->at(start + 1).from.nick, QStringLiteral("carol"));
+
+	/* And opens again as before. */
+	feed->scrollTo(lines->index(start));
+	QTest::qWait(50);
+	const QPoint again = find(lines->index(start), QStringLiteral("qdc-expand:"));
+	QVERIFY(!again.isNull());
+	QTest::mouseClick(feed->viewport(), Qt::LeftButton, {}, again);
+	QCOMPARE(lines->rowCount(), start + 5);
+	QCOMPARE(lines->at(start + 2).text, QStringLiteral("line one\nline two"));
 
 	/* After an opened run, a new one starts folded again. */
 	emit bridge->chatReceived(lineFrom(alice, longLine));
