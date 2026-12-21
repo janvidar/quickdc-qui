@@ -176,8 +176,8 @@ void Qdc::HubBoards::edit(const QString& existing)
 	QComboBox* posting = new QComboBox(&dialog);
 	posting->setObjectName(QStringLiteral("boardPosting"));
 	posting->addItem(tr("Anyone may start threads and reply"), OPEN);
-	posting->addItem(tr("Anyone may reply; only operators start threads"), REPLIES);
-	posting->addItem(tr("Only operators may post"), READ_ONLY);
+	posting->addItem(tr("Anyone may reply; only you and operators start threads"), REPLIES);
+	posting->addItem(tr("Only you and operators may post"), READ_ONLY);
 
 	QSpinBox* kept = new QSpinBox(&dialog);
 	kept->setObjectName(QStringLiteral("boardKept"));
