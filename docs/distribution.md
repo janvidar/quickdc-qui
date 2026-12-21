@@ -211,7 +211,11 @@ quickdc-crashd's README marks the ones that still wait for a payload captured in
   paths, `builds/<channel>/<version>-<run>-<attempt>.txt`.
   `packaging/server/prune-symbols.sh`, daily from `deploy`'s crontab, removes what
   only old nightlies' lists name. Symbols in no list are kept, and a list it cannot
-  rely on stops it before it removes anything.
+  rely on stops it before it removes anything. With `-s` it also keeps the store
+  within a size, taking the oldest nightlies first and never the newest nightly, a
+  release, or anything uploaded in the last day: the crontab line is
+  `prune-symbols.sh -s 20G /var/lib/quickdc-crashd/symbols 90`. The upload is
+  compressed only on the wire, so the store holds the symbols at their full size.
 - **The end-to-end check:** `crash-e2e` builds an AppImage whose DSN is
   `http://<test key>@127.0.0.1:8095/1` and starts `quickdc-crashd` there. It crashes
   the build until a dump and a session have both arrived, then requires

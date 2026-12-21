@@ -82,6 +82,49 @@ for days in ninety -5 1.5; do
 	ordinary; run . "$days"; refuses "$days days"; check "$days days: says so" 'grep -q "not a number of days" "$work/out"'
 done
 
+# big <age in days> <bytes> <path>: a symbol file of a size, for the cap.
+big() { mkdir -p "$(dirname "$3")"; head -c "$2" /dev/zero > "$3"; touch -d "$1 days ago" "$3"; }
+
+# Three nightlies inside the days, a newer one, and a release: 1000 bytes each.
+capped() {
+	store
+	big 50 1000 app/C1/app.sym;  list 50 nightly/n50 app/C1/app.sym
+	big 40 1000 app/C2/app.sym;  list 40 nightly/n40 app/C2/app.sym app/C5/app.sym
+	big 30 1000 app/C3/app.sym;  list 30 nightly/n30 app/C3/app.sym
+	big 2 1000 app/C4/app.sym;   list 2 nightly/n2 app/C4/app.sym
+	big 200 1000 app/C5/app.sym; list 200 stable/2.0 app/C5/app.sym
+}
+
+capped; run -s 3000 . 90
+check "cap: succeeds" '[ $status = 0 ]'
+gone "cap: oldest nightly" app/C1; gone "cap: next oldest" app/C2/app.sym
+gone "cap: its list" builds/nightly/n50.txt; gone "cap: its list" builds/nightly/n40.txt
+kept "cap: fits once two are gone" app/C3/app.sym; kept "cap: newest nightly" app/C4/app.sym
+kept "cap: shared with a release" app/C5/app.sym; kept "cap: release" builds/stable/2.0.txt
+
+capped; run -s 1K . 90
+check "cap in K: says what cannot fit" 'grep -q "over the 1024 allowed" "$work/out"'
+check "cap in K: still succeeds" '[ $status = 0 ]'
+gone "cap in K" app/C3/app.sym; kept "cap in K: newest nightly" app/C4/app.sym
+kept "cap in K: release" app/C5/app.sym
+
+capped; run -s 100G . 90
+kept "under the cap" app/C1/app.sym; kept "under the cap" builds/nightly/n50.txt
+
+capped; run -n -s 3000 . 90
+check "cap dry run names what would go" 'grep -q "would have removed app/C1/app.sym" "$work/out"'
+kept "cap dry run" app/C1/app.sym; kept "cap dry run" builds/nightly/n50.txt
+
+# Uploaded again today by a build whose list is not newest: not the cap's to take.
+capped; touch app/C1/app.sym; run -s 1 . 90
+kept "cap: uploaded today" app/C1/app.sym
+
+for size in 1.5G G 10T -1; do
+	capped; run -s "$size" . 90
+	check "size $size: fails" '[ $status != 0 ]'; kept "size $size" app/C1/app.sym
+	check "size $size: says so" 'grep -q "not a size" "$work/out"'
+done
+
 store; sym 300 app/A1/app.sym; run . 90
 check "no lists at all succeeds" '[ $status = 0 ]'; kept "no lists at all" app/A1/app.sym
 
