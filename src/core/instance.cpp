@@ -8,6 +8,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -124,7 +125,9 @@ QString Qdc::Instance::serverName(const QString& home)
 
 Qdc::Instance::Outcome Qdc::Instance::claim(const QStringList& links, int timeout)
 {
-	QDir().mkpath(m_home);
+	/* Made here before the core gets to it, and as private: chat logs, keys and passwords go in it. */
+	if (!QFileInfo::exists(m_home) && QDir().mkpath(m_home))
+		QFile::setPermissions(m_home, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 
 	auto lock = std::make_unique<Lock>();
 	switch (lock->take(m_home + QStringLiteral("/qui.lock")))

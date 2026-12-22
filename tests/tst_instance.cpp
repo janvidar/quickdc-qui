@@ -64,6 +64,9 @@ void TestInstance::theFirstStartKeepsTheHome()
 	Qdc::Instance first(home);
 	QCOMPARE(first.claim({}), Qdc::Instance::Outcome::Primary);
 	QVERIFY(QDir(home).exists());
+#ifndef _WIN32
+	QVERIFY(!(QFile::permissions(home) & (QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther)));
+#endif
 }
 
 void TestInstance::aSecondStartHandsItsLinksOver()
