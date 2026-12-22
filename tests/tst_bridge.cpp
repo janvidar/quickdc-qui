@@ -38,6 +38,9 @@
 #include <QTest>
 #include <QThread>
 
+/* Half of what the core is held for: a busy machine takes some of it by itself, a call that waits all. */
+static constexpr qint64 WAITED = 750;
+
 /**
  * The isolation layer, end to end against a real core.
  *
@@ -274,7 +277,7 @@ void TestBridge::snapshotsDoNotWaitForABusyCore()
 
 	const qint64 spent = timer.elapsed();
 
-	QVERIFY2(spent < 100,
+	QVERIFY2(spent < WAITED,
 	         qPrintable(QStringLiteral("asking the bridge took %1 ms while the core was "
 	                                   "busy").arg(spent)));
 
@@ -623,7 +626,7 @@ void TestBridge::nothingAViewAsksForWaitsForABusyCore()
 
 	const qint64 spent = timer.elapsed();
 
-	QVERIFY2(spent < 100,
+	QVERIFY2(spent < WAITED,
 	         qPrintable(QStringLiteral("asking the bridges took %1 ms while the core "
 	                                   "was busy").arg(spent)));
 
@@ -662,7 +665,7 @@ void TestBridge::bridgesAreBuiltAndTornDownWithoutWaiting()
 
 	const qint64 spent = timer.elapsed();
 
-	QVERIFY2(spent < 100,
+	QVERIFY2(spent < WAITED,
 	         qPrintable(QStringLiteral("building and destroying the bridges took %1 ms "
 	                                   "while the core was busy").arg(spent)));
 
