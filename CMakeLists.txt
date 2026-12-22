@@ -264,6 +264,15 @@ endif()
 
 add_subdirectory(src)
 
+# The core hardens itself; this is the rest of what a package ships. From here
+# rather than in samurai and libdrop-cpp, whose other users choose for themselves.
+include(${CMAKE_CURRENT_SOURCE_DIR}/quickdc/cmake/QuickDCHardening.cmake)
+foreach(target IN ITEMS samurai_objects drop qdcbridge qdccrashpost qdcgui quickdc-qui crashpad_handler)
+    if(TARGET ${target})
+        quickdc_harden_codegen(${target})
+    endif()
+endforeach()
+
 # The desktop entry, the icon and the AppStream metainfo. Not under src, because
 # none of it is compiled and none of it is reached from the application at run
 # time - the desktop shell reads all three, and only after they are installed.
