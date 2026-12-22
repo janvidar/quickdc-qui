@@ -249,6 +249,51 @@ jobs:
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/lsan.supp
         run: ctest --test-dir build -LE net --output-on-failure -j4 --timeout 300
 
+  # The AppImage as package.yml builds it, and nothing done with it: optimised, with GCC 13,
+  # the packages' OpenSSL and the crash reporter, none of which the jobs above build with.
+  # Its dependencies are those of package.yml's appimage job.
+  package:
+    name: package (AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          # Microsoft's repository comes with the runner image, nothing here uses it, and its 403s fail apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update
+          sudo apt-get install -y g++ ninja-build zlib1g-dev libbz2-dev \
+            libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-linux-openssl-x64-v1
+
+      - name: OpenSSL
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/vcpkg-cache"
+          vcpkg="${VCPKG_INSTALLATION_ROOT:-$VCPKG_ROOT}"
+          "$vcpkg/vcpkg" install openssl:x64-linux
+          echo "OPENSSL_ROOT_DIR=$vcpkg/installed/x64-linux" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: QT_ROOT="$QT_ROOT_DIR" packaging/linux/appimage.sh --nightly
+
   # Emulated networks in rootless podman. Nightly and by hand: it takes minutes.
   # dropd, DROP's own server, is built from its repository for the reachability
   # scenarios.

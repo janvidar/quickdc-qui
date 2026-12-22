@@ -25,11 +25,13 @@ The plan agreed on 2026-11-26. Nothing below is built yet except where it says s
 - **Workflows:** each submodule keeps its own `.github/workflows/ci.yml`. The superproject gets its own, with these jobs:
   - `build` on ubuntu, macos and windows: configure, build, and run ctest without the `net` label. GUI tests run offscreen.
   - `sanitizers` on ubuntu (ASan/UBSan/LSan), as in the submodules.
+  - `package (AppImage)` on ubuntu: the AppImage built as `package.yml` builds it and thrown away, so that a push which only fails with the packages' compiler and settings is seen before the nightly is.
   - `net` on ubuntu: the rootless-podman suite (`ctest -L net`). It runs nightly rather than per push, because it takes minutes and needs podman.
   - `package` on all three for nightlies and tags: AppImage, DMG and installer, plus debug symbols.
   - `publish`: signs the update feed entries and rsyncs to `download.quickdc.org`.
   - `symbols`: rsyncs each published build's Breakpad symbols to the crash server.
   - `crash-e2e`: sends a test crash to `quickdc-crashd` on the loopback and reads it back symbolicated.
+- **Fuzzing:** `fuzz.yml` runs the fuzzers of `quickdc/core/test/fuzz` and `tests/fuzz` every night, ten minutes each, and keeps the inputs that reached something new. Logs and artifacts of a public repository are public, so it names the fuzzer that found something and encrypts the rest to `.github/fuzz-findings.pem`; the private key is on a machine of yours, as `~/quickdc-keys/fuzz-findings.key`. To run them here: configure with Clang, `-DQUICKDC_SANITIZE=ON -DQUICKDC_FUZZ=ON`, build the target `fuzzers`, and see `fuzz.sh`.
 - **Toolchains:** on Linux, the AppImage is built on Ubuntu 24.04, older than Debian stable in both glibc and libstdc++, with `linuxdeploy` and its Qt plugin. CI checks that nothing in it needs more than Debian stable has. On macOS, Qt comes from `aqtinstall` and OpenSSL from vcpkg for both architectures, merged with lipo. On Windows, MSVC with `aqtinstall` Qt and OpenSSL from vcpkg. The AppImage links vcpkg's OpenSSL statically too, since Ubuntu 24.04's 3.0 has no ML-DSA; a build for a channel will not configure with OpenSSL older than 3.5.
 - **Secrets on GitHub:** the deploy SSH key, and a second key for the crash server's symbols in an environment of its own. The update-signing key never goes to GitHub (see below). Signing certificates come later.
 

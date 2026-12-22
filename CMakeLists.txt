@@ -207,6 +207,16 @@ option(QUICKDC_TRACE
 option(QUICKDC_SANITIZE
     "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
+option(QUICKDC_FUZZ
+    "Build the fuzzers, target 'fuzzers' (needs Clang and QUICKDC_SANITIZE)" OFF)
+if(QUICKDC_FUZZ)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT QUICKDC_SANITIZE)
+        message(FATAL_ERROR "QUICKDC_FUZZ needs Clang and QUICKDC_SANITIZE=ON.")
+    endif()
+    # Everything reports what it reaches, the libraries added below included.
+    add_compile_options(-O1 -fsanitize=fuzzer-no-link)
+endif()
+
 # Samurai's flavour and its two PUBLIC usage requirements, set here because this
 # is the build that adds it and they have to be answered before it is configured.
 # QuickDC checks that the last two agree with its own rather than setting them,
@@ -282,6 +292,10 @@ endif()
 
 if(QUICKDC_QUI_BUILD_TESTS)
     add_subdirectory(tests)
+endif()
+
+if(QUICKDC_FUZZ)
+    add_subdirectory(tests/fuzz)
 endif()
 
 # ---------------------------------------------------------------------------
