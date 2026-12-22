@@ -3,12 +3,14 @@
  */
 
 #include "richtext.h"
+#include "picture.h"
 
 #include "markdown.h"
 
+#include <core/filename.h>
+
 #include <QFontDatabase>
 #include <QImageReader>
-#include <QFileInfo>
 #include <QUrlQuery>
 #include <QRegularExpression>
 #include <QStringList>
@@ -1073,7 +1075,7 @@ Qdc::RichText::Attachment Qdc::RichText::readMagnet(const QUrl& url)
 			 * Taken as a name and never as a path: a sender does not get to say where
 			 * anything lands, and "../" in a display name is somebody trying to.
 			 */
-			file.name = QFileInfo(value).fileName().trimmed();
+			file.name = Qdc::safeFileName(value);
 		}
 		else if (key.compare(QStringLiteral("xl"), Qt::CaseInsensitive) == 0)
 		{
@@ -1596,7 +1598,8 @@ void Qdc::RichText::insertAttachment(QTextCursor& cursor, const Attachment& file
 		shown = shown.expandedTo(QSize(1, 1));
 
 		/* Read at the size it is drawn at, as the feed does. */
-		QImageReader reader(here.path);
+		QImageReader reader;
+		Qdc::readPicture(reader, here.path);
 		reader.setAutoTransform(true);
 		reader.setScaledSize(shown);
 		const QImage image = reader.read();

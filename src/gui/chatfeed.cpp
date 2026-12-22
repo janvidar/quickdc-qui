@@ -5,6 +5,7 @@
 #include "chatfeed.h"
 
 #include "chatmodel.h"
+#include "picture.h"
 #include "richtext.h"
 #include "theme.h"
 
@@ -323,10 +324,11 @@ public:
 			 * time, and each frame replaces the document's picture. Held here so it dies
 			 * with the row's layout.
 			 */
-			if (QImageReader(picture.path).supportsAnimation()
-			    && QImageReader(picture.path).imageCount() > 1)
+			QImageReader reader;
+			readPicture(reader, picture.path);
+			if (reader.supportsAnimation() && reader.imageCount() > 1)
 			{
-				QMovie* movie = new QMovie(picture.path);
+				QMovie* movie = new QMovie(picture.path, reader.format());
 				movie->setCacheMode(QMovie::CacheAll);
 				movie->setScaledSize(displaySize(picture));
 
@@ -338,7 +340,6 @@ public:
 			 * Read at the size it will be drawn at, so a photograph from a camera is
 			 * not held in memory at full resolution for every row on screen.
 			 */
-			QImageReader reader(picture.path);
 			reader.setAutoTransform(true);
 			reader.setScaledSize(displaySize(picture));
 

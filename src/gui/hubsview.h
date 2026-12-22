@@ -387,6 +387,9 @@ private:
 	 */
 	void followLink(const QUrl& url);
 
+	/** Open a file somebody linked to that is here, or ask, where opening it could do more than show it. */
+	void openLinkedFile(const QString& path);
+
 	/**
 	 * Ask for a file, offer it, and put it in the message that asked.
 	 *

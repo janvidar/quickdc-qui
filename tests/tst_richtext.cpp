@@ -675,6 +675,11 @@ void TestRichText::magnetAttachmentsBecomeChips()
 
 	QVERIFY(sneaky.isValid());
 	QCOMPARE(sneaky.name, QStringLiteral("authorized_keys"));
+
+	/* And the same name the core would save it under, rather than one that ends otherwise there. */
+	const Qdc::RichText::Attachment stream = Qdc::RichText::readMagnet(
+		QUrl(QStringLiteral("magnet:?xt=urn:tree:tiger:%1&dn=photo.jpg%3Aevil.exe.").arg(tth)));
+	QCOMPARE(stream.name, QStringLiteral("photo.jpg_evil.exe"));
 }
 
 void TestRichText::aPictureThatIsHereIsDrawnInline()

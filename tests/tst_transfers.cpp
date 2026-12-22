@@ -63,6 +63,8 @@ private slots:
 	void theBadgeCountsFilesAndNotChunks();
 	void aRecordedNameReachesTheFileItNames();
 	void aRemoteNameStaysInTheFolder();
+	void onlyWhatIsOnlyShownIsPassive();
+	void aCommaInANameIsNotASecondFile();
 
 private:
 	/** Ask the bridge for fresh figures and wait for them; see the comment there. */
@@ -1074,10 +1076,40 @@ void TestTransfers::aRemoteNameStaysInTheFolder()
 	QCOMPARE(saved("../../.config/autostart/x.desktop"), folder + QStringLiteral("/x.desktop"));
 	QCOMPARE(saved("..\\..\\x.exe"), folder + QStringLiteral("/x.exe"));
 	QCOMPARE(saved("/etc/passwd"), folder + QStringLiteral("/passwd"));
-	QCOMPARE(saved("..a"), folder + QStringLiteral("/..a"));
+	QCOMPARE(saved("..a"), folder + QStringLiteral("/a"));
+	QCOMPARE(saved("photo.jpg:evil.exe"), folder + QStringLiteral("/photo.jpg_evil.exe"));
+	QCOMPARE(saved("nul.txt"), folder + QStringLiteral("/_nul.txt"));
+	QCOMPARE(saved("evil.exe. ."), folder + QStringLiteral("/evil.exe"));
 
 	for (const char* name : {"", ".", "..", "a/..", "a\\..", "Films/"})
 		QCOMPARE(saved(name), QString());
+}
+
+/* What a click in a message opens is what is only shown, whatever the message called it. */
+void TestTransfers::onlyWhatIsOnlyShownIsPassive()
+{
+	const auto passive = [this](const char* name) {
+		QFile file(scratch(QString::fromUtf8(name)));
+		if (!file.open(QIODevice::WriteOnly)) return false;
+		file.close();
+		return Qdc::FileActions::isPassive(file.fileName());
+	};
+
+	for (const char* name : {"a.png", "b.JPG", "c.mkv", "d.flac", "e.txt", "f.pdf"}) QVERIFY2(passive(name), name);
+	for (const char* name : {"a.desktop", "b.exe", "c.sh", "d", "e.svg", "f.html", "g.jpg.exe", "h.docm", "i.url"})
+		QVERIFY2(!passive(name), name);
+
+	QVERIFY(QFile::link(scratch(QStringLiteral("a.desktop")), scratch(QStringLiteral("link.png"))));
+	QVERIFY(!Qdc::FileActions::isPassive(scratch(QStringLiteral("link.png"))));
+	QVERIFY(!Qdc::FileActions::isPassive(m_dir.path()));
+	QVERIFY(!Qdc::FileActions::isPassive(scratch(QStringLiteral("gone.png"))));
+}
+
+/* A comma ends one item of the list a file manager is handed, and starts another. */
+void TestTransfers::aCommaInANameIsNotASecondFile()
+{
+	QCOMPARE(Qdc::FileActions::listedUri(QStringLiteral("/d/a,file:/etc/passwd b%.txt")),
+	         QStringLiteral("file:///d/a%2Cfile:/etc/passwd%20b%25.txt"));
 }
 
 QTEST_MAIN(TestTransfers)

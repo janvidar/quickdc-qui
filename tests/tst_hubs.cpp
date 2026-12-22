@@ -6,6 +6,7 @@
 #include <core/configbridge.h>
 #include <core/suppressed.h>
 #include <core/mediabridge.h>
+#include <gui/picture.h>
 #include <core/corethread.h>
 #include <core/favourites.h>
 #include <core/filelistbridge.h>
@@ -64,6 +65,7 @@
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QAbstractButton>
 #include <QSignalSpy>
@@ -212,6 +214,8 @@ private slots:
 	void aNicknameIsReducedInItsRowAndItsTooltip();
 	void aRemoteNameInOneOfOurSentencesIsReduced();
 	void aFileNameInAMessageBoxIsReduced();
+	void aLinkedFileThatIsHereIsOpenedOnlyWhereItIsOnlyShown();
+	void onlyAPictureIsReadAsOne();
 	void theFeedMeasuresTheSpeakerItDraws();
 
 private:
@@ -5713,6 +5717,138 @@ void TestHubs::aRemoteNameInOneOfOurSentencesIsReduced()
 	QVERIFY(!last.text.contains(RLO));
 }
 
+namespace {
+
+/* Stands in for the desktop: what would have been opened. */
+class Desktop final : public QObject {
+	Q_OBJECT
+
+public:
+	Desktop()
+	{
+		for (const char* scheme : {"file", "http", "https"})
+			QDesktopServices::setUrlHandler(QLatin1String(scheme), this, "open");
+	}
+
+	~Desktop() override
+	{
+		for (const char* scheme : {"file", "http", "https"})
+			QDesktopServices::unsetUrlHandler(QLatin1String(scheme));
+	}
+
+	QList<QUrl> opened;
+
+public slots:
+	void open(const QUrl& url) { opened.append(url); }
+};
+
+/* What the next message box says, answered with the button of that text, or closed. */
+class Answer final {
+public:
+	explicit Answer(const QString& button)
+	{
+		QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this, button] {
+			QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+			if (!box) return;
+
+			said.append(box->text());
+			for (QAbstractButton* one : box->buttons())
+			{
+				if (one->text().remove(QLatin1Char('&')) != button) continue;
+				one->click();
+				return;
+			}
+			box->reject();
+		});
+		m_timer.start(20);
+	}
+
+	QStringList said;
+
+private:
+	QTimer m_timer;
+};
+
+}
+
+void TestHubs::aLinkedFileThatIsHereIsOpenedOnlyWhereItIsOnlyShown()
+{
+	QTemporaryDir dir;
+	Desktop desktop;
+	Qdc::MediaBridge media(m_thread);
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::TransferBridge transfers(m_thread, this);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, &transfers, &config);
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.64:412")));
+
+	const auto linkTo = [&](const char* name) {
+		QFile file(dir.filePath(QString::fromUtf8(name)));
+		if (!file.open(QIODevice::WriteOnly)) return QUrl();
+		file.write(name);
+		file.close();
+
+		QSignalSpy attached(&media, &Qdc::MediaBridge::attached);
+		media.attach(file.fileName());
+		if (!attached.wait(10000)) return QUrl();
+
+		/* The message calls it whatever it likes. */
+		Qdc::RichText::Attachment link;
+		link.tth = attached.at(0).at(1).toString();
+		link.name = QStringLiteral("holiday.jpg");
+		link.size = 10;
+		return QUrl(Qdc::RichText::writeMagnet(link));
+	};
+
+	const QUrl program = linkTo("run-me.desktop");
+	const QUrl words = linkTo("words.txt");
+	QVERIFY(program.isValid() && words.isValid());
+
+	Answer no(QStringLiteral("No"));
+	emit hubs.currentPane()->linkActivated(program);
+	QVERIFY(desktop.opened.isEmpty());
+	QCOMPARE(no.said.size(), 1);
+	QVERIFY2(no.said.at(0).contains(QStringLiteral("run-me.desktop")), qPrintable(no.said.at(0)));
+
+	emit hubs.currentPane()->linkActivated(words);
+	QCOMPARE(desktop.opened, QList<QUrl>{QUrl::fromLocalFile(dir.filePath(QStringLiteral("words.txt")))});
+	QCOMPARE(no.said.size(), 1);
+}
+
+/* Qt offers a file to every reader it has, by what is in it: one that is a document is not to be among them. */
+void TestHubs::onlyAPictureIsReadAsOne()
+{
+	QTemporaryDir dir;
+	const auto kept = [&dir](const char* name, const QByteArray& bytes) {
+		QFile file(dir.filePath(QString::fromUtf8(name)));
+		if (file.open(QIODevice::WriteOnly)) file.write(bytes);
+		return file.fileName();
+	};
+
+	const QByteArray svg("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"9\" height=\"9\"></svg>");
+	const QByteArray xpm("/* XPM */\nstatic char* x[] = {\"1 1 1 1\", \"a c #000000\", \"a\"};\n");
+	for (const QString& path : {kept("a.svg", svg), kept("b.png", svg), kept("c.png", xpm), kept("d.png", QByteArray())})
+	{
+		QVERIFY2(Qdc::pictureFormat(path).isEmpty(), qPrintable(path));
+		QImageReader reader;
+		Qdc::readPicture(reader, path);
+		QVERIFY2(!reader.size().isValid() && reader.read().isNull(), qPrintable(path));
+	}
+
+	QImage drawn(3, 2, QImage::Format_RGB32);
+	drawn.fill(Qt::red);
+	for (const char* format : {"png", "jpeg", "bmp"})
+	{
+		/* Whatever it is called. */
+		const QString path = dir.filePath(QStringLiteral("picture.txt"));
+		QVERIFY(drawn.save(path, format));
+		QCOMPARE(Qdc::pictureFormat(path), QByteArray(format));
+		QImageReader reader;
+		Qdc::readPicture(reader, path);
+		QCOMPARE(reader.size(), QSize(3, 2));
+		QVERIFY(!reader.read().isNull());
+	}
+}
+
 void TestHubs::aFileNameInAMessageBoxIsReduced()
 {
 	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, nullptr);
@@ -5754,7 +5890,7 @@ void TestHubs::aFileNameInAMessageBoxIsReduced()
 	QTest::qWait(1000);
 
 	QVERIFY2(!said.isEmpty(), "no message box was on screen");
-	QVERIFY2(said.contains(MARKER), qPrintable(said));
+	QVERIFY2(said.contains(QStringLiteral("photo_gpj.exe")), qPrintable(said));
 	QVERIFY(!said.contains(RLO));
 }
 

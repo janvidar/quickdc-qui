@@ -34,6 +34,13 @@ namespace FileActions {
  */
 QString resolve(const QString& path);
 
+/**
+ * Whether a file of this name is one that is only looked at or listened to: what may be
+ * opened by a click in a message. A program is not, nor is a document that can hold one,
+ * nor anything the desktop would act on rather than show.
+ */
+bool isPassive(const QString& path);
+
 /** @return false if the file is gone, or nothing would open it. */
 bool open(const QString& path);
 
@@ -43,11 +50,13 @@ bool open(const QString& path);
  */
 bool reveal(const QString& path);
 
+/** The file as a URI for a list whose items a comma separates. */
+QString listedUri(const QString& path);
+
 bool exists(const QString& path);
 
 /**
- * Where a file somebody else named is saved: in 'folder', under the last part of the
- * name and nothing more. Every download of a remote name goes through here.
+ * Where a file somebody else named is saved: in 'folder', under safeFileName(). Every download of a remote name goes through here.
  * @return empty if the name leaves nothing to call a file.
  */
 QString downloadPath(const QString& folder, const QString& remoteName);

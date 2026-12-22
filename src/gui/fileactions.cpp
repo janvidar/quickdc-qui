@@ -4,10 +4,13 @@
 
 #include "fileactions.h"
 
+#include <core/filename.h>
+
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSet>
 #include <QUrl>
 
 QString Qdc::FileActions::resolve(const QString& path)
@@ -25,18 +28,36 @@ bool Qdc::FileActions::exists(const QString& path)
 
 QString Qdc::FileActions::downloadPath(const QString& folder, const QString& remoteName)
 {
-	/* Both separators everywhere, as the core does for a magnet's name. */
-	const qsizetype slash = qMax(remoteName.lastIndexOf(QLatin1Char('/')),
-	                             remoteName.lastIndexOf(QLatin1Char('\\')));
-	QString name = remoteName.mid(slash + 1);
+	const QString name = safeFileName(remoteName);
+	return name.isEmpty() ? QString() : folder + QLatin1Char('/') + name;
+}
 
-#ifdef Q_OS_WIN
-	/* Names a drive or an alternate stream there. */
-	name.replace(QLatin1Char(':'), QLatin1Char('_'));
-#endif
+bool Qdc::FileActions::isPassive(const QString& path)
+{
+	/* Not svg, html or an office document, which can carry script, nor a playlist, which names other files. */
+	static const QSet<QString> passive = {
+		QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
+		QStringLiteral("webp"), QStringLiteral("bmp"), QStringLiteral("tif"), QStringLiteral("tiff"),
+		QStringLiteral("heic"), QStringLiteral("avif"),
+		QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("ogg"), QStringLiteral("oga"),
+		QStringLiteral("opus"), QStringLiteral("wav"), QStringLiteral("m4a"), QStringLiteral("aac"),
+		QStringLiteral("mkv"), QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("avi"),
+		QStringLiteral("webm"), QStringLiteral("mov"), QStringLiteral("mpg"), QStringLiteral("mpeg"),
+		QStringLiteral("ogv"),
+		QStringLiteral("txt"), QStringLiteral("srt"), QStringLiteral("pdf"), QStringLiteral("epub")
+	};
 
-	if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String("..")) return QString();
-	return folder + QLatin1Char('/') + name;
+	/* Where it leads and not what it is called, or a link would be judged by the name it was given. */
+	const QFileInfo info(resolve(path));
+	const QString real = info.canonicalFilePath();
+	return info.isFile() && passive.contains(QFileInfo(real).suffix().toLower())
+		&& passive.contains(info.suffix().toLower());
+}
+
+QString Qdc::FileActions::listedUri(const QString& path)
+{
+	QString uri = QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
+	return uri.replace(QLatin1Char(','), QStringLiteral("%2C"));
 }
 
 bool Qdc::FileActions::open(const QString& path)
@@ -82,7 +103,7 @@ bool Qdc::FileActions::reveal(const QString& path)
 		QStringLiteral("/org/freedesktop/FileManager1"),
 		QStringLiteral("org.freedesktop.FileManager1.ShowItems"),
 		QStringLiteral("array:string:")
-			+ QUrl::fromLocalFile(info.absoluteFilePath()).toString(),
+			+ listedUri(info.absoluteFilePath()),
 		QStringLiteral("string:")
 	});
 

@@ -21,6 +21,8 @@ add_library(qdcbridge STATIC
     dropbridge.h
     favourites.cpp
     favourites.h
+    filename.cpp
+    filename.h
     filelistbridge.cpp
     filelistbridge.h
     shares.cpp

@@ -37,6 +37,8 @@ add_library(qdcgui STATIC
     favouritedelegate.h
     fileactions.cpp
     fileactions.h
+    picture.cpp
+    picture.h
     filelistview.cpp
     filelistview.h
     homeview.cpp

@@ -11,6 +11,7 @@
 #include "glyphs.h"
 #include "hubheader.h"
 #include "hubpane.h"
+#include "picture.h"
 #include "richtext.h"
 #include "theme.h"
 #include "usermenu.h"
@@ -1859,7 +1860,9 @@ Qdc::RichText::LocalMedia Qdc::HubsView::localMediaFor(const QString& tth) const
 	if (path.isEmpty()) return here;
 
 	/* The header only, so this stays cheap enough to ask while laying out a row. */
-	const QSize size = QImageReader(path).size();
+	QImageReader reader;
+	readPicture(reader, path);
+	const QSize size = reader.size();
 	if (!size.isValid()) return here;
 
 	here.path = path;
@@ -1930,11 +1933,11 @@ void Qdc::HubsView::offerDroppedFiles(QWidget* pane, const QStringList& paths)
 	for (const QString& path : paths)
 	{
 		/*
-		 * Shown if this machine can decode it, offered as a file otherwise. Asked of the
+		 * Shown if it is a kind of picture messages show, offered as a file otherwise. Asked of the
 		 * file rather than of its name, because an extension is a guess and the answer
 		 * decides whether the far end is told to draw something.
 		 */
-		const bool picture = !QImageReader::imageFormat(path).isEmpty();
+		const bool picture = !pictureFormat(path).isEmpty();
 
 		offerFile(QPointer<QWidget>(pane), path, picture);
 	}
@@ -2072,13 +2075,7 @@ void Qdc::HubsView::followLink(const QUrl& url)
 		 */
 		if (const QString here = localFileFor(file.tth); !here.isEmpty())
 		{
-			if (!FileActions::open(here))
-			{
-				QMessageBox::information(this, tr("Open"),
-					tr("'%1' is here but could not be opened.")
-						.arg(RichText::displayText(file.name)));
-			}
-
+			openLinkedFile(here);
 			return;
 		}
 
@@ -2110,6 +2107,25 @@ void Qdc::HubsView::followLink(const QUrl& url)
 	}
 
 	QDesktopServices::openUrl(url);
+}
+
+void Qdc::HubsView::openLinkedFile(const QString& path)
+{
+	/* By the name it has here throughout: the link's is whatever its sender wrote. */
+	const QString name = RichText::displayText(QFileInfo(path).fileName());
+
+	if (!FileActions::isPassive(path))
+	{
+		const auto answer = QMessageBox::question(this, tr("Open"),
+			tr("The link is to '%1', which is on this computer already. It is not a kind of file that is opened "
+			   "from a message, since opening it may do more than show it. Show it in its folder?").arg(name),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+		if (answer == QMessageBox::Yes) FileActions::reveal(path);
+		return;
+	}
+
+	if (!FileActions::open(path))
+		QMessageBox::information(this, tr("Open"), tr("'%1' is here but could not be opened.").arg(name));
 }
 
 void Qdc::HubsView::showPane(ChatPane* pane)
