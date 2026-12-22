@@ -35,6 +35,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -52,7 +55,7 @@ jobs:
       flag: ${{ steps.plan.outputs.flag }}
       channel: ${{ steps.plan.outputs.channel }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: plan
         env:
@@ -97,12 +100,12 @@ jobs:
     # older than Debian 13 in both, with its own GCC 13 for std::format.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -118,7 +121,7 @@ jobs:
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-egl1 xvfb
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-linux-openssl-x64-v1
@@ -194,7 +197,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/linux-x86_64"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: crash-capture-linux-x86_64
@@ -209,13 +212,13 @@ jobs:
           packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/quickdc-qui" "$build/quickdc-qui.debug"
           [ ! -f "$build/src/app/crashpad_handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$build/src/app/crashpad_handler"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: symbols-linux-x86_64
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64
           path: |
@@ -228,12 +231,12 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-15
     steps: &macos-steps
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -242,7 +245,7 @@ jobs:
         run: brew install ninja
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-macos-openssl-arm64-x64-13.3-v1
@@ -306,7 +309,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/macos-universal"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           overwrite: true
@@ -331,14 +334,14 @@ jobs:
             done
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           overwrite: true
           name: symbols-macos-universal
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           overwrite: true
           name: macos-universal
@@ -388,18 +391,18 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
 
       - name: Cache vcpkg packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-${{ runner.os }}-openssl-zlib-bzip2-v1
@@ -467,7 +470,7 @@ jobs:
           cat "$home/out"
           packaging/crash-check.sh "$home/out" "$RUNNER_TEMP/crash-capture/windows-x86_64"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: crash-capture-windows-x86_64
@@ -484,13 +487,13 @@ jobs:
           handler=$(find "$build" -name crashpad_handler.pdb | head -n 1)
           [ -z "$handler" ] || packaging/symbols.sh "$RUNNER_TEMP/symbols" "$handler"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: symbols-windows-x86_64
           path: ${{ runner.temp }}/symbols
           retention-days: 14
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x86_64
           path: |
@@ -498,63 +501,105 @@ jobs:
             dist/*.unsigned.json
           retention-days: 14
 
-  # To download.quickdc.org (docs/distribution.md, phase 4): the packages first,
-  # the feeds last and all at once, so no client is ever told of a package that is
-  # not there yet. A nightly's feeds are signed here with the nightly key; a
-  # release's are not - its packages and unsigned entries go up, and the feeds are
-  # signed offline with the stable key and uploaded by hand.
-  publish:
+  # GitHub's signed statement of which packages and entries this run made, from
+  # which commit. packaging/release-feeds.sh signs nothing without one, so that
+  # what the download server or its key could put there is not taken for CI's. A
+  # job of its own, since the builds run other people's actions and scripts and
+  # have no business with a token that can say this.
+  attest:
     needs: [plan, appimage, macos, macos_intel, windows]
     if: >-
       always() && needs.plan.outputs.build == 'true' && needs.plan.outputs.channel != ''
       && needs.appimage.result == 'success' && needs.windows.result == 'success'
       && (needs.macos.result == 'success' || needs.macos_intel.result == 'success')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{linux-x86_64,macos-universal,windows-x86_64}'
+          path: artifacts
+
+      - name: Collect
+        run: |
+          mkdir dist
+          for platform in linux-x86_64 macos-universal windows-x86_64; do
+            cp "artifacts/$platform"/* dist/
+          done
+          ls -l dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+  # To download.quickdc.org (docs/distribution.md, phase 4): the packages first,
+  # the feeds last and all at once, so no client is ever told of a package that is
+  # not there yet. A nightly's feeds are signed here with the nightly key; a
+  # release's are not - its packages and unsigned entries go up, and the feeds are
+  # signed offline with the stable key and uploaded by hand.
+  publish:
+    needs: [plan, attest]
+    if: always() && needs.attest.result == 'success'
+    runs-on: ubuntu-24.04
     environment: download
     env:
       CHANNEL: ${{ needs.plan.outputs.channel }}
     steps:
       # The core's tools (sign-feed.sh) are in the quickdc submodule.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
 
+      # Debian 13's OpenSSL signs ML-DSA-87, which Ubuntu's 3.0 cannot. Made before
+      # any seed is written down, and run below without a network.
+      - name: Signing tools
+        if: env.CHANNEL == 'nightly'
+        run: |
+          docker build -t feed-signer - <<'EOF'
+          FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+          RUN apt-get -qq update && apt-get -qq install -y openssl xxd gawk
+          EOF
+
       - name: Stage
         run: |
+          signing="$RUNNER_TEMP/signing"
+          (umask 077; mkdir -p "$signing")
           stage="$RUNNER_TEMP/stage/$CHANNEL"
           mkdir -p "$stage"
-          trap 'rm -f "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed" "$RUNNER_TEMP/signed.json"' EXIT
+          trap 'rm -rf "$signing"' EXIT
           if [ "$CHANNEL" = nightly ]; then
             [ -n "$SEED" ] || { echo "::error::NIGHTLY_SIGNING_SEED is not set in the download environment"; exit 1; }
             if ! grep -qE '\{"nightly", *"[0-9a-f]{64}", *""\}' quickdc/core/update/keys.cpp && [ -z "$MLDSA_SEED" ]; then
               echo "::error::the nightly channel has an ML-DSA-87 key, and NIGHTLY_MLDSA_SEED is not set in the download environment"; exit 1
             fi
-            (umask 077; printf '%s\n' "$SEED" > "$RUNNER_TEMP/seed")
+            (umask 077; printf '%s\n' "$SEED" > "$signing/seed")
           fi
           # ML-DSA-87 as well once there is a seed for it, and it has to be there once
-          # the channel has the key: builds with it refuse a feed without. Ubuntu's
-          # OpenSSL 3.0 cannot sign it, Debian 13's 3.5 can.
+          # the channel has the key: builds with it refuse a feed without.
           # Each feed is checked against the keys the core is built with before anything
           # is uploaded: a seed that does not match its key would be refused by every install.
           sign() {
-            quickdc/tools/sign-feed.sh "$1" "$RUNNER_TEMP/seed" > "$RUNNER_TEMP/signed.json"
-            quickdc/tools/verify-feed.sh "$RUNNER_TEMP/signed.json" "$CHANNEL" quickdc/core/update/keys.cpp >&2
-            cat "$RUNNER_TEMP/signed.json"
+            quickdc/tools/sign-feed.sh "$1" "$signing/seed" > "$signing/signed.json"
+            quickdc/tools/verify-feed.sh "$signing/signed.json" "$CHANNEL" quickdc/core/update/keys.cpp >&2
+            cat "$signing/signed.json"
           }
           if [ "$CHANNEL" = nightly ]; then
             if [ -n "$MLDSA_SEED" ]; then
-              (umask 077; printf '%s\n' "$MLDSA_SEED" > "$RUNNER_TEMP/mldsa.seed")
+              (umask 077; printf '%s\n' "$MLDSA_SEED" > "$signing/mldsa.seed")
               sign() {
-                docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /src debian:trixie \
-                  sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y openssl xxd gawk >/dev/null \
-                    && quickdc/tools/sign-feed.sh "$1" "$2" "$3" > "$4" \
-                    && quickdc/tools/verify-feed.sh "$4" "$5" quickdc/core/update/keys.cpp >&2 && cat "$4"' \
-                  sh "$1" "$RUNNER_TEMP/seed" "$RUNNER_TEMP/mldsa.seed" "$RUNNER_TEMP/signed.json" "$CHANNEL"
+                docker run --rm --network none -v "$PWD:/src:ro" -v "$signing:/signing" -w /src feed-signer \
+                  sh -c 'quickdc/tools/sign-feed.sh "$1" /signing/seed /signing/mldsa.seed > /signing/signed.json \
+                    && quickdc/tools/verify-feed.sh /signing/signed.json "$2" quickdc/core/update/keys.cpp >&2 \
+                    && cat /signing/signed.json' \
+                  sh "$1" "$CHANNEL"
               }
             fi
           fi
@@ -631,11 +676,11 @@ jobs:
       CHANNEL: ${{ needs.plan.outputs.channel }}
       FLAG: ${{ needs.plan.outputs.flag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: symbols-*
           path: symbols
@@ -688,22 +733,22 @@ jobs:
       STACKWALK_VERSION: v0.27.0
       STACKWALK_SHA256: 0020324c54cc359596e927ee907204f4c8d4da6718765536edcabaa1622122ad
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ vars.CRASHD_REPOSITORY }}
           path: crashd
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: crashd/go.mod
           cache: false
 
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -774,7 +819,7 @@ jobs:
           sed -n '/^    stack of /,$p' "$RUNNER_TEMP/report.txt" | sed -n '2,4p' | grep -q 'src/app/main.cpp' \
             || { echo "::error::the top of the stack is not in src/app/main.cpp"; exit 1; }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: crash-e2e
