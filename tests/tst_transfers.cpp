@@ -188,6 +188,7 @@ void TestTransfers::removingAnEntryCanKeepOrDeleteThePartialFile()
 
 	/* Kept by default: the entry goes, the bytes stay, and it can be requeued. */
 	m_transfers->enqueue(target, QStringLiteral("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"), 4096);
+	QCOMPARE(snapshot().size(), 1);
 	writePartial();
 	QVERIFY(QFile::exists(partial));
 
@@ -196,8 +197,18 @@ void TestTransfers::removingAnEntryCanKeepOrDeleteThePartialFile()
 	QVERIFY2(QFile::exists(partial),
 	         "removing an entry must not throw away what was downloaded");
 
+	/* Left there it keeps its name, whoever's it is, and the next download takes another. */
+	m_transfers->enqueue(target, QStringLiteral("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"), 4096);
+	const QString beside = scratch(QStringLiteral("partial (1).bin"));
+	QCOMPARE(snapshot().size(), 1);
+	QCOMPARE(snapshot().first().filename, beside);
+	m_transfers->removeFromQueue(beside);
+	QVERIFY(QFile::remove(partial));
+
 	/* Asked for explicitly, the partial file goes too. */
 	m_transfers->enqueue(target, QStringLiteral("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"), 4096);
+	QCOMPARE(snapshot().size(), 1);
+	writePartial();
 	m_transfers->removeFromQueue(target, true);
 
 	QVERIFY(snapshot().isEmpty());
