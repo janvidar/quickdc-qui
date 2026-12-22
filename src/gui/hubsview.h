@@ -106,13 +106,16 @@ public:
 
 	/**
 	 * Follow a link from outside the application: a hub address, opened as one
-	 * clicked in chat is, or a file's magnet, fetched once somebody agrees to it -
-	 * a page in a browser can send one without being asked.
+	 * clicked in chat is, or a file's magnet, fetched. A page in a browser can send
+	 * either without being asked, so a hub neither open nor a favourite is asked about
+	 * first, and so is a file.
+	 *
+	 * @param byHand somebody dropped it here themselves, which is asking for the hub.
 	 *
 	 * @return false for anything else, which is left alone: handing it to the
 	 *         desktop could hand it straight back here.
 	 */
-	bool openExternalLink(const QUrl& url);
+	bool openExternalLink(const QUrl& url, bool byHand = false);
 
 	/**
 	 * What asks whether to join a hub without TLS, in place of the dialog: for
@@ -389,6 +392,9 @@ private:
 
 	/** Open a file somebody linked to that is here, or ask, where opening it could do more than show it. */
 	void openLinkedFile(const QString& path);
+
+	/** Hand a web address to the browser, once somebody agrees to it where that would go around Tor. */
+	void openInBrowser(const QUrl& url);
 
 	/**
 	 * Ask for a file, offer it, and put it in the message that asked.

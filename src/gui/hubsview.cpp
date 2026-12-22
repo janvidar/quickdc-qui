@@ -44,6 +44,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QApplication>
+#include <QClipboard>
 #include <QCheckBox>
 #include <QPainter>
 #include <QPixmap>
@@ -2024,12 +2025,23 @@ void Qdc::HubsView::awaitOffer(const QPointer<QWidget>& pane, const QString& pat
 	});
 }
 
-bool Qdc::HubsView::openExternalLink(const QUrl& url)
+bool Qdc::HubsView::openExternalLink(const QUrl& url, bool byHand)
 {
 	if (!RichText::isLinkable(url)) return false;
 
 	if (RichText::isHubUrl(url))
 	{
+		const QString hub = HubBridge::normalisedUrl(url.toString());
+		const bool known = byHand || isOpen(hub) || (m_favourites && m_favourites->contains(hub));
+
+		/* One without encryption is asked about where it is opened, which says so too. */
+		if (!known && !HubBridge::travelsInTheClear(hub)
+		    && QMessageBox::question(this, tr("Connect to a hub"),
+			tr("Something outside QuickDC asks to connect to the hub at %1. The hub sees your address and "
+			   "what you share. Connect?").arg(RichText::displayText(hub)),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return true;
+
 		followLink(url);
 		return true;
 	}
@@ -2106,7 +2118,7 @@ void Qdc::HubsView::followLink(const QUrl& url)
 		return;
 	}
 
-	QDesktopServices::openUrl(url);
+	openInBrowser(url);
 }
 
 void Qdc::HubsView::openLinkedFile(const QString& path)
@@ -2126,6 +2138,28 @@ void Qdc::HubsView::openLinkedFile(const QString& path)
 
 	if (!FileActions::open(path))
 		QMessageBox::information(this, tr("Open"), tr("'%1' is here but could not be opened.").arg(name));
+}
+
+void Qdc::HubsView::openInBrowser(const QUrl& url)
+{
+	if (m_config && m_config->torMode())
+	{
+		QMessageBox box(QMessageBox::Warning, tr("Open a web page"),
+			tr("QuickDC uses Tor, but your web browser may not: opening %1 can show the site, and whoever "
+			   "sent the link, your address. Copy the link to open it in a browser that uses Tor.")
+				.arg(RichText::displayText(url.toString())),
+			QMessageBox::Cancel, this);
+		box.setTextFormat(Qt::PlainText);
+		QPushButton* copy = box.addButton(tr("Copy Link"), QMessageBox::AcceptRole);
+		QPushButton* open = box.addButton(tr("Open Anyway"), QMessageBox::DestructiveRole);
+		box.setDefaultButton(copy);
+		box.exec();
+
+		if (box.clickedButton() == copy) QApplication::clipboard()->setText(url.toString(QUrl::FullyEncoded));
+		if (box.clickedButton() != open) return;
+	}
+
+	QDesktopServices::openUrl(url);
 }
 
 void Qdc::HubsView::showPane(ChatPane* pane)

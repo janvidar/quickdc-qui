@@ -106,9 +106,7 @@ void Qdc::Diagnostics::startForTest()
 
 bool Qdc::Diagnostics::torMode() const
 {
-	/* The setting as well as the core's word, which may not have come yet at start. */
-	return m_config && (m_config->connectionMode().mode == NetworkMode::Tor
-		|| m_config->read(Settings::ConnectionMode) == QLatin1String("tor"));
+	return m_config && m_config->torMode();
 }
 
 bool Qdc::Diagnostics::waitsForTor() const

@@ -270,6 +270,12 @@ QuickDC::NetworkMode converted(Qdc::NetworkMode mode)
 
 }
 
+bool Qdc::ConfigBridge::torMode() const
+{
+	return connectionMode().mode == NetworkMode::Tor
+		|| read(Settings::ConnectionMode) == QLatin1String("tor");
+}
+
 Qdc::ConnectionMode Qdc::ConfigBridge::connectionMode() const
 {
 	ConnectionMode copied;

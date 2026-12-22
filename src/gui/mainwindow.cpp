@@ -289,13 +289,14 @@ void Qdc::MainWindow::restoreSession()
 
 	m_sessionRestored = true;
 	openLinks(std::exchange(m_pendingLinks, {}));
+	openLinks(std::exchange(m_pendingDropped, {}), true);
 }
 
-void Qdc::MainWindow::openLinks(const QStringList& links)
+void Qdc::MainWindow::openLinks(const QStringList& links, bool byHand)
 {
 	if (!m_sessionRestored)
 	{
-		m_pendingLinks += links;
+		(byHand ? m_pendingDropped : m_pendingLinks) += links;
 		return;
 	}
 
@@ -305,7 +306,7 @@ void Qdc::MainWindow::openLinks(const QStringList& links)
 	{
 		const QUrl url(link.trimmed(), QUrl::StrictMode);
 
-		if (!m_hubs->openExternalLink(url))
+		if (!m_hubs->openExternalLink(url, byHand))
 			refused.append(link);
 		else if (RichText::isHubUrl(url) && m_hubs->isOpen(url.toString()))
 			showView(m_views.indexOf(m_hubs));
@@ -643,7 +644,7 @@ void Qdc::MainWindow::dropEvent(QDropEvent* event)
 	if (m_setup || dropped.empty()) return;
 	event->acceptProposedAction();
 
-	openLinks(dropped.links);
+	openLinks(dropped.links, true);
 
 	if (!dropped.folders.isEmpty() && m_shares)
 	{

@@ -215,6 +215,8 @@ private slots:
 	void aRemoteNameInOneOfOurSentencesIsReduced();
 	void aFileNameInAMessageBoxIsReduced();
 	void aLinkedFileThatIsHereIsOpenedOnlyWhereItIsOnlyShown();
+	void aHubFromOutsideIsAskedAbout();
+	void aWebLinkInTorModeIsAskedAbout();
 	void onlyAPictureIsReadAsOne();
 	void theFeedMeasuresTheSpeakerItDraws();
 
@@ -5812,6 +5814,71 @@ void TestHubs::aLinkedFileThatIsHereIsOpenedOnlyWhereItIsOnlyShown()
 	emit hubs.currentPane()->linkActivated(words);
 	QCOMPARE(desktop.opened, QList<QUrl>{QUrl::fromLocalFile(dir.filePath(QStringLiteral("words.txt")))});
 	QCOMPARE(no.said.size(), 1);
+}
+
+void TestHubs::aHubFromOutsideIsAskedAbout()
+{
+	const QString hub = QStringLiteral("adcs://192.0.2.65:412");
+	Qdc::Favourites favourites(m_thread);
+	Qdc::HubsView hubs(m_thread, &favourites, m_filelists, nullptr, nullptr);
+
+	{
+		Answer no(QStringLiteral("No"));
+		QVERIFY(hubs.openExternalLink(QUrl(hub)));
+		QCOMPARE(no.said.size(), 1);
+		QVERIFY2(no.said.at(0).contains(QStringLiteral("192.0.2.65")), qPrintable(no.said.at(0)));
+		QVERIFY(!hubs.isOpen(hub));
+	}
+
+	Answer yes(QStringLiteral("Yes"));
+	QVERIFY(hubs.openExternalLink(QUrl(hub)));
+	QVERIFY(hubs.isOpen(hub));
+	QCOMPARE(yes.said.size(), 1);
+
+	/* Open already, and then a favourite: nothing to ask. */
+	QVERIFY(hubs.openExternalLink(QUrl(hub)));
+	hubs.closeHub(hub);
+	favourites.add(hub);
+	QTRY_VERIFY(favourites.contains(hub));
+	QVERIFY(hubs.openExternalLink(QUrl(hub)));
+	QVERIFY(hubs.isOpen(hub));
+	QCOMPARE(yes.said.size(), 1);
+
+	hubs.closeHub(hub);
+	favourites.remove(hub);
+	QTRY_VERIFY(!favourites.contains(hub));
+}
+
+void TestHubs::aWebLinkInTorModeIsAskedAbout()
+{
+	const QUrl page(QStringLiteral("https://example.org/a%20page"));
+	const QString network = QStringLiteral("Network");
+	const QString mode = QStringLiteral("Mode");
+
+	Desktop desktop;
+	Qdc::ConfigBridge config(m_thread);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.66:412")));
+
+	emit hubs.currentPane()->linkActivated(page);
+	QCOMPARE(desktop.opened.size(), 1);
+
+	const QString before = config.getString(Qdc::ConfigStore::Application, network, mode);
+	config.setString(Qdc::ConfigStore::Application, network, mode, QStringLiteral("tor"));
+	QTRY_VERIFY(config.torMode());
+
+	QStringList said;
+	for (const char* button : {"Cancel", "Copy Link", "Open Anyway"})
+	{
+		Answer answer(QString::fromLatin1(button));
+		emit hubs.currentPane()->linkActivated(page);
+		said += answer.said;
+		QCOMPARE(desktop.opened.size(), QLatin1String(button) == QLatin1String("Open Anyway") ? 2 : 1);
+	}
+	config.setString(Qdc::ConfigStore::Application, network, mode, before);
+
+	QCOMPARE(said.size(), 3);
+	QCOMPARE(QApplication::clipboard()->text(), page.toString(QUrl::FullyEncoded));
 }
 
 /* Qt offers a file to every reader it has, by what is in it: one that is a document is not to be among them. */

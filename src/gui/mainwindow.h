@@ -77,8 +77,10 @@ public:
 	 * Open hub addresses and files' magnets from outside: the command line, another
 	 * start of this program or the desktop. Kept until the setup is finished and
 	 * the last session is back, so they open after it and not in its place.
+	 *
+	 * @param byHand they were dropped on the window; see HubsView::openExternalLink().
 	 */
-	void openLinks(const QStringList& links);
+	void openLinks(const QStringList& links, bool byHand = false);
 
 	/**
 	 * Bring the window to the front, as a second start asks for.
@@ -268,6 +270,7 @@ private:
 
 	/** Links asked for before the session was back; see openLinks(). */
 	QStringList m_pendingLinks;
+	QStringList m_pendingDropped;
 	bool m_sessionRestored = false;
 
 	/** Kept so that hub replies can be routed to it; see the constructor. */

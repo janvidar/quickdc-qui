@@ -122,6 +122,9 @@ public:
 	/** The connection mode in force, as the core last said. */
 	ConnectionMode connectionMode() const;
 
+	/** Whether everything is to go through Tor: the setting's word as well as the core's, which comes late at start. */
+	bool torMode() const;
+
 	/**
 	 * Have the core put 'mode' in force and write the settings it decides;
 	 * 'useUpnp' and 'forceActive' count in advanced only. What it settles on
