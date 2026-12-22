@@ -107,6 +107,9 @@ endif()
 
 # For the server, and so with GNU find.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME release-feeds
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/release-feeds.sh ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    set_tests_properties(release-feeds PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME prune-symbols
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/prune-symbols.sh ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()
