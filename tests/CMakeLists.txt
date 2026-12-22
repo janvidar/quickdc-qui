@@ -10,7 +10,7 @@ add_executable(tst_bridge tst_bridge.cpp)
 # quickdc::quickdc as well as the bridge, and only here: this is the test of the
 # isolation layer, and part of that is checking that what the views work out for
 # themselves still matches what the core decided.
-target_link_libraries(tst_bridge PRIVATE qdcbridge quickdc::quickdc Qt6::Test)
+target_link_libraries(tst_bridge PRIVATE qdcbridge quickdc::quickdc Qt6::Network Qt6::Test)
 
 add_executable(tst_instance tst_instance.cpp)
 target_link_libraries(tst_instance PRIVATE qdcbridge Qt6::Network Qt6::Test)

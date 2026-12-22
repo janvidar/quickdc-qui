@@ -32,6 +32,8 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -110,21 +112,32 @@ const QString ENTRY_TTH =
 const QString AUTHOR_CID =
 	QStringLiteral("IPJJWEPPPLCA3PF2ZCRRYO4F2ZX2EV2JMW2KC3I");
 
-QuickDC::BoardEntry core_entry(const QString& tth, const QString& board, quint64 timestamp)
-{
-	QuickDC::BoardEntry entry;
-
-	entry.tth = tth.toStdString();
-	entry.size = 412;
-	entry.board = board.toStdString();
-	entry.cid = AUTHOR_CID.toStdString();
-	entry.thread = tth.toStdString();
-	entry.timestamp = timestamp;
-
-	return entry;
 }
 
-}
+/* As much of a hub as it takes to join one with a board, and be sent what is on it once followed. */
+class BoardHub final : public QTcpServer {
+public:
+	QByteArray entries;
+
+protected:
+	void incomingConnection(qintptr handle) override
+	{
+		QTcpSocket* peer = new QTcpSocket(this);
+		peer->setSocketDescriptor(handle);
+		connect(peer, &QTcpSocket::readyRead, this, [this, peer] {
+			while (peer->canReadLine())
+			{
+				const QByteArray line = peer->readLine();
+				if (line.startsWith("HSUP"))
+					peer->write("ISUP ADBASE ADTIGR ADBBS0\nISID AAAB\nIINF CT32 NIBoards\n");
+				else if (line.startsWith("BINF"))
+					peer->write(line + "IBBD BDgeneral PE15 MS262144 TS1786439663 OT0 NP2\n");
+				else if (line.startsWith("HBBL"))
+					peer->write(entries);
+			}
+		});
+	}
+};
 
 QString TestBridge::path(const QString& name) const
 {
@@ -748,7 +761,9 @@ void TestBridge::theCoreKnowsAHubByTheNameTheViewsFileItUnder()
  */
 void TestBridge::entriesAHubSendsReachTheViewReadWhereTheyWereRead()
 {
-	const QString address = QStringLiteral("adc://192.0.2.60:412");
+	BoardHub server;
+	QVERIFY(server.listen(QHostAddress::LocalHost));
+	const QString address = QStringLiteral("adc://127.0.0.1:%1").arg(server.serverPort());
 	const QString key = Qdc::BoardBridge::hubKey(address);
 	const QString board = QStringLiteral("general");
 	const QString first = QStringLiteral("L6LKZG4CUXDSCJQHBLL5GFG6FWAPSLKK2S3VIFA");
@@ -759,13 +774,12 @@ void TestBridge::entriesAHubSendsReachTheViewReadWhereTheyWereRead()
 		Qdc::BoardBridge posts(m_thread);
 		QSignalSpy stored(&posts, &Qdc::BoardBridge::entriesStored);
 
-		QuickDC::HubListener* listener = listenerFor(hub);
-		QVERIFY(listener);
-
-		QVERIFY(Qdc::Testing::runOnCore(m_thread, [&] {
-			listener->EventBoardEntry(core_entry(first, board, 1786439662));
-			listener->EventBoardEntry(core_entry(second, board, 1786439663));
-		}));
+		const auto entry = [&](const QString& tth, const char* timestamp) {
+			return "IBBL TR" + tth.toLatin1() + " SI412 BDgeneral ID" + AUTHOR_CID.toLatin1() + " NIalice TH"
+				+ tth.toLatin1() + " SJHello TS" + timestamp + '\n';
+		};
+		server.entries = entry(first, "1786439662") + entry(second, "1786439663");
+		hub.connectToHub();
 
 		/* In one batch, as a replay is: a board is not laid out once per entry. */
 		QTRY_COMPARE(stored.count(), 1);
