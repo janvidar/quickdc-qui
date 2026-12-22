@@ -1110,8 +1110,13 @@ void TestTransfers::onlyWhatIsOnlyShownIsPassive()
 	for (const char* name : {"a.desktop", "b.exe", "c.sh", "d", "e.svg", "f.html", "g.jpg.exe", "h.docm", "i.url"})
 		QVERIFY2(!passive(name), name);
 
-	QVERIFY(QFile::link(scratch(QStringLiteral("a.desktop")), scratch(QStringLiteral("link.png"))));
-	QVERIFY(!Qdc::FileActions::isPassive(scratch(QStringLiteral("link.png"))));
+#ifdef Q_OS_WIN
+	const QString link = scratch(QStringLiteral("link.png.lnk")); // only a link under that name
+#else
+	const QString link = scratch(QStringLiteral("link.png"));
+#endif
+	QVERIFY(QFile::link(scratch(QStringLiteral("a.desktop")), link));
+	QVERIFY(!Qdc::FileActions::isPassive(link));
 	QVERIFY(!Qdc::FileActions::isPassive(m_dir.path()));
 	QVERIFY(!Qdc::FileActions::isPassive(scratch(QStringLiteral("gone.png"))));
 }
