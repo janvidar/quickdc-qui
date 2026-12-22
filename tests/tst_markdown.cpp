@@ -35,6 +35,8 @@ private slots:
 	void rawHtmlIsTextRatherThanMarkup();
 	void tablesAndStrikethroughAreUnderstood();
 	void aDocumentIsNeverRejected();
+	void aListNumberIsNineDigitsAtMost();
+	void aTableHasOnlySoManyCells();
 
 private:
 	struct Example {
@@ -237,6 +239,22 @@ void TestMarkdown::tablesAndStrikethroughAreUnderstood()
 	QVERIFY2(struck.contains(QStringLiteral("<del>kept</del>")), qUtf8Printable(struck));
 }
 
+static int depthOf(const Qdc::Markdown::Node& node)
+{
+	/* Not by calling itself, so that a tree too deep is counted rather than fatal. */
+	int depth = 0;
+	QList<const Qdc::Markdown::Node*> level = {&node};
+	while (!level.isEmpty())
+	{
+		++depth;
+		QList<const Qdc::Markdown::Node*> below;
+		for (const Qdc::Markdown::Node* one : level)
+			for (const Qdc::Markdown::Node& child : one->children) below.append(&child);
+		level = below;
+	}
+	return depth;
+}
+
 void TestMarkdown::aDocumentIsNeverRejected()
 {
 	/*
@@ -270,7 +288,62 @@ void TestMarkdown::aDocumentIsNeverRejected()
 		Q_UNUSED(html);
 	}
 
-	QVERIFY(true);
+	/*
+	 * And as deep as a message or a post can hold, each level of which was once a call
+	 * in everything that walks the tree. The words are kept, whatever becomes of the marks.
+	 */
+	const int deep = 20000;
+	for (const QString& one : {
+		QStringLiteral("> ").repeated(deep) + QStringLiteral("deep"),
+		QStringLiteral("- ").repeated(deep) + QStringLiteral("deep"),
+		QStringLiteral("*a ").repeated(deep) + QStringLiteral("deep") + QStringLiteral(" a*").repeated(deep),
+		QStringLiteral("![").repeated(2000) + QStringLiteral("deep") + QStringLiteral("](x)").repeated(2000)})
+	{
+		const Qdc::Markdown::Node tree = Qdc::Markdown::parse(one);
+		QVERIFY2(depthOf(tree) < 200, qPrintable(one.left(4)));
+		QVERIFY2(Qdc::Markdown::toCanonicalHtml(tree).contains(QStringLiteral("deep")), qPrintable(one.left(4)));
+	}
+
+	/* What anybody would write is well within it. */
+	const QString quoted = Qdc::Markdown::toCanonicalHtml(
+		Qdc::Markdown::parse(QStringLiteral("> ").repeated(30) + QStringLiteral("*x*")));
+	QCOMPARE(quoted.count(QStringLiteral("<blockquote>")), 30);
+	QVERIFY(quoted.contains(QStringLiteral("<em>x</em>")));
+}
+
+void TestMarkdown::aListNumberIsNineDigitsAtMost()
+{
+	const auto html = [](const QString& text) { return Qdc::Markdown::toCanonicalHtml(Qdc::Markdown::parse(text)); };
+
+	QVERIFY(html(QStringLiteral("777777777. a")).contains(QStringLiteral("<ol start=\"777777777\">")));
+	for (const QString& one : {QStringLiteral("7777777777. a"), QStringLiteral("99999999999999999999. a"),
+	                           QString::fromUtf8("\xD9\xA1. a")})
+		QVERIFY2(!html(one).contains(QStringLiteral("<ol")), qPrintable(one));
+}
+
+/* A row holding one pipe is as wide as its table, so a few bytes a row is hundreds of cells. */
+void TestMarkdown::aTableHasOnlySoManyCells()
+{
+	const auto cells = [](const QString& text) {
+		const QString html = Qdc::Markdown::toCanonicalHtml(Qdc::Markdown::parse(text));
+		return html.count(QStringLiteral("<td")) + html.count(QStringLiteral("<th>")) + html.count(QStringLiteral("<th "));
+	};
+	const auto table = [](int columns, int rows, const QString& row) {
+		return QStringLiteral("|a").repeated(columns) + QStringLiteral("|\n")
+			+ QStringLiteral("|-").repeated(columns) + QStringLiteral("|\n") + (row + QLatin1Char('\n')).repeated(rows);
+	};
+
+	QCOMPARE(cells(table(10, 200, QStringLiteral("|b"))), 2010);
+
+	const QString wide = table(1300, 3000, QStringLiteral("|b"));
+	QVERIFY2(cells(wide) > 0 && cells(wide) <= 4000, qPrintable(QString::number(cells(wide))));
+
+	/* Between them, and not each. */
+	const QString many = (table(40, 50, QStringLiteral("|b")) + QLatin1Char('\n')).repeated(40);
+	QVERIFY2(cells(many) > 0 && cells(many) <= 4000, qPrintable(QString::number(cells(many))));
+
+	/* What did not fit is still there to read. */
+	QVERIFY(Qdc::Markdown::toCanonicalHtml(Qdc::Markdown::parse(wide + QStringLiteral("|the last"))).contains(QStringLiteral("the last")));
 }
 
 QTEST_MAIN(TestMarkdown)

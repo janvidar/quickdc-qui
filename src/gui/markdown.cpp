@@ -245,6 +245,19 @@ QString normalise_label(const QString& label)
  * Not a Node: the parser holds pointers into this tree for the whole of a document and a
  * QList of values would move under them. The tree is converted once, at the end.
  */
+/**
+ * How deep quotes and lists may go, and, in a paragraph, emphasis and links. Everything
+ * that walks the tree calls itself once a level, and what is parsed is a stranger's.
+ */
+constexpr int MAX_NESTING = 64;
+
+/**
+ * How many cells the tables of one document may have between them, with those a short
+ * row is filled up with: "|" on a line of its own is a row as wide as the table. What
+ * is past it is text.
+ */
+constexpr qsizetype MAX_TABLE_CELLS = 4000;
+
 struct Block {
 	Kind kind = Kind::Document;
 
@@ -392,6 +405,9 @@ private:
 	 * hashes were counted.
 	 */
 	Block* justOpened = nullptr;
+
+	/** Cells in the document's tables so far; see MAX_TABLE_CELLS. */
+	qsizetype tableCells = 0;
 
 	std::unique_ptr<Block> document;
 	Block* tip = nullptr;
@@ -659,6 +675,12 @@ bool BlockParser::tryBlockQuote()
 	return true;
 }
 
+/* QChar::isDigit() takes every script's, whose values are not one after "0". */
+bool isAsciiDigit(QChar c)
+{
+	return c >= QLatin1Char('0') && c <= QLatin1Char('9');
+}
+
 bool BlockParser::tryListItem()
 {
 	/* Four columns of indent is code, so a marker out there is not a marker at all. */
@@ -677,19 +699,20 @@ bool BlockParser::tryListItem()
 		marker = c;
 		++i;
 	}
-	else if (c.isDigit())
+	else if (isAsciiDigit(c))
 	{
 		int digits = 0;
 		int value = 0;
 
-		while (i < line.size() && line.at(i).isDigit() && digits < 10)
+		while (i < line.size() && isAsciiDigit(line.at(i)) && digits < 9)
 		{
 			value = value * 10 + (line.at(i).unicode() - u'0');
 			++i;
 			++digits;
 		}
 
-		if (digits > 9 || i >= line.size()) return false;
+		/* A tenth digit is no marker, and is what would not fit. */
+		if (i >= line.size()) return false;
 
 		const QChar after = line.at(i);
 		if (after != QLatin1Char('.') && after != QLatin1Char(')')) return false;
@@ -894,6 +917,9 @@ bool BlockParser::tryTable()
 
 	/* A single column needs a pipe somewhere, or "-" under a word is a setext heading. */
 	if (aligns.size() == 1 && !line.contains(QLatin1Char('|'))) return false;
+
+	if (tableCells + aligns.size() > MAX_TABLE_CELLS) return false;
+	tableCells += aligns.size();
 
 	container->kind = Kind::Table;
 	container->aligns = aligns;
@@ -1323,6 +1349,9 @@ BlockParser::Continues BlockParser::continueBlock(Block* block)
 			if (blank || !line.mid(nextNonspace).contains(QLatin1Char('|')))
 				return Continues::No;
 
+			if (tableCells + block->aligns.size() > MAX_TABLE_CELLS) return Continues::No;
+			tableCells += block->aligns.size();
+
 			advanceOffset(indent, false);
 			return Continues::Yes;
 		}
@@ -1400,8 +1429,12 @@ void BlockParser::incorporateLine(const QString& raw)
 	{
 		findNextNonspace();
 
-		if (tryBlockQuote() || tryAtxHeading() || tryCodeFence() || trySetextHeading()
-		    || tryThematicBreak() || tryTable() || tryListItem() || tryIndentedCode())
+		int depth = 0;
+		for (const Block* at = container; at->parent; at = at->parent) ++depth;
+		const bool room = depth < MAX_NESTING;
+
+		if ((room && tryBlockQuote()) || tryAtxHeading() || tryCodeFence() || trySetextHeading()
+		    || tryThematicBreak() || tryTable() || (room && tryListItem()) || tryIndentedCode())
 		{
 			container = tip;
 			matchedLeaf = container->kind != Kind::Paragraph
@@ -1578,7 +1611,7 @@ private:
 	bool readDestinationAndTitle(int* at, QString* destination, QString* title);
 	QString readLabel(int* at);
 
-	QList<Node> convert(Inl* first);
+	QList<Node> convert(Inl* first, int depth = 0);
 
 	QString m_text;
 	int m_pos = 0;
@@ -2335,7 +2368,27 @@ bool InlineParser::handleCloseBracket()
 	return true;
 }
 
-QList<Node> InlineParser::convert(Inl* first)
+/** The words under 'top' and none of what was done to them, without a call per level. */
+QString text_under(const Inl* top)
+{
+	QString out;
+	const Inl* at = top->firstChild;
+	while (at)
+	{
+		out += at->kind == Kind::SoftBreak || at->kind == Kind::HardBreak ? QStringLiteral(" ") : at->text;
+		if (at->firstChild)
+		{
+			at = at->firstChild;
+			continue;
+		}
+		while (at != top && !at->next) at = at->parent;
+		if (at == top) break;
+		at = at->next;
+	}
+	return out;
+}
+
+QList<Node> InlineParser::convert(Inl* first, int depth)
 {
 	QList<Node> out;
 
@@ -2346,7 +2399,13 @@ QList<Node> InlineParser::convert(Inl* first)
 		node.literal = at->text;
 		node.destination = at->destination;
 		node.title = at->title;
-		node.children = convert(at->firstChild);
+		if (at->firstChild && depth >= MAX_NESTING)
+		{
+			node = Node();
+			node.kind = Kind::Text;
+			node.literal = text_under(at);
+		}
+		else node.children = convert(at->firstChild, depth + 1);
 
 		/* Runs that ended up beside each other read as one piece of text. */
 		if (node.kind == Kind::Text && !out.isEmpty() && out.last().kind == Kind::Text)
