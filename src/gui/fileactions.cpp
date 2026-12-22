@@ -23,6 +23,22 @@ bool Qdc::FileActions::exists(const QString& path)
 	return !path.isEmpty() && QFileInfo::exists(resolve(path));
 }
 
+QString Qdc::FileActions::downloadPath(const QString& folder, const QString& remoteName)
+{
+	/* Both separators everywhere, as the core does for a magnet's name. */
+	const qsizetype slash = qMax(remoteName.lastIndexOf(QLatin1Char('/')),
+	                             remoteName.lastIndexOf(QLatin1Char('\\')));
+	QString name = remoteName.mid(slash + 1);
+
+#ifdef Q_OS_WIN
+	/* Names a drive or an alternate stream there. */
+	name.replace(QLatin1Char(':'), QLatin1Char('_'));
+#endif
+
+	if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String("..")) return QString();
+	return folder + QLatin1Char('/') + name;
+}
+
 bool Qdc::FileActions::open(const QString& path)
 {
 	if (!exists(path)) return false;

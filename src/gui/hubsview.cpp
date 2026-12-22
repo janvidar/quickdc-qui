@@ -1262,8 +1262,8 @@ Qdc::DmPane* Qdc::HubsView::openDm(Entry& entry, const UserInfo& user)
 		 * Into the configured download directory under its own name. The core
 		 * resolves a leading "~" itself, so the default may stay in that form.
 		 */
-		const QString target = downloadDirectory() + QLatin1Char('/') + name;
-		m_transfers->enqueue(target, tth, size);
+		const QString target = FileActions::downloadPath(downloadDirectory(), name);
+		if (!target.isEmpty()) m_transfers->enqueue(target, tth, size);
 	});
 
 	QTreeWidgetItem* item = new QTreeWidgetItem(entry.item);

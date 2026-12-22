@@ -4,6 +4,7 @@
 
 #include "searchview.h"
 
+#include "fileactions.h"
 #include "glyphs.h"
 #include "richtext.h"
 #include "searchmodel.h"
@@ -18,7 +19,6 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QFileDialog>
-#include <QFileInfo>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -532,12 +532,10 @@ void Qdc::SearchView::download(const SearchHit& hit, bool chooseFolder)
 {
 	if (!m_transfers || hit.name.isEmpty()) return;
 
-	/* The name out of the peer's path; their folders are not ours to reproduce. */
-	const QString name = QFileInfo(hit.name).fileName();
-
 	if (!chooseFolder)
 	{
-		m_transfers->enqueue(downloadDirectory() + QLatin1Char('/') + name, hit);
+		const QString target = FileActions::downloadPath(downloadDirectory(), hit.name);
+		if (!target.isEmpty()) m_transfers->enqueue(target, hit);
 		return;
 	}
 
@@ -545,14 +543,15 @@ void Qdc::SearchView::download(const SearchHit& hit, bool chooseFolder)
 	 * A turn later, as elsewhere: the chooser is modal and opening it from inside
 	 * the menu's own event leaves the menu on screen behind it.
 	 */
-	QTimer::singleShot(0, this, [this, hit, name] {
+	QTimer::singleShot(0, this, [this, hit] {
 		const QString folder = QFileDialog::getExistingDirectory(this,
 			tr("Download to"), downloadDirectory(),
 			QFileDialog::ShowDirsOnly | QFileDialog::DontUseNativeDialog);
 
 		if (folder.isEmpty()) return;
 
-		m_transfers->enqueue(folder + QLatin1Char('/') + name, hit);
+		const QString target = FileActions::downloadPath(folder, hit.name);
+		if (!target.isEmpty()) m_transfers->enqueue(target, hit);
 	});
 }
 

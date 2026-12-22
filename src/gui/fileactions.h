@@ -45,6 +45,13 @@ bool reveal(const QString& path);
 
 bool exists(const QString& path);
 
+/**
+ * Where a file somebody else named is saved: in 'folder', under the last part of the
+ * name and nothing more. Every download of a remote name goes through here.
+ * @return empty if the name leaves nothing to call a file.
+ */
+QString downloadPath(const QString& folder, const QString& remoteName);
+
 }
 
 }

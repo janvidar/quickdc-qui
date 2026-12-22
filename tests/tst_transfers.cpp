@@ -62,6 +62,7 @@ private slots:
 	void viewShowsQueueContents();
 	void theBadgeCountsFilesAndNotChunks();
 	void aRecordedNameReachesTheFileItNames();
+	void aRemoteNameStaysInTheFolder();
 
 private:
 	/** Ask the bridge for fresh figures and wait for them; see the comment there. */
@@ -1058,6 +1059,25 @@ void TestTransfers::aRecordedNameReachesTheFileItNames()
 
 	QVERIFY(Qdc::FileActions::exists(made));
 	QVERIFY(!Qdc::FileActions::exists(QStringLiteral("~/.quickdc/nothing-here.bin")));
+}
+
+/* The name is somebody else's, and the folder it is saved in is not theirs to choose. */
+void TestTransfers::aRemoteNameStaysInTheFolder()
+{
+	const QString folder = QStringLiteral("/home/me/downloads");
+	const auto saved = [&](const char* name) {
+		return Qdc::FileActions::downloadPath(folder, QString::fromUtf8(name));
+	};
+
+	QCOMPARE(saved("film.mkv"), folder + QStringLiteral("/film.mkv"));
+	QCOMPARE(saved("Films/film.mkv"), folder + QStringLiteral("/film.mkv"));
+	QCOMPARE(saved("../../.config/autostart/x.desktop"), folder + QStringLiteral("/x.desktop"));
+	QCOMPARE(saved("..\\..\\x.exe"), folder + QStringLiteral("/x.exe"));
+	QCOMPARE(saved("/etc/passwd"), folder + QStringLiteral("/passwd"));
+	QCOMPARE(saved("..a"), folder + QStringLiteral("/..a"));
+
+	for (const char* name : {"", ".", "..", "a/..", "a\\..", "Films/"})
+		QCOMPARE(saved(name), QString());
 }
 
 QTEST_MAIN(TestTransfers)
