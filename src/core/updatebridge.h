@@ -9,6 +9,8 @@
 #include <QObject>
 #include <QString>
 
+#include <string>
+
 namespace QuickDC::Api { struct Event; }
 
 namespace Qdc {
@@ -59,7 +61,8 @@ public:
 signals:
 	void stateChanged(Qdc::UpdateBridge::State state);
 	void ready(const QString& version);
-	void failed(const QString& reason);
+	/** @param code which kind of failure, in one word: what may be told to others, where the reason may name paths. */
+	void failed(const QString& reason, const QString& code);
 
 private:
 	void enter(State state, const QString& detail);
@@ -69,6 +72,8 @@ private:
 	QString m_detail;
 	QString m_version;
 	QString m_package;
+	quint64 m_size = 0;
+	std::string m_sha256;
 	bool m_relaunch = false;
 };
 

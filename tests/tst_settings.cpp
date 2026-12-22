@@ -1675,6 +1675,13 @@ void TestSettings::updatesCanBeCheckedForAndSayWhereTheyStand()
 	QVERIFY2(state->text().startsWith(QStringLiteral("Could not check")), qPrintable(state->text()));
 	QVERIFY(check->isEnabled());
 
+	/* The reason is for whoever is sitting here; what a report may carry is the kind alone. */
+	QSignalSpy failed(&updates, &Qdc::UpdateBridge::failed);
+	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateFailed{
+		QuickDC::Api::Events::UpdateFailed::Why::Storage, "could not be written to /home/me/.quickdc/updates"}));
+	QCOMPARE(failed.size(), 1);
+	QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Storage"));
+
 	updates.onCoreEvent(QuickDC::Api::Event(QuickDC::Api::Events::UpdateCurrent{"1.0.0", "1.0.0"}));
 	QCOMPARE(state->text(), QStringLiteral("Up to date."));
 

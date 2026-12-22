@@ -320,8 +320,8 @@ int main(int argc, char** argv)
 	Qdc::ConfigBridge diagnosticsConfig(&core);
 	Qdc::Diagnostics diagnostics(&diagnosticsConfig, QStringLiteral(QUICKDC_QUI_VERSION_STRING),
 		QStringLiteral(QUICKDC_QUI_CHANNEL));
-	QObject::connect(&updates, &Qdc::UpdateBridge::failed, &diagnostics, [&diagnostics](const QString& why) {
-		diagnostics.report(QStringLiteral("An update failed: ") + why);
+	QObject::connect(&updates, &Qdc::UpdateBridge::failed, &diagnostics, [&diagnostics](const QString&, const QString& code) {
+		diagnostics.report(QStringLiteral("An update failed: ") + code);
 	});
 
 	/* To see a report through from the crash to the server. */
