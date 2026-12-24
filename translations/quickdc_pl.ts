@@ -3484,6 +3484,18 @@ Wszystkie huby, na których jesteś zalogowany, są pytane jednocześnie, a odpo
         <source>What other users see this folder as:</source>
         <translation>Nazwa tego folderu widoczna dla innych użytkowników:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Pokazuj innym, kiedy piszę</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Pisanie</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>Na czacie huba widzą to wszyscy obecni. W prywatnej rozmowie tylko rozmówca.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3830,6 +3842,21 @@ The files are not touched.</source>
         <translation>Zapomnieć wszystkie ukończone pobrania?
 
 Pliki pozostają nietknięte.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 pisze…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 i %2 piszą…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Kilka osób pisze…</translation>
     </message>
 </context>
 <context>

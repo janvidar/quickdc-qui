@@ -146,6 +146,9 @@ yourself:
 
 - the hubs you join see your IP address, nickname, description, share size and
   client version, and what you say and search for there;
+- while you write in a hub's chat or a private conversation, the others in it can
+  see that you are typing, though not what, if their client shows it. The hub passes
+  this on. You can turn it off in Settings;
 - other users can see your nickname, share size and the files you share, and the
   ones you exchange files with see your IP address.
 

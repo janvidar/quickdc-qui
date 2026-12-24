@@ -89,6 +89,7 @@ signals:
 
 protected:
 	void sendMessage(const QString& message, bool richText) override;
+	QString typingTo() const override;
 	void showUserMenu(const UserInfo& user, const QPoint& globalPos) override;
 
 private:
@@ -313,6 +314,7 @@ signals:
 
 protected:
 	void sendMessage(const QString& message, bool richText) override;
+	QString typingTo() const override;
 	void showUserMenu(const UserInfo& user, const QPoint& globalPos) override;
 
 private:

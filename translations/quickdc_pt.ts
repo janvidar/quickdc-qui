@@ -3460,6 +3460,18 @@ Todos os hubs em que tem sessão iniciada são consultados ao mesmo tempo, e as 
         <source>What other users see this folder as:</source>
         <translation>O nome que os outros utilizadores veem para esta pasta:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Mostrar aos outros quando estou a escrever</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Escrita</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>No chat de um hub, todos os presentes podem vê-lo. Numa conversa privada, apenas a outra pessoa.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3802,6 +3814,21 @@ The files are not touched.</source>
         <translation>Esquecer todas as transferências concluídas?
 
 Os ficheiros não são tocados.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 está a escrever…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 e %2 estão a escrever…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Várias pessoas estão a escrever…</translation>
     </message>
 </context>
 <context>

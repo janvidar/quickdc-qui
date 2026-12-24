@@ -27,6 +27,8 @@ class ConnectionBar;
 class HubBridge;
 class HubHeader;
 class SuppressedUsers;
+class TypingLine;
+class TypingSender;
 
 /**
  * What a hub conversation and a private one have in common: a header, a feed of
@@ -102,6 +104,15 @@ public:
 	 */
 	void reportRefusal();
 
+	/** Somebody else in this conversation started or stopped typing. */
+	void setTyping(const UserInfo& user, ChatState state);
+
+	/** Whether the others here may be told of typing, asked each time; see TypingSender. */
+	void setTypingShared(std::function<bool()> shared);
+
+	/** Closing for good, with the hub still there to be told; see TypingSender::leave(). */
+	void leaveTyping();
+
 signals:
 	void unreadChanged(int count);
 
@@ -143,6 +154,9 @@ protected:
 	 *                 the far end shows the markers.
 	 */
 	virtual void sendMessage(const QString& message, bool richText) = 0;
+
+	/** Who to tell what is being done here, as HubBridge::sendChatState() takes it. */
+	virtual QString typingTo() const = 0;
 
 	/**
 	 * Somebody's name in the feed was right-clicked; see ChatFeed.
@@ -189,6 +203,8 @@ private:
 	ChatModel* m_model;
 	ChatFeed* m_feed;
 	Composer* m_composer;
+	TypingLine* m_typing;
+	TypingSender* m_typingSender;
 
 	/** The Messages page: the conversation, and room for a sidebar. */
 	QSplitter* m_messages;

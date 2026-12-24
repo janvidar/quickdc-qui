@@ -1197,6 +1197,13 @@ QWidget* Qdc::SettingsView::buildChat()
 	pictures->body()->addWidget(preview);
 	pictures->body()->addWidget(fields);
 
+	QCheckBox* typing = new QCheckBox(tr("Tell others when I am typing"), page);
+	typing->setObjectName(QStringLiteral("chatTyping"));
+
+	SettingsSection* writing = new SettingsSection(tr("Typing"), page,
+		tr("In a hub's chat, everyone there can see it. In a private conversation, only who it is with."));
+	writing->body()->addWidget(typing);
+
 	QCheckBox* prefetch = new QCheckBox(tr("Fetch the rest of a thread when I open a post"), page);
 	QCheckBox* serve = new QCheckBox(tr("Offer posts I have read to others"), page);
 	QSpinBox* keepPosts = makeNumber(page, 0, 3650, tr(" days"));
@@ -1215,8 +1222,10 @@ QWidget* Qdc::SettingsView::buildChat()
 
 	QVBoxLayout* column = stack(page);
 	column->addWidget(pictures);
+	column->addWidget(writing);
 	column->addWidget(reading);
 
+	bind(typing, S::ShareTyping);
 	bind(fetch, S::ChatMediaFetch);
 	bind(limit, S::ChatMediaLimit, MIB);
 	bind(keep, S::ChatMediaKeepDays);

@@ -3460,6 +3460,18 @@ Alle huber du er logget inn på, spørres samtidig, og svarene kommer etter hver
         <source>What other users see this folder as:</source>
         <translation>Hva andre brukere ser denne mappen som:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Vis andre når jeg skriver</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Skriving</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>I en hubs chat kan alle der se det. I en privat samtale, bare den du snakker med.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3802,6 +3814,21 @@ The files are not touched.</source>
         <translation>Glemme alle fullførte nedlastinger?
 
 Filene blir ikke rørt.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 skriver…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 og %2 skriver…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Flere skriver…</translation>
     </message>
 </context>
 <context>

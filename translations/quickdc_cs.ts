@@ -3484,6 +3484,18 @@ Všechny huby, na kterých jste přihlášeni, se ptají současně, a odpovědi
         <source>What other users see this folder as:</source>
         <translation>Jak tuto složku uvidí ostatní uživatelé:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Ukazovat ostatním, že píšu</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Psaní</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>V chatu hubu to vidí všichni přítomní. V soukromé konverzaci jen ten, s kým ji vedete.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3830,6 +3842,21 @@ The files are not touched.</source>
         <translation>Zapomenout všechna dokončená stahování?
 
 Soubory zůstanou nedotčené.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 píše…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 a %2 píší…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Píše více lidí…</translation>
     </message>
 </context>
 <context>

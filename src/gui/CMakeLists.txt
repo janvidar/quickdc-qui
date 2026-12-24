@@ -99,6 +99,8 @@ add_library(qdcgui STATIC
     transfermodels.h
     transfersview.cpp
     transfersview.h
+    typing.cpp
+    typing.h
     usermenu.cpp
     usermenu.h
     view.cpp

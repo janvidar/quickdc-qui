@@ -3460,6 +3460,18 @@ Alla hubbar du är inloggad på frågas samtidigt, och svaren kommer allt efters
         <source>What other users see this folder as:</source>
         <translation>Vad andra användare ser som namnet på den här mappen:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Visa andra när jag skriver</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Skrivande</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>I en hubbs chatt kan alla där se det. I en privat konversation, bara den du skriver med.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3802,6 +3814,21 @@ The files are not touched.</source>
         <translation>Glömma alla klara nedladdningar?
 
 Filerna rörs inte.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 skriver…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 och %2 skriver…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Flera personer skriver…</translation>
     </message>
 </context>
 <context>

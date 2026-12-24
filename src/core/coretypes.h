@@ -63,6 +63,16 @@ enum class HubStatus {
 };
 Q_ENUM_NS(HubStatus)
 
+/** What somebody is doing in a conversation; QuickDC::ChatState. */
+enum class ChatState {
+	Gone,
+	Inactive,
+	Paused,
+	Active,
+	Composing
+};
+Q_ENUM_NS(ChatState)
+
 /** QuickDC::QueueFile::Priority. */
 enum class Priority {
 	Paused,

@@ -3460,6 +3460,18 @@ Se pregunta a la vez a todos los hubs en los que has iniciado sesión, y las res
         <source>What other users see this folder as:</source>
         <translation>Cómo ven esta carpeta los demás usuarios:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Indicar a los demás cuándo estoy escribiendo</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Escritura</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>En el chat de un hub, todos los presentes pueden verlo. En una conversación privada, solo la otra persona.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3802,6 +3814,21 @@ The files are not touched.</source>
         <translation>¿Olvidar todas las descargas terminadas?
 
 Los archivos no se tocan.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 está escribiendo…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 y %2 están escribiendo…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Varias personas están escribiendo…</translation>
     </message>
 </context>
 <context>

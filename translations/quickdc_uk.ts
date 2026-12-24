@@ -3484,6 +3484,18 @@ Every hub you are logged in to is asked at once, and answers arrive as whoever h
         <source>What other users see this folder as:</source>
         <translation>Як цю теку бачать інші користувачі:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Показувати іншим, коли я пишу</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Набір тексту</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>У чаті хабу це бачать усі присутні. У приватній розмові — лише співрозмовник.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3830,6 +3842,21 @@ The files are not touched.</source>
         <translation>Забути всі завершені завантаження?
 
 Файлів це не стосується.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 пише…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 і %2 пишуть…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Кілька людей пишуть…</translation>
     </message>
 </context>
 <context>

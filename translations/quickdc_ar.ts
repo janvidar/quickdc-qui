@@ -3556,6 +3556,18 @@ Every hub you are logged in to is asked at once, and answers arrive as whoever h
         <source>What other users see this folder as:</source>
         <translation>ما يراه المستخدمون الآخرون اسمًا لهذا المجلد:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>إعلام الآخرين عندما أكتب</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>الكتابة</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>في دردشة المركز، يستطيع كل من فيه رؤية ذلك. وفي المحادثة الخاصة، الطرف الآخر فقط.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3914,6 +3926,21 @@ The files are not touched.</source>
         <translation>أتنسى كل التنزيلات المكتملة؟
 
 لن تُمس الملفات.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 يكتب…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 و%2 يكتبان…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>عدة أشخاص يكتبون…</translation>
     </message>
 </context>
 <context>

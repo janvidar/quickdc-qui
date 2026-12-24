@@ -104,6 +104,32 @@ Qdc::HubStatus convert(QuickDC::Api::HubStatus status)
 	return Qdc::HubStatus::None;
 }
 
+Qdc::ChatState convert(QuickDC::ChatState state)
+{
+	switch (state)
+	{
+		case QuickDC::ChatState::Gone:      return Qdc::ChatState::Gone;
+		case QuickDC::ChatState::Inactive:  return Qdc::ChatState::Inactive;
+		case QuickDC::ChatState::Paused:    return Qdc::ChatState::Paused;
+		case QuickDC::ChatState::Active:    return Qdc::ChatState::Active;
+		case QuickDC::ChatState::Composing: return Qdc::ChatState::Composing;
+	}
+	return Qdc::ChatState::Active;
+}
+
+QuickDC::ChatState convert(Qdc::ChatState state)
+{
+	switch (state)
+	{
+		case Qdc::ChatState::Gone:      return QuickDC::ChatState::Gone;
+		case Qdc::ChatState::Inactive:  return QuickDC::ChatState::Inactive;
+		case Qdc::ChatState::Paused:    return QuickDC::ChatState::Paused;
+		case Qdc::ChatState::Active:    return QuickDC::ChatState::Active;
+		case Qdc::ChatState::Composing: return QuickDC::ChatState::Composing;
+	}
+	return QuickDC::ChatState::Active;
+}
+
 QDateTime stamped(uint64_t timestamp)
 {
 	return timestamp ? QDateTime::fromSecsSinceEpoch(static_cast<qint64>(timestamp))
@@ -379,6 +405,12 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::ChatReceived& e)
 }
 
 template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::ChatStateChanged& e)
+{
+	emit chatStateChanged(convert(e.user), e.privately, convert(e.state));
+}
+
+template<>
 void Qdc::HubBridge::handle(const QuickDC::Api::Events::HistoryReplayed& e)
 {
 	emit historyReplayed(static_cast<int>(e.count), e.gap);
@@ -613,6 +645,13 @@ void Qdc::HubBridge::sendPrivateChat(const QString& userId, const QString& messa
 
 	m_thread->submit(QuickDC::Api::Commands::SendPrivateChat{
 		m_handle, userId.toStdString(), textForHub(message, richText).toStdString(), richText});
+}
+
+void Qdc::HubBridge::sendChatState(const QString& userId, ChatState state)
+{
+	if (!m_opened) return;
+
+	m_thread->submit(QuickDC::Api::Commands::SendChatState{m_handle, userId.toStdString(), convert(state)});
 }
 
 void Qdc::HubBridge::sendPassword(const QString& password)

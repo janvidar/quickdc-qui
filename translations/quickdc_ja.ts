@@ -3436,6 +3436,18 @@ Every hub you are logged in to is asked at once, and answers arrive as whoever h
         <source>What other users see this folder as:</source>
         <translation>他のユーザーに見えるこのフォルダーの名前：</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>入力中であることを相手に知らせる</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>入力中の表示</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>ハブのチャットでは、そこにいる全員に見えます。個人的な会話では、相手だけに見えます。</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3774,6 +3786,21 @@ The files are not touched.</source>
         <translation>完了したダウンロードをすべて消去しますか？
 
 ファイル自体はそのままです。</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 が入力中…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 と %2 が入力中…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>複数の人が入力中…</translation>
     </message>
 </context>
 <context>

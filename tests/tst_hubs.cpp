@@ -26,6 +26,7 @@
 #include <gui/hubheader.h>
 #include <gui/hubpane.h>
 #include <gui/hubsview.h>
+#include <gui/typing.h>
 #include <gui/notifier.h>
 #include <gui/richtext.h>
 #include <gui/theme.h>
@@ -203,6 +204,9 @@ private slots:
 	void theBoardsOpenOnAHubComeBackWithIt();
 	void aConversationPutBackIsQuietWhenTheyArrive();
 	void aSuppressedPersonNeverNotifies();
+	void typingIsToldInFewWords();
+	void typingIsNotToldWhereTurnedOff();
+	void whoIsTypingIsShownWhereTheyAre();
 	void aSuppressedMonologueFoldsToOneRowThatOpens();
 	void theSuppressedAreKept();
 	void aHubRowOffersOnlyItsSettings();
@@ -4552,6 +4556,131 @@ void TestHubs::aSuppressedPersonNeverNotifies()
 	}
 
 	config.write(Qdc::Settings::Nickname, nickname);
+}
+
+/* Told once however much is written, then of the pause, and of the box left empty. */
+void TestHubs::typingIsToldInFewWords()
+{
+	/* Not in a hub's pane: its connection fails while this waits, and shuts the box. */
+	Qdc::Composer composer;
+	Qdc::TypingSender typing;
+	Qdc::TypingSender* sender = &typing;
+	connect(&composer, &Qdc::Composer::edited, sender, &Qdc::TypingSender::edited);
+	connect(&composer, &Qdc::Composer::sendRequested, sender, &Qdc::TypingSender::sent);
+	QTextEdit* box = composer.findChild<Qdc::ComposerEdit*>();
+	QVERIFY(box);
+	QTimer* pause = sender->findChild<QTimer*>();
+	QVERIFY(pause);
+	pause->setInterval(20);
+
+	QList<Qdc::ChatState> told;
+	connect(sender, &Qdc::TypingSender::stateChanged, this, [&told](Qdc::ChatState state) { told.append(state); });
+
+	QTest::keyClicks(box, QStringLiteral("hello"));
+	QCOMPARE(told, QList<Qdc::ChatState>({Qdc::ChatState::Composing}));
+	QTRY_COMPARE(told.size(), 2);
+	QCOMPARE(told.last(), Qdc::ChatState::Paused);
+
+	/* Again within the rest, so not told of; and emptied, which is. */
+	QTest::keyClicks(box, QStringLiteral("x"));
+	QCOMPARE(told.size(), 2);
+	box->selectAll();
+	QTest::keyClick(box, Qt::Key_Delete);
+	QCOMPARE(told.size(), 2);
+	QTRY_COMPARE(told.size(), 3);
+	QCOMPARE(told.last(), Qdc::ChatState::Active);
+
+	/* The message ends it at the far end, so the next one is told of anew. */
+	QTest::qWait(Qdc::TypingSender::REST_MS);
+	pause->setInterval(Qdc::TypingSender::PAUSE_MS);
+	QTest::keyClicks(box, QStringLiteral("one"));
+	QCOMPARE(told.size(), 4);
+	QTest::keyClick(box, Qt::Key_Return);
+	QVERIFY(box->toPlainText().isEmpty());
+	QTest::qWait(Qdc::TypingSender::REST_MS);
+	QCOMPARE(told.size(), 4);
+	QTest::keyClicks(box, QStringLiteral("two"));
+	QCOMPARE(told.size(), 5);
+	QCOMPARE(told.last(), Qdc::ChatState::Composing);
+
+	/* What the client puts in the box is nobody typing. */
+	QSignalSpy edited(&composer, &Qdc::Composer::edited);
+	composer.setDraft(QStringLiteral("**back** in the box"), true);
+	composer.setRichTextEnabled(false);
+	composer.clear();
+	QCOMPARE(edited.size(), 0);
+}
+
+void TestHubs::typingIsNotToldWhereTurnedOff()
+{
+	Qdc::ConfigBridge config(m_thread);
+	const bool before = config.read(Qdc::Settings::ShareTyping);
+	config.write(Qdc::Settings::ShareTyping, false);
+	{
+		Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+		QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.53:412")));
+		Qdc::ChatPane* pane = hubs.currentPane();
+		logIn(pane->hub());
+
+		QSignalSpy told(pane->findChild<Qdc::TypingSender*>(), &Qdc::TypingSender::stateChanged);
+		QTextEdit* box = pane->findChild<Qdc::ComposerEdit*>();
+		QTest::keyClicks(box, QStringLiteral("a"));
+		QCOMPARE(told.size(), 0);
+
+		config.write(Qdc::Settings::ShareTyping, true);
+		QTRY_VERIFY(config.read(Qdc::Settings::ShareTyping));
+		QTest::keyClicks(box, QStringLiteral("b"));
+		QCOMPARE(told.size(), 1);
+	}
+	config.write(Qdc::Settings::ShareTyping, before);
+}
+
+/* In main chat or in the conversation with them, never opening one; until they say it, stop or leave. */
+void TestHubs::whoIsTypingIsShownWhereTheyAre()
+{
+	using Qdc::ChatState;
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, nullptr);
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.54:412")));
+	Qdc::ChatPane* pane = hubs.currentPane();
+	Qdc::HubBridge* bridge = pane->hub();
+	logIn(bridge);
+
+	const Qdc::UserInfo alice = adcUser(QStringLiteral("AAAB"), QStringLiteral("alice"), QStringLiteral("CID-ALICE"));
+	const Qdc::UserInfo bob = adcUser(QStringLiteral("AAAC"), QStringLiteral("bob"), QStringLiteral("CID-BOB"));
+	const Qdc::UserInfo carol = adcUser(QStringLiteral("AAAD"), QStringLiteral("carol"), QStringLiteral("CID-CAROL"));
+	for (const Qdc::UserInfo& user : {alice, bob, carol}) emit bridge->userUpdated(user);
+
+	Qdc::TypingLine* line = pane->findChild<Qdc::TypingLine*>();
+	QVERIFY(line);
+	const int height = line->sizeHint().height();
+	QVERIFY(line->text().trimmed().isEmpty());
+
+	emit bridge->chatStateChanged(alice, false, ChatState::Composing);
+	QCOMPARE(line->text(), QStringLiteral("alice is typing…"));
+	QCOMPARE(line->sizeHint().height(), height);
+	emit bridge->chatStateChanged(bob, false, ChatState::Composing);
+	QCOMPARE(line->text(), QStringLiteral("alice and bob are typing…"));
+	emit bridge->chatStateChanged(carol, false, ChatState::Composing);
+	QCOMPARE(line->text(), QStringLiteral("Several people are typing…"));
+
+	emit bridge->chatStateChanged(carol, false, ChatState::Paused);
+	emit bridge->chatReceived(lineFrom(alice, QStringLiteral("hello")));
+	QCOMPARE(line->text(), QStringLiteral("bob is typing…"));
+	emit bridge->userLeft(bob, QString(), false);
+	QVERIFY(line->text().trimmed().isEmpty());
+
+	emit bridge->chatStateChanged(alice, true, ChatState::Composing);
+	QVERIFY(!hubs.findChild<Qdc::DmPane*>());
+	QVERIFY(line->text().trimmed().isEmpty());
+
+	emit bridge->chatReceived(lineFrom(alice, QStringLiteral("psst"), true));
+	Qdc::DmPane* dm = hubs.findChild<Qdc::DmPane*>();
+	QVERIFY(dm);
+	emit bridge->chatStateChanged(alice, true, ChatState::Composing);
+	QCOMPARE(dm->findChild<Qdc::TypingLine*>()->text(), QStringLiteral("alice is typing…"));
+	QVERIFY(line->text().trimmed().isEmpty());
+	emit bridge->usersCleared();
+	QVERIFY(dm->findChild<Qdc::TypingLine*>()->text().trimmed().isEmpty());
 }
 
 /*

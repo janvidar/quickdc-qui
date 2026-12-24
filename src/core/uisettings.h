@@ -97,6 +97,9 @@ inline constexpr Flag   BackgroundExplained  {"Interface", "Background explained
 /** The window's size, place and state as Qt saves them, base64; empty for the first start's. */
 inline constexpr Text   WindowGeometry    {"Interface", "Window geometry", ""};
 
+/** Others in a conversation are told when something is being written in it. */
+inline constexpr Flag   ShareTyping          {"Interface", "Tell when typing", true};
+
 /** What to be told of while QuickDC is open, and how. */
 inline constexpr Flag   NotifyPrivate        {"Notifications", "Private messages", true};
 inline constexpr Flag   NotifyMention        {"Notifications", "Mentions", true};

@@ -9,6 +9,7 @@
 #include "composer.h"
 #include "connectionbar.h"
 #include "hubheader.h"
+#include "typing.h"
 
 #include <core/hubbridge.h>
 
@@ -45,6 +46,8 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	, m_model(new ChatModel(this))
 	, m_feed(new ChatFeed(this))
 	, m_composer(new Composer(this))
+	, m_typing(new TypingLine(this))
+	, m_typingSender(new TypingSender(this))
 	, m_messages(new QSplitter(Qt::Horizontal, this))
 {
 	m_feed->setModel(m_model);
@@ -64,6 +67,7 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	stacked->setContentsMargins(0, 0, 0, 0);
 	stacked->setSpacing(0);
 	stacked->addWidget(m_feed, 1);
+	stacked->addWidget(m_typing);
 	stacked->addWidget(divider);
 	stacked->addWidget(m_composer);
 
@@ -113,6 +117,14 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	{
 		connect(m_hub, &HubBridge::richTextSupportChanged,
 		        m_composer, &Composer::setRichTextEnabled);
+
+		connect(m_composer, &Composer::edited, m_typingSender, &TypingSender::edited);
+		connect(m_typingSender, &TypingSender::stateChanged, this, [this](ChatState state) {
+			m_hub->sendChatState(typingTo(), state);
+		});
+		connect(m_hub, &HubBridge::userLeft, m_typing,
+		        [this](const UserInfo& user) { m_typing->remove(user.id); });
+		connect(m_hub, &HubBridge::usersCleared, m_typing, &TypingLine::removeAll);
 	}
 
 	m_composer->setRichTextEnabled(m_hub && m_hub->supportsRichText());
@@ -206,6 +218,8 @@ void Qdc::ChatPane::post(const ChatMessage& message, bool counts)
 	/* One of ours come back: it went out. */
 	if (message.fromHub.isEmpty())
 	{
+		if (!message.replayed) m_typing->remove(message.from.id);
+
 		for (int n = 0; n < m_said.size(); ++n)
 		{
 			/* Trimmed: a line that would read as a hub command goes out behind a space. */
@@ -272,6 +286,7 @@ void Qdc::ChatPane::say(const QString& message, bool richText)
 	}
 
 	sendMessage(message, richText);
+	m_typingSender->sent();
 
 	if (m_refused.isValid() && m_refused.elapsed() < WARY_MS)
 		/* Precise: a coarse timer, Qt's default from two seconds on, may fire 5% early -
@@ -283,6 +298,21 @@ void Qdc::ChatPane::reportRefusal()
 {
 	m_refused.start();
 	putBack(0, tr("What you wrote is back in the box, to send again."));
+}
+
+void Qdc::ChatPane::setTyping(const UserInfo& user, ChatState state)
+{
+	m_typing->setState(user, state);
+}
+
+void Qdc::ChatPane::setTypingShared(std::function<bool()> shared)
+{
+	m_typingSender->setAllowed(std::move(shared));
+}
+
+void Qdc::ChatPane::leaveTyping()
+{
+	m_typingSender->leave();
 }
 
 void Qdc::ChatPane::checkUnanswered()

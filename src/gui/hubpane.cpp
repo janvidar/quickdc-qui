@@ -449,6 +449,11 @@ void Qdc::HubPane::sendMessage(const QString& message, bool richText)
 	if (hub()) hub()->sendChat(message, richText);
 }
 
+QString Qdc::HubPane::typingTo() const
+{
+	return QString();
+}
+
 void Qdc::HubPane::applyNetStatus(NetStatus status)
 {
 	if (status == NetStatus::Connected && m_netStatus != NetStatus::Connected
@@ -1275,4 +1280,9 @@ void Qdc::DmPane::setUser(const UserInfo& user)
 void Qdc::DmPane::sendMessage(const QString& message, bool richText)
 {
 	if (hub()) hub()->sendPrivateChat(m_user.id, message, richText);
+}
+
+QString Qdc::DmPane::typingTo() const
+{
+	return m_user.id;
 }

@@ -3436,6 +3436,18 @@ Every hub you are logged in to is asked at once, and answers arrive as whoever h
         <source>What other users see this folder as:</source>
         <translation>其他用户看到的此文件夹名称：</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>让其他人知道我正在输入</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>正在输入</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>在 Hub 的聊天中，那里的所有人都能看到。在私聊中，只有对方能看到。</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3774,6 +3786,21 @@ The files are not touched.</source>
         <translation>忘记所有已完成的下载？
 
 文件本身不受影响。</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 正在输入…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 和 %2 正在输入…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>多人正在输入…</translation>
     </message>
 </context>
 <context>

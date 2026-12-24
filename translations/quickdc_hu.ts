@@ -3436,6 +3436,18 @@ Minden hub, ahol be vagy jelentkezve, egyszerre kap kérdést, és a válaszok a
         <source>What other users see this folder as:</source>
         <translation>Amit a többi felhasználó a mappa neveként lát:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Mások lássák, amikor írok</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Írás</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>Egy hub csevegésében mindenki láthatja, aki ott van. Privát beszélgetésben csak a másik fél.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3774,6 +3786,21 @@ The files are not touched.</source>
         <translation>Elfelejted az összes befejezett letöltést?
 
 A fájlokhoz nem nyúlunk.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 éppen ír…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 és %2 éppen ír…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Többen is írnak…</translation>
     </message>
 </context>
 <context>

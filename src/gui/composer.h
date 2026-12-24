@@ -284,6 +284,12 @@ signals:
 	void sendRequested(const QString& message, bool richText);
 
 	/**
+	 * What is written here was changed by hand; @a empty when that left nothing. Not
+	 * for what is put in the box or taken out of it by the client.
+	 */
+	void edited(bool empty);
+
+	/**
 	 * Somebody wants to attach a file.
 	 *
 	 * Only asked for here. Choosing the file, hashing it and offering it to the hub all
@@ -368,6 +374,12 @@ private:
 
 	/** See setClearOnSend(). */
 	bool m_clearOnSend = true;
+
+	/** The words as last seen, since the box reports a change of format as one of text. */
+	QString m_written;
+
+	/** The client is changing the box, not whoever is writing. */
+	bool m_filling = false;
 };
 
 }

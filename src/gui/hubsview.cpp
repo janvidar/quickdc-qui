@@ -568,6 +568,7 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 	entry->bridge = bridge;
 	entry->pane = new HubPane(bridge, m_config);
 	entry->pane->setSuppressedUsers(m_suppressed);
+	entry->pane->setTypingShared([this] { return !m_config || m_config->read(S::ShareTyping); });
 
 	entry->item = new QTreeWidgetItem(m_tree);
 	entry->item->setData(NameColumn, KindRole, QVariant::fromValue(RowKind::Hub));
@@ -650,6 +651,16 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 	connect(bridge, &HubBridge::chatReceived, this,
 	        [this, bridge](const ChatMessage& message) {
 		if (Entry* found = entryFor(bridge)) route(*found, message);
+	});
+
+	/* Only where the conversation is open already: typing is not yet something said. */
+	connect(bridge, &HubBridge::chatStateChanged, this,
+	        [this, bridge](const UserInfo& user, bool privately, ChatState state) {
+		Entry* found = entryFor(bridge);
+		if (!found || (m_suppressed && m_suppressed->contains(user))) return;
+
+		ChatPane* pane = privately ? static_cast<ChatPane*>(dmFor(*found, user)) : found->pane;
+		if (pane) pane->setTyping(user, state);
 	});
 
 	connect(bridge, &HubBridge::historyReplayed, this,
@@ -1234,6 +1245,7 @@ Qdc::DmPane* Qdc::HubsView::openDm(Entry& entry, const UserInfo& user)
 
 	DmPane* pane = new DmPane(entry.bridge, user, m_filelists);
 	pane->setSuppressedUsers(m_suppressed);
+	pane->setTypingShared([this] { return !m_config || m_config->read(S::ShareTyping); });
 
 	/*
 	 * A file chosen in the browser goes into the download queue with the TTH the
@@ -1304,6 +1316,8 @@ Qdc::DmPane* Qdc::HubsView::openDm(Entry& entry, const UserInfo& user)
 	connect(pane, &ChatPane::closeRequested, this, [this, &entry, pane] {
 		DmPane* closing = entry.dms.take(entry.dms.key(pane));
 		if (!closing) return;
+
+		closing->leaveTyping();
 
 		QTreeWidgetItem* row = m_items.take(closing);
 

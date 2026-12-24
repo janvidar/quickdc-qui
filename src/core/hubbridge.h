@@ -259,6 +259,12 @@ public slots:
 	void sendPrivateChat(const QString& userId, const QString& message,
 	                     bool richText = false);
 
+	/**
+	 * What is being done here in the conversation with @a userId, or in main chat where
+	 * that is empty. Told only to those whose client understands it.
+	 */
+	void sendChatState(const QString& userId, Qdc::ChatState state);
+
 	/** Answer a hub that asked for one, after authenticationRequired(). */
 	void sendPassword(const QString& password);
 
@@ -302,6 +308,12 @@ signals:
 	void refused(int code, const QString& message, const QString& command);
 
 	void chatReceived(const Qdc::ChatMessage& message);
+
+	/**
+	 * Somebody started or stopped typing: to us alone where @a privately, and otherwise
+	 * in main chat. A line from them ends it too, without this.
+	 */
+	void chatStateChanged(const Qdc::UserInfo& user, bool privately, Qdc::ChatState state);
 
 	/**
 	 * The hub has finished replaying what was said while this client was away

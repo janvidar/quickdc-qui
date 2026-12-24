@@ -3460,6 +3460,18 @@ Tous les hubs où vous êtes identifié sont interrogés en même temps, et les 
         <source>What other users see this folder as:</source>
         <translation>Ce que les autres utilisateurs voient comme nom de ce dossier&#xa0;:</translation>
     </message>
+    <message>
+        <source>Tell others when I am typing</source>
+        <translation>Indiquer aux autres quand j&apos;écris</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Saisie</translation>
+    </message>
+    <message>
+        <source>In a hub&apos;s chat, everyone there can see it. In a private conversation, only who it is with.</source>
+        <translation>Dans le chat d&apos;un hub, tout le monde peut le voir. Dans une conversation privée, seulement votre interlocuteur.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::SetupView</name>
@@ -3802,6 +3814,21 @@ The files are not touched.</source>
         <translation>Oublier tous les téléchargements terminés&#xa0;?
 
 Les fichiers ne sont pas touchés.</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::TypingLine</name>
+    <message>
+        <source>%1 is typing…</source>
+        <translation>%1 est en train d&apos;écrire…</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are typing…</source>
+        <translation>%1 et %2 sont en train d&apos;écrire…</translation>
+    </message>
+    <message>
+        <source>Several people are typing…</source>
+        <translation>Plusieurs personnes sont en train d&apos;écrire…</translation>
     </message>
 </context>
 <context>

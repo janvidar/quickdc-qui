@@ -14,6 +14,7 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QScopedValueRollback>
 #include <QTextFragment>
 #include <QUrl>
 #include <QIcon>
@@ -763,6 +764,14 @@ Qdc::Composer::Composer(QWidget* parent)
 		if (m_richTextEnabled) emit filesDropped(paths);
 	});
 
+	connect(m_edit, &QTextEdit::textChanged, this, [this] {
+		const QString written = m_edit->toPlainText();
+		if (written == m_written) return;
+
+		m_written = written;
+		if (!m_filling) emit edited(isEmpty());
+	});
+
 	connect(m_edit, &QTextEdit::cursorPositionChanged,
 	        this, &Composer::refreshFormatState);
 	connect(m_edit, &QTextEdit::currentCharFormatChanged,
@@ -894,6 +903,8 @@ void Qdc::Composer::setFill(Fill fill)
 
 void Qdc::Composer::setRichTextEnabled(bool enabled)
 {
+	const QScopedValueRollback<bool> filling(m_filling, true);
+
 	m_richTextEnabled = enabled;
 	m_edit->setRichTextEnabled(enabled);
 
@@ -928,6 +939,8 @@ bool Qdc::Composer::isSendable() const
 
 void Qdc::Composer::clear()
 {
+	const QScopedValueRollback<bool> filling(m_filling, true);
+
 	m_edit->clear();
 
 	/* clear() leaves the format at the cursor behind, so the next thing written would
@@ -943,6 +956,8 @@ bool Qdc::Composer::isEmpty() const
 
 void Qdc::Composer::setDraft(const QString& message, bool richText)
 {
+	const QScopedValueRollback<bool> filling(m_filling, true);
+
 	m_edit->clear();
 
 	QTextCursor cursor(m_edit->document());
@@ -963,6 +978,8 @@ void Qdc::Composer::setClearOnSend(bool clearing)
 
 void Qdc::Composer::setQuoted(const QString& body, bool richText)
 {
+	const QScopedValueRollback<bool> filling(m_filling, true);
+
 	m_edit->clear();
 
 	if (body.trimmed().isEmpty())
@@ -1039,6 +1056,8 @@ void Qdc::Composer::setQuoted(const QString& body, bool richText)
 
 void Qdc::Composer::setText(const QString& text)
 {
+	const QScopedValueRollback<bool> filling(m_filling, true);
+
 	m_edit->setPlainText(text);
 
 	/*
