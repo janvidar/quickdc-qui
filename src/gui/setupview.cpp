@@ -271,6 +271,11 @@ void Qdc::SetupView::refresh()
 			     "QuickDC has no Tor of its own. Hubs and users see a Tor relay's address, not yours. "
 			     "Your nickname and share still identify you.").arg(proxy));
 
+	if (m_config->connectionMode().forRun)
+		m_modeHint->setText(m_modeHint->text() + QLatin1Char(' ')
+			+ tr("QuickDC was started with a mode of its own, which this run keeps; what you choose here "
+			     "counts from the next start."));
+
 	if (m_reportsHint)
 	{
 		m_reportsHint->setText(tor && ownTor

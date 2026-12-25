@@ -176,6 +176,7 @@ private slots:
 	void theBandOffersToStopWaitingOnlyWhileThereIsAWait();
 	void pressingReconnectNowAsksTheHub();
 	void thePadlockSaysNothingUntilThereIsAConnection();
+	void anOnionAddressHasAnOnionForAPadlock();
 	void aHubOnThisComputerNeedsNoTls();
 	void aHubWithoutTlsIsAskedAboutBeforeJoining();
 	void aHubWithoutTlsIsWarnedOfOnceConnected();
@@ -3316,6 +3317,36 @@ void TestHubs::thePadlockSaysNothingUntilThereIsAConnection()
 	/* And it goes quiet again when the connection does. */
 	header.setNetStatus(Qdc::NetStatus::Disconnected);
 	QVERIFY(!lockTip().contains(QStringLiteral("encrypted")));
+}
+
+/* Connected or not, never a padlock of either kind; with TLS on top it is a padlock again. */
+void TestHubs::anOnionAddressHasAnOnionForAPadlock()
+{
+	const QString onion = QString(56, QLatin1Char('a')) + QStringLiteral(".onion:1511");
+	QVERIFY(Qdc::HubBridge::isPlainOnionUrl(QStringLiteral("adc://") + onion));
+	QVERIFY(!Qdc::HubBridge::isPlainOnionUrl(QStringLiteral("adcs://") + onion));
+	QVERIFY(!Qdc::HubBridge::isPlainOnionUrl(QStringLiteral("adc://hub.example.org:1511")));
+
+	Qdc::HubHeader header;
+	QLabel* lock = header.findChild<QLabel*>(QStringLiteral("hubPadlock"));
+	QVERIFY(lock);
+	const auto drawn = [&](Qdc::Glyph glyph, const QColor& colour) {
+		const QImage now = lock->pixmap().toImage();
+		return now == Qdc::glyph_icon(glyph, colour, now.devicePixelRatio(), qRound(now.width() / now.devicePixelRatio()))
+			.pixmap(now.size()).toImage().convertToFormat(now.format());
+	};
+
+	header.setOnion(true);
+	header.setSecure(false);
+	header.setNetStatus(Qdc::NetStatus::Invalid);
+	QVERIFY(drawn(Qdc::Glyph::Onion, Qdc::theme().contentMuted));
+
+	header.setNetStatus(Qdc::NetStatus::Connected);
+	QVERIFY(drawn(Qdc::Glyph::Onion, Qdc::theme().success));
+	QVERIFY(lock->toolTip().contains(QStringLiteral("Tor encrypts")));
+
+	header.setSecure(true);
+	QVERIFY(drawn(Qdc::Glyph::Lock, Qdc::theme().success));
 }
 
 void TestHubs::theHeaderNamesTheHubAndKeepsTheAddress()

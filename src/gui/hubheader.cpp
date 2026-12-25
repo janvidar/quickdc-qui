@@ -425,7 +425,8 @@ void Qdc::HubHeader::refreshLock()
 	pixmap.fill(Qt::transparent);
 
 	QPainter painter(&pixmap);
-	paint_glyph(painter, (live && safe) ? Glyph::Lock : Glyph::LockOpen,
+	const bool onion = m_onion && !m_secure;
+	paint_glyph(painter, onion ? Glyph::Onion : (live && safe) ? Glyph::Lock : Glyph::LockOpen,
 	            QRectF(0, 0, GLYPH, GLYPH), colour);
 	painter.end();
 

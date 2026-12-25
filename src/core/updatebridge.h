@@ -47,6 +47,9 @@ public:
 	void setRelaunch(bool relaunch) { m_relaunch = relaunch; }
 	bool relaunch() const { return m_relaunch; }
 
+	/** The --network-mode to start it with, as the core spells it; empty for none. */
+	void setRelaunchMode(const QString& mode) { m_relaunchMode = mode; }
+
 	/**
 	 * Put the ready update in place of this program. Call once the core has
 	 * stopped. False, with 'why' filled in where it is given, if there was
@@ -75,6 +78,7 @@ private:
 	quint64 m_size = 0;
 	std::string m_sha256;
 	bool m_relaunch = false;
+	QString m_relaunchMode;
 };
 
 }

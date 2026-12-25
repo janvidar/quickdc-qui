@@ -46,7 +46,7 @@ by itself.
 ## Running
 
 ```sh
-quickdc-qui [--home <directory>] [links...]
+quickdc-qui [--home <directory>] [--network-mode tor|auto|passive] [links...]
 ```
 
 Everything the client keeps is under `~/.quickdc`, or under the directory
@@ -54,6 +54,9 @@ Everything the client keeps is under `~/.quickdc`, or under the directory
 one to the front and hands it any hub addresses (`adc://`, `adcs://`,
 `dchub://`) or magnets given, which is how a link clicked in a browser arrives.
 A start with a home of its own runs beside it.
+
+`--network-mode` connects that way for this run, whatever the settings say, and
+leaves them as they are. In Tor mode nothing connects until Tor has.
 
 ## Packaging
 

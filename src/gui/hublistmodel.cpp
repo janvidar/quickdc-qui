@@ -16,25 +16,29 @@
 namespace {
 
 /** Cached against the theme's name, as the stars are; see star_icon() in favouritedelegate.cpp. */
-QIcon open_padlock()
+QIcon connection_icon(bool onion)
 {
 	constexpr qreal RATIO = 3.0;
 	constexpr int SIZE = 14;
 
-	static QIcon icon;
+	static QIcon icons[2];
 	static QString painted;
 
-	if (painted != Qdc::theme().name || icon.isNull())
+	if (painted != Qdc::theme().name || icons[0].isNull())
 	{
-		const QPixmap pixmap = Qdc::glyph_icon(Qdc::Glyph::LockOpen, Qdc::theme().danger, RATIO, SIZE)
-			.pixmap(QSize(SIZE, SIZE) * RATIO);
-		icon = QIcon();
-		icon.addPixmap(pixmap, QIcon::Normal);
-		icon.addPixmap(pixmap, QIcon::Selected);
+		for (const bool each : {false, true})
+		{
+			const QPixmap pixmap = Qdc::glyph_icon(each ? Qdc::Glyph::Onion : Qdc::Glyph::LockOpen,
+				each ? Qdc::theme().success : Qdc::theme().danger, RATIO, SIZE)
+				.pixmap(QSize(SIZE, SIZE) * RATIO);
+			icons[each] = QIcon();
+			icons[each].addPixmap(pixmap, QIcon::Normal);
+			icons[each].addPixmap(pixmap, QIcon::Selected);
+		}
 		painted = Qdc::theme().name;
 	}
 
-	return icon;
+	return icons[onion];
 }
 
 }
@@ -116,11 +120,15 @@ QVariant Qdc::HubListModel::data(const QModelIndex& index, int role) const
 				+ (HubBridge::travelsInTheClear(hub.address)
 					? QStringLiteral("\n") + tr("Not encrypted: what you say there, and your password, "
 					                           "can be read on the way.")
+					: HubBridge::isPlainOnionUrl(hub.address)
+					? QStringLiteral("\n") + tr("An onion address: reached through Tor, which encrypts everything sent to it.")
 					: QString()));
 
 		case Qt::DecorationRole:
 			if (index.column() == NameColumn && HubBridge::travelsInTheClear(hub.address))
-				return open_padlock();
+				return connection_icon(false);
+			if (index.column() == NameColumn && HubBridge::isPlainOnionUrl(hub.address))
+				return connection_icon(true);
 			return QVariant();
 
 		case Qt::AccessibleTextRole:

@@ -617,6 +617,9 @@ void Qdc::SettingsView::applyConnectionMode()
 			: tr("Hubs, users, hub lists, updates and crash reports are all reached through Tor, "
 			     "which has to be running. If Tor cannot be reached, nothing connects. "
 			     "Your nickname and share still identify you to anyone who sees them."));
+	if (m_config && m_config->connectionMode().forRun && m_config->connectionMode().mode == mode)
+		m_modeHint->setText(m_modeHint->text() + QLatin1Char(' ')
+			+ tr("QuickDC was started in this mode, and it lasts until you quit; choosing one here is kept."));
 	m_modeHint->setVisible(mode != NetworkMode::Advanced);
 }
 

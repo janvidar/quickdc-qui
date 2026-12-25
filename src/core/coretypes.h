@@ -207,6 +207,8 @@ Q_ENUM_NS(NetworkMode)
 
 /** The peer port: the one bound (0 where nothing listens) and the one configured. */
 struct PeerPort {
+	/** Whether the core has said anything of this yet; the rest is empty until it has. */
+	bool told = false;
 	quint16 bound = 0;
 	quint16 configured = 0;
 	/** Where search results arrive; only automatic mode lets it differ from 'bound'. */
@@ -239,6 +241,9 @@ struct PeerPort {
 /** The connection mode in force and what the core decided from it. */
 struct ConnectionMode {
 	NetworkMode mode = NetworkMode::Advanced;
+
+	/** Named on the command line and in force for this run only; setConnectionMode() ends it. */
+	bool forRun = false;
 
 	/** Whether peers are told they may connect here. */
 	bool activeMode = false;

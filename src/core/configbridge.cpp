@@ -8,6 +8,7 @@
 #include "corethread.h"
 #include "home.h"
 
+#include <api/networkmode.h>
 #include <network/torprocess.h>
 
 
@@ -256,7 +257,9 @@ Qdc::NetworkMode converted(QuickDC::NetworkMode mode)
 	return Qdc::NetworkMode::Advanced;
 }
 
-QuickDC::NetworkMode converted(Qdc::NetworkMode mode)
+}
+
+QuickDC::NetworkMode Qdc::toCore(Qdc::NetworkMode mode)
 {
 	switch (mode)
 	{
@@ -268,10 +271,26 @@ QuickDC::NetworkMode converted(Qdc::NetworkMode mode)
 	return QuickDC::NetworkMode::Advanced;
 }
 
+std::optional<Qdc::NetworkMode> Qdc::networkModeNamed(const QString& name)
+{
+	if (name == QLatin1String("auto") || name == QLatin1String("automatic")) return NetworkMode::Automatic;
+	if (name == QLatin1String("passive")) return NetworkMode::Passive;
+	if (name == QLatin1String("tor")) return NetworkMode::Tor;
+	return std::nullopt;
+}
+
+QString Qdc::networkModeName(NetworkMode mode)
+{
+	return QString::fromLatin1(QuickDC::toString(toCore(mode)));
 }
 
 bool Qdc::ConfigBridge::torMode() const
 {
+	const auto* told = m_thread
+		? m_thread->channel()->latest<QuickDC::Api::Events::ConnectionMode>() : nullptr;
+	if (told ? told->forRun : m_thread && m_thread->modeForRun())
+		return (told ? converted(told->mode) : *m_thread->modeForRun()) == NetworkMode::Tor;
+
 	return connectionMode().mode == NetworkMode::Tor
 		|| read(Settings::ConnectionMode) == QLatin1String("tor");
 }
@@ -285,6 +304,7 @@ Qdc::ConnectionMode Qdc::ConfigBridge::connectionMode() const
 	if (!told) return copied;
 
 	copied.mode = converted(told->mode);
+	copied.forRun = told->forRun;
 	copied.activeMode = told->activeMode;
 	copied.useUpnp = told->useUpnp;
 	copied.forceActive = told->forceActive;
@@ -298,6 +318,7 @@ Qdc::PeerPort Qdc::ConfigBridge::peerPort() const
 	const auto* status = m_thread ? m_thread->channel()->latest<QuickDC::Api::Events::CoreStatus>() : nullptr;
 	if (!status) return port;
 
+	port.told = true;
 	port.bound = (status->tcp || status->tcp6) ? status->port : 0;
 	port.configured = status->configuredPort;
 	port.udp = (status->udp || status->udp6) ? status->udpPort : 0;
@@ -323,7 +344,7 @@ bool Qdc::ConfigBridge::setConnectionMode(NetworkMode mode, bool useUpnp, bool f
 	if (!m_thread) return false;
 
 	QuickDC::Api::Commands::SetConnectionMode command;
-	command.mode = converted(mode);
+	command.mode = toCore(mode);
 	command.useUpnp = useUpnp;
 	command.forceActive = forceActive;
 	return m_thread->submit(command);

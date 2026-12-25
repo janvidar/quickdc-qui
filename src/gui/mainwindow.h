@@ -7,6 +7,7 @@
 
 #include <QList>
 #include <QMainWindow>
+#include <QPointer>
 
 #include <functional>
 #include <memory>
@@ -39,6 +40,7 @@ class NavigationRail;
 class TransferBridge;
 class RailButton;
 class SleepInhibitor;
+class TorGate;
 class TransferActivity;
 class UpdateBridge;
 class View;
@@ -75,8 +77,9 @@ public:
 
 	/**
 	 * Open hub addresses and files' magnets from outside: the command line, another
-	 * start of this program or the desktop. Kept until the setup is finished and
-	 * the last session is back, so they open after it and not in its place.
+	 * start of this program or the desktop. Kept until the setup is finished, Tor
+	 * has connected in Tor mode and the last session is back, so they open after it
+	 * and not in its place.
 	 *
 	 * @param byHand they were dropped on the window; see HubsView::openExternalLink().
 	 */
@@ -171,6 +174,13 @@ private:
 	/** In place of every view until the first start's setup is finished; none after. */
 	void showSetup();
 
+	/**
+	 * Tor's progress over everything while Tor mode waits for it, and gone when it
+	 * has connected or is not waited for any more. Again if Tor goes: what was
+	 * connected went with it.
+	 */
+	void syncTorGate();
+
 	/** The window's commands, their keys, and on macOS the menu bar that carries them. */
 	void buildCommands(View* settings);
 
@@ -248,6 +258,11 @@ private:
 	HomeView* m_home;
 
 	SetupView* m_setup = nullptr;
+
+	/** Null when there is nothing to wait for. */
+	TorGate* m_gate = nullptr;
+	/** What had the keyboard when the gate came down over it. */
+	QPointer<QWidget> m_focusUnderGate;
 
 	QList<QAction*> m_commands;
 	QAction* m_quit = nullptr;

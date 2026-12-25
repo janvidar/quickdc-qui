@@ -19,13 +19,22 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <optional>
 
 
-namespace QuickDC { namespace Api { struct Event; } }
+namespace QuickDC { enum class NetworkMode; namespace Api { struct Event; } }
 
 namespace Qdc {
 
 class CoreThread;
+
+/** The mode --network-mode names: tor, auto (or automatic) and passive; nothing for any other word. */
+std::optional<NetworkMode> networkModeNamed(const QString& name);
+
+/** The word a mode is stored as. */
+QString networkModeName(NetworkMode mode);
+
+QuickDC::NetworkMode toCore(NetworkMode mode);
 
 /**
  * The configuration, as a settings form sees it.
@@ -122,7 +131,10 @@ public:
 	/** The connection mode in force, as the core last said. */
 	ConnectionMode connectionMode() const;
 
-	/** Whether everything is to go through Tor: the setting's word as well as the core's, which comes late at start. */
+	/**
+	 * Whether everything is to go through Tor: the setting's word as well as the
+	 * core's, which comes late at start - unless the run was started in a mode of its own.
+	 */
 	bool torMode() const;
 
 	/**

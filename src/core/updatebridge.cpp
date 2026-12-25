@@ -103,7 +103,7 @@ bool Qdc::UpdateBridge::installOnQuit(QString* why)
 
 	std::string reason;
 	const bool installed = QuickDC::Update::install({m_package.toStdString(), m_size, m_sha256},
-		QuickDC::Update::currentInstallation(), reason, m_relaunch);
+		QuickDC::Update::currentInstallation(), reason, m_relaunch, m_relaunchMode.toStdString());
 	if (why) *why = QString::fromStdString(reason);
 	return installed;
 }

@@ -9,12 +9,14 @@
 #include <QString>
 #include <QThread>
 
+#include "coretypes.h"
 #include "testing.h"
 
 #include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 namespace QuickDC {
@@ -77,6 +79,14 @@ public:
 	 * be called before startAndWait().
 	 */
 	void setHomeDirectory(const QString& directory);
+
+	/**
+	 * Have 'mode' in force for this run instead of the one the configuration
+	 * names, which stays as it is; see Core::Home::mode. For the full core only,
+	 * and to be called before startAndWait().
+	 */
+	void setModeForRun(NetworkMode mode) { m_mode = mode; }
+	std::optional<NetworkMode> modeForRun() const { return m_mode; }
 
 	/**
 	 * Start the thread and wait for the core to finish constructing - which
@@ -199,6 +209,7 @@ private:
 	QString m_queueFile;
 	bool m_useExplicitFiles = false;
 	QString m_home;
+	std::optional<NetworkMode> m_mode;
 };
 
 }

@@ -23,6 +23,7 @@
 #include "settingsview.h"
 #include "setupview.h"
 #include "theme.h"
+#include "torgate.h"
 #include "transfersview.h"
 
 #include <core/completed.h>
@@ -276,6 +277,13 @@ Qdc::MainWindow::MainWindow(CoreThread* thread, UpdateBridge* updates, QWidget* 
 	 */
 	if (!m_config->read(Settings::SetupDone)) showSetup();
 	else QTimer::singleShot(0, m_hubs, [this] { restoreSession(); });
+
+	connect(m_config, &ConfigBridge::connectionModeChanged, this, &MainWindow::syncTorGate);
+	connect(m_config, &ConfigBridge::peerPortChanged, this, &MainWindow::syncTorGate);
+	connect(m_config, &ConfigBridge::changed, this, [this](ConfigStore store, const QString& group, const QString&) {
+		if (store == ConfigStore::Application && group == Settings::groupOf(Settings::BuiltInTor)) syncTorGate();
+	});
+	syncTorGate();
 }
 
 void Qdc::MainWindow::restoreSession()
@@ -294,7 +302,7 @@ void Qdc::MainWindow::restoreSession()
 
 void Qdc::MainWindow::openLinks(const QStringList& links, bool byHand)
 {
-	if (!m_sessionRestored)
+	if (!m_sessionRestored || m_gate)
 	{
 		(byHand ? m_pendingDropped : m_pendingLinks) += links;
 		return;
@@ -630,7 +638,7 @@ void Qdc::MainWindow::setShareQuestion(std::function<bool(const QStringList& fol
 
 void Qdc::MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-	if (!m_setup && !Dropped(event->mimeData()).empty()) event->acceptProposedAction();
+	if (!m_setup && !m_gate && !Dropped(event->mimeData()).empty()) event->acceptProposedAction();
 }
 
 void Qdc::MainWindow::dragMoveEvent(QDragMoveEvent* event)
@@ -641,7 +649,7 @@ void Qdc::MainWindow::dragMoveEvent(QDragMoveEvent* event)
 void Qdc::MainWindow::dropEvent(QDropEvent* event)
 {
 	const Dropped dropped(event->mimeData());
-	if (m_setup || dropped.empty()) return;
+	if (m_setup || m_gate || dropped.empty()) return;
 	event->acceptProposedAction();
 
 	openLinks(dropped.links, true);
@@ -749,7 +757,42 @@ void Qdc::MainWindow::showSetup()
 		m_home->refresh();
 		showView(m_views.indexOf(m_home));
 		restoreSession();
+		syncTorGate();
 	});
+}
+
+void Qdc::MainWindow::syncTorGate()
+{
+	const bool wanted = !m_setup && TorGate::wanted(m_config);
+	if (wanted == (m_gate != nullptr)) return;
+
+	if (wanted)
+	{
+		m_focusUnderGate = focusWidget();
+		m_gate = new TorGate(m_config, centralWidget());
+	}
+	else
+	{
+		m_gate->hide();
+		m_gate->deleteLater();
+		m_gate = nullptr;
+	}
+
+	/* Disabled as well as covered: the keyboard goes under a cover. */
+	m_rail->setEnabled(!wanted);
+	m_stack->setEnabled(!wanted);
+	for (QAction* action : std::as_const(m_navigation)) action->setEnabled(!wanted);
+
+	if (wanted)
+	{
+		m_gate->open();
+		return;
+	}
+
+	if (m_focusUnderGate) m_focusUnderGate->setFocus();
+	if (!m_sessionRestored) return;
+	openLinks(std::exchange(m_pendingLinks, {}));
+	openLinks(std::exchange(m_pendingDropped, {}), true);
 }
 
 Qdc::MainWindow::~MainWindow()
@@ -845,6 +888,7 @@ bool Qdc::MainWindow::eventFilter(QObject* watched, QEvent* event)
 		&& (event->type() == QEvent::Resize || event->type() == QEvent::Move))
 	{
 		m_mask->cover(m_stack->geometry());
+		if (m_gate) m_gate->raise();
 	}
 
 	return QMainWindow::eventFilter(watched, event);

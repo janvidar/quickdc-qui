@@ -362,6 +362,17 @@ void TestHubList::theModelSortsOnNumbersAndFiltersOnEveryColumn()
 	QVERIFY(!model.index(0, Qdc::HubListModel::NameColumn).data(Qt::ToolTipRole).toString()
 		.contains(QStringLiteral("Not encrypted")));
 
+	/* At an onion address there is an onion for it, unless there is TLS as well. */
+	const QString onion = QString(56, QLatin1Char('a')) + QStringLiteral(".onion:1511");
+	secure.address = QStringLiteral("adc://") + onion;
+	model.setHubs({secure});
+	QVERIFY(!model.index(0, Qdc::HubListModel::NameColumn).data(Qt::DecorationRole).isNull());
+	const QString about = model.index(0, Qdc::HubListModel::NameColumn).data(Qt::ToolTipRole).toString();
+	QVERIFY(about.contains(QStringLiteral("onion address")) && !about.contains(QStringLiteral("Not encrypted")));
+	secure.address = QStringLiteral("adcs://") + onion;
+	model.setHubs({secure});
+	QVERIFY(model.index(0, Qdc::HubListModel::NameColumn).data(Qt::DecorationRole).isNull());
+
 	/* A hub with no name of its own is identified by its address. */
 	Qdc::HubListEntry nameless;
 	nameless.address = QStringLiteral("dchub://nameless.example.org:411");

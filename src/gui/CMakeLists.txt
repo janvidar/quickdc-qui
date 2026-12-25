@@ -89,6 +89,8 @@ add_library(qdcgui STATIC
     settingsview.h
     setupview.cpp
     setupview.h
+    torgate.cpp
+    torgate.h
     settingswidgets.cpp
     settingswidgets.h
     theme.cpp

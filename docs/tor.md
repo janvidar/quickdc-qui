@@ -193,7 +193,9 @@ address that can be shared without saying where the hub is, or whose it is.
   nothing leaves the machine. A name such as `localhost` still goes through
   Tor, and a peer's address never gets this.
 - Hubs at `.onion` addresses are not warned about as unencrypted: Tor
-  encrypts to the address's key. Their padlock says so.
+  encrypts to the address's key. An `adc://` one has an onion where other hubs
+  have a padlock, in the header, the list of hubs and the hub lists; `adcs://`
+  has TLS as well, and the padlock that goes with it.
 
 **Tests.** `adchub.tcc`: users through Tor are not held to the limit per
 address, get no address and no CT, and their OA is passed on. `tor.tcc`: each
@@ -257,6 +259,23 @@ take QuickDC down, and it can be started again.
 - `CoreStatus` carries `tor` (off, starting, connecting, ready, failed),
   `torProgress`, `torSummary` and `torProblem`, shown on the Connection page, and
   `torSocks` once ready.
+
+**Waiting for it.** Until QuickDC's own Tor has connected, the window is covered
+by how far it has come (`src/gui/torgate.h`), and nothing under it can be used:
+no hub is joined, and links from outside are kept until it lifts. It is not what
+holds the connections - the core does that, with or without a window. It comes
+back if Tor goes, since every connection goes with it. "Connect another way" on
+it is the way out where Tor never connects: automatic or passive mode (and
+advanced where the settings say so), or a Tor already running on this computer.
+With such a Tor there is no cover, since nothing says how far it has come.
+
+**For one run.** `quickdc-qui --network-mode tor` (or `auto`, `passive`) puts a
+mode in force over what the settings say, from before anything connects, and
+writes nothing (`Core::Home::mode`, `Preferences::setModeForRun()`). It lasts
+until the program quits or a mode is chosen on the Connection page or on the
+cover; the first start's setup only decides later runs. A word that is no mode
+is refused rather than ignored, as is starting it while QuickDC already runs,
+and "Restart to update" starts the new version the same way.
 
 Crash reports go through QuickDC's own Tor too, but not at once. The crash
 handler is a process of its own, given its proxy on its command line when it

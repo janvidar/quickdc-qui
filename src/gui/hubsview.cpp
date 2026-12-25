@@ -2278,10 +2278,11 @@ void Qdc::HubsView::refreshItem(QTreeWidgetItem* item, ChatPane* pane)
 	}
 
 	const bool secure = bridge->isSecure();
-	const bool loopback = HubBridge::isPrivateWithoutTls(bridge->url());
+	const bool loopback = HubBridge::isLoopbackUrl(bridge->url());
+	const bool onion = !secure && HubBridge::isOnionUrl(bridge->url());
 
 	item->setData(NameColumn, LockRole, QVariant::fromValue(
-		row_icon((secure || loopback) ? Glyph::Lock : Glyph::LockOpen, LOCK_GLYPH, ratio)));
+		row_icon(onion ? Glyph::Onion : (secure || loopback) ? Glyph::Lock : Glyph::LockOpen, LOCK_GLYPH, ratio)));
 
 	/*
 	 * On the row's own tooltip, since the padlock is painted over the row rather than
@@ -2290,6 +2291,7 @@ void Qdc::HubsView::refreshItem(QTreeWidgetItem* item, ChatPane* pane)
 	item->setToolTip(NameColumn, RichText::literalHtml(secure
 		? tr("%1\nEncrypted with TLS").arg(about)
 		: loopback ? tr("%1\nOn this computer, so nothing leaves it").arg(about)
+		: onion    ? tr("%1\nEncrypted by Tor, to the onion address").arg(about)
 		           : tr("%1\nNot encrypted").arg(about)));
 }
 

@@ -253,6 +253,30 @@ QPainterPath lock_path(bool closed)
 	return path;
 }
 
+/** An onion cut in half: the skin, drawn up to a point, a gap, and the heart of it. */
+QPainterPath onion_path()
+{
+	QPainterPath whole;
+	whole.moveTo(12.0, 1.5);
+	whole.cubicTo(12.6, 7.6, 21.0, 8.6, 21.0, 15.0);
+	whole.cubicTo(21.0, 19.6, 17.0, 22.0, 12.0, 22.0);
+	whole.cubicTo(7.0, 22.0, 3.0, 19.6, 3.0, 15.0);
+	whole.cubicTo(3.0, 8.6, 11.4, 7.6, 12.0, 1.5);
+	whole.closeSubpath();
+
+	/* Each layer the same shape again, about a point low in it, so the gaps are even below and wide above. */
+	const auto layer = [&whole](qreal scale) {
+		const QPointF heart(12.0, 15.2);
+		QTransform about;
+		about.translate(heart.x(), heart.y());
+		about.scale(scale, scale);
+		about.translate(-heart.x(), -heart.y());
+		return about.map(whole);
+	};
+
+	return whole.subtracted(layer(0.76)).united(layer(0.48));
+}
+
 /** Two figures, for the button that reveals the user list. */
 QPainterPath people_path()
 {
@@ -493,6 +517,7 @@ QPainterPath glyph_path(Qdc::Glyph glyph)
 		case Qdc::Glyph::StarOutline: return star_outline_path();
 		case Qdc::Glyph::Lock:        return lock_path(true);
 		case Qdc::Glyph::LockOpen:    return lock_path(false);
+		case Qdc::Glyph::Onion:       return onion_path();
 		case Qdc::Glyph::People:      return people_path();
 		case Qdc::Glyph::Close:       return close_path();
 		case Qdc::Glyph::Board:       return board_path();

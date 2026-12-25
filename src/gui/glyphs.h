@@ -35,6 +35,10 @@ enum class Glyph {
 	StarOutline,
 	Lock,
 	LockOpen,
+
+	/** In a padlock's place, for a hub at an onion address: Tor encrypts to it, and there is no TLS to speak of. */
+	Onion,
+
 	People,
 	Close,
 

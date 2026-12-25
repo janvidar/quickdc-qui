@@ -5,6 +5,7 @@
 #include "corethread.h"
 #include "boardbridge.h"
 #include "completed.h"
+#include "configbridge.h"
 #include "corechannel.h"
 #include "favourites.h"
 #include "hubbridge.h"
@@ -300,14 +301,14 @@ void Qdc::CoreThread::run()
 			                          m_sessionFile.toStdString(),
 			                          m_queueFile.toStdString());
 		}
-		else if (!m_home.isEmpty())
-		{
-			/* Asks first when new, as ~/.quickdc does: a fresh home goes through the setup. */
-			built = new QuickDC::Core(QuickDC::Core::Home{m_home.toStdString(), {}, {}, true});
-		}
 		else
 		{
-			built = new QuickDC::Core();
+			QuickDC::Core::Home home;
+			home.directory = m_home.isEmpty() ? std::string(QUICKDC_HOME) : m_home.toStdString();
+			/* A fresh home, wherever it is, goes through the setup. */
+			home.askFirst = true;
+			if (m_mode) home.mode = toCore(*m_mode);
+			built = new QuickDC::Core(home);
 		}
 	}
 	catch (const std::exception& e)

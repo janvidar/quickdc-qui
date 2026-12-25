@@ -112,6 +112,9 @@ public:
 	/** Whether 'url' names an onion address, which Tor encrypts to whoever holds its key. */
 	static bool isOnionUrl(const QString& url);
 
+	/** The same without TLS on top, where an onion is shown instead of a padlock. */
+	static bool isPlainOnionUrl(const QString& url) { return isOnionUrl(url) && !isEncryptedUrl(url); }
+
 	/** Either of those two: nothing on the way can read it, TLS or not. */
 	static bool isPrivateWithoutTls(const QString& url) { return isLoopbackUrl(url) || isOnionUrl(url); }
 

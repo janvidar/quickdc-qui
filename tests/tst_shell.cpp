@@ -3,6 +3,7 @@
  */
 
 #include <core/configbridge.h>
+#include <core/corechannel.h>
 #include <core/corethread.h>
 #include <core/favourites.h>
 #include <core/updatebridge.h>
@@ -22,6 +23,8 @@
 #include <gui/mainwindow.h>
 #include <gui/navigationrail.h>
 #include <gui/railbutton.h>
+#include <gui/settingswidgets.h>
+#include <gui/torgate.h>
 #include <gui/glyphs.h>
 #include <gui/view.h>
 
@@ -38,6 +41,7 @@
 #include <QTreeWidget>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
@@ -81,6 +85,9 @@ private slots:
 	void theComputerIsKeptAwakeOnlyWhileMoving();
 	void aLanguageIsSpokenWhereThereIsOne();
 	void whatIsDroppedOnTheWindowIsTaken();
+	void nothingIsUsedUntilTorHasConnected();
+	void torModeCanBeLeftFromTheGate();
+	void aModeIsNamedOnlyByItsName();
 
 private:
 	QTemporaryDir m_dir;
@@ -734,6 +741,124 @@ void TestShell::whatIsDroppedOnTheWindowIsTaken()
 	Qdc::MainWindow::setShareQuestion({});
 	hubs->closeHub(first);
 	hubs->closeHub(second);
+}
+
+namespace {
+
+const QString NETWORK = QStringLiteral("Network");
+const QString MODE = QStringLiteral("Mode");
+
+/* What the core would say of its Tor; this one, built for a test, runs none. */
+void torSays(Qdc::CoreThread* thread, const char* state, int progress = 0, const char* words = "")
+{
+	QuickDC::Api::Events::CoreStatus status;
+	status.tor = state;
+	status.torProgress = progress;
+	(status.tor == "failed" ? status.torProblem : status.torSummary) = words;
+	if (status.tor == "ready") status.torSocks = "127.0.0.1:9";
+	thread->channel()->deliver(status);
+	QCoreApplication::processEvents();
+}
+
+}
+
+void TestShell::nothingIsUsedUntilTorHasConnected()
+{
+	const QString hub = QStringLiteral("adc://192.0.2.71:411");
+	Qdc::ConfigBridge config(m_thread);
+	config.setString(Qdc::ConfigStore::Application, NETWORK, MODE, QStringLiteral("tor"));
+	torSays(m_thread, "connecting", 45, "Loading relay descriptors");
+
+	Qdc::MainWindow window(m_thread);
+	window.show();
+	Qdc::HubsView* hubs = window.findChild<Qdc::HubsView*>();
+	QPointer<Qdc::TorGate> gate = window.findChild<Qdc::TorGate*>();
+	QVERIFY(hubs && gate);
+	QVERIFY(gate->isVisible());
+	QCOMPARE(gate->geometry(), window.centralWidget()->rect());
+	QCOMPARE(gate->findChild<QProgressBar*>(QStringLiteral("torGateProgress"))->value(), 45);
+	QCOMPARE(gate->findChild<QLabel*>(QStringLiteral("torGateStatus"))->text(), QStringLiteral("Loading relay descriptors"));
+
+	QVERIFY(!window.rail()->isEnabled());
+	QVERIFY(!hubs->isEnabled());
+	QCOMPARE(window.centralWidget()->childAt(window.centralWidget()->rect().topLeft() + QPoint(5, 5)), gate.data());
+
+	window.openLinks({hub});
+	QTest::qWait(50);
+	QVERIFY2(!hubs->isOpen(hub), "a hub was joined before Tor had connected");
+
+	torSays(m_thread, "failed", 0, "Tor exited");
+	QVERIFY(gate->findChild<QProgressBar*>(QStringLiteral("torGateProgress"))->isHidden());
+	QVERIFY(gate->findChild<QLabel*>(QStringLiteral("torGateStatus"))->text().contains(QStringLiteral("Tor exited")));
+
+	torSays(m_thread, "ready", 100);
+	QTRY_VERIFY(!gate);
+	QVERIFY(window.rail()->isEnabled());
+	QVERIFY(hubs->isEnabled());
+	QTRY_VERIFY2(hubs->isOpen(hub), "the hub asked for meanwhile was forgotten");
+
+	/* Tor gone is everything gone, so it is waited for again. */
+	torSays(m_thread, "failed", 0, "Tor exited");
+	QVERIFY(window.findChild<Qdc::TorGate*>());
+	torSays(m_thread, "ready", 100);
+	QVERIFY(window.rail()->isEnabled());
+
+	hubs->closeHub(hub);
+	config.setString(Qdc::ConfigStore::Application, NETWORK, MODE, QStringLiteral("automatic"));
+	QTRY_VERIFY(!config.torMode());
+}
+
+void TestShell::torModeCanBeLeftFromTheGate()
+{
+	Qdc::ConfigBridge config(m_thread);
+	const auto enter = [&] {
+		config.write(Qdc::Settings::BuiltInTor, true);
+		config.setString(Qdc::ConfigStore::Application, NETWORK, MODE, QStringLiteral("tor"));
+		torSays(m_thread, "connecting", 10, "Connecting to a relay");
+	};
+	enter();
+
+	Qdc::MainWindow window(m_thread);
+	window.show();
+	const auto leave = [&](int way) {
+		QPointer<Qdc::TorGate> gate = window.findChild<Qdc::TorGate*>();
+		QVERIFY(gate);
+		QTest::mouseClick(gate->findChild<QPushButton*>(QStringLiteral("torGateOther")), Qt::LeftButton);
+		QPushButton* go = gate->findChild<QPushButton*>(QStringLiteral("torGateConnect"));
+		Qdc::ChoiceCards* ways = gate->findChild<Qdc::ChoiceCards*>(QStringLiteral("torGateWays"));
+		QVERIFY(go->isVisible() && ways->isVisible());
+		QVERIFY2(!go->isEnabled(), "Tor mode could be left with nothing chosen");
+		QTest::mouseClick(ways->card(way), Qt::LeftButton);
+		QVERIFY(config.torMode());
+		QTest::mouseClick(go, Qt::LeftButton);
+		QTRY_VERIFY(!gate);
+		QVERIFY(window.rail()->isEnabled());
+	};
+
+	/* Tor mode through another Tor is Tor mode still. */
+	leave(Qdc::TorGate::OTHER_TOR);
+	QVERIFY(config.torMode());
+	QVERIFY(!config.read(Qdc::Settings::BuiltInTor));
+
+	enter();
+	QTRY_VERIFY(window.findChild<Qdc::TorGate*>());
+	leave(static_cast<int>(Qdc::NetworkMode::Passive));
+	QTRY_COMPARE(config.read(Qdc::Settings::ConnectionMode), QStringLiteral("passive"));
+	QVERIFY(!config.torMode());
+
+	config.setString(Qdc::ConfigStore::Application, NETWORK, MODE, QStringLiteral("automatic"));
+}
+
+void TestShell::aModeIsNamedOnlyByItsName()
+{
+	using Qdc::NetworkMode;
+	QVERIFY(Qdc::networkModeNamed(QStringLiteral("tor")) == NetworkMode::Tor);
+	QVERIFY(Qdc::networkModeNamed(QStringLiteral("auto")) == NetworkMode::Automatic);
+	QVERIFY(Qdc::networkModeNamed(QStringLiteral("passive")) == NetworkMode::Passive);
+	for (const NetworkMode mode : {NetworkMode::Tor, NetworkMode::Automatic, NetworkMode::Passive})
+		QVERIFY(Qdc::networkModeNamed(Qdc::networkModeName(mode)) == mode);
+	for (const char* other : {"", "to", "tor ", "onion", "direct"})
+		QVERIFY2(!Qdc::networkModeNamed(QString::fromLatin1(other)), other);
 }
 
 QTEST_MAIN(TestShell)

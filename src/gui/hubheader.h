@@ -71,7 +71,7 @@ public:
 
 	/** A hub on this computer: nothing sent to it leaves it, TLS or not. */
 	void setLoopback(bool loopback);
-	/** An onion address: Tor encrypts it end to end, TLS or not. */
+	/** An adc:// onion address: Tor encrypts it end to end, and it gets an onion for a padlock. */
 	void setOnion(bool onion);
 
 	/**

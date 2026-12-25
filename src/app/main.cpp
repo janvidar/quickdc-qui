@@ -24,6 +24,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 #include <utility>
 
 #include <csignal>
@@ -200,6 +201,12 @@ int main(int argc, char** argv)
 		                                "when closed, minimised if not. What starting at login asks for."));
 	arguments.addOption(backgroundOption);
 
+	const QCommandLineOption modeOption(QStringLiteral("network-mode"),
+		QApplication::translate("main", "Connect as <mode> says in this run, whatever the settings say: tor, auto or passive. "
+		                                "The settings are left as they are."),
+		QApplication::translate("main", "mode"));
+	arguments.addOption(modeOption);
+
 	/* Hidden: reports this run whatever was chosen, and crashes a few seconds in. */
 	QCommandLineOption testCrash(QStringLiteral("test-crash"));
 	testCrash.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -217,19 +224,37 @@ int main(int argc, char** argv)
 		Qdc::Home::set(home.startsWith(QStringLiteral("~/")) ? QDir::homePath() + home.mid(1) : home);
 	}
 
+	std::optional<Qdc::NetworkMode> mode;
+	if (arguments.isSet(modeOption))
+	{
+		/* Never a guess: started some other way than was asked for, it could give away an address. */
+		mode = Qdc::networkModeNamed(arguments.value(modeOption).trimmed().toLower());
+		if (!mode)
+		{
+			std::fprintf(stderr, "QuickDC: --network-mode takes tor, auto or passive, not \"%s\"\n",
+				qPrintable(arguments.value(modeOption)));
+			return 1;
+		}
+	}
+
 	/*
 	 * Before the core, which would otherwise be built a second time over files the
 	 * first is writing. A second start hands its links over and is done.
 	 */
 	Qdc::Instance instance(Qdc::Home::resolved());
 
-	switch (instance.claim(arguments.positionalArguments()))
+	/* The one running keeps its own mode, so links meant for another are not handed to it. */
+	switch (instance.claim(mode ? QStringList() : arguments.positionalArguments()))
 	{
 		case Qdc::Instance::Outcome::Primary:
 			break;
 
 		case Qdc::Instance::Outcome::Forwarded:
-			return 0;
+			if (!mode) return 0;
+			QMessageBox::warning(nullptr, QApplication::applicationName(),
+				QApplication::translate("main", "QuickDC is already running, and goes on connecting the way it does now. "
+				                                "Quit it first to start it with --network-mode."));
+			return 1;
 
 		case Qdc::Instance::Outcome::Unreachable:
 			QMessageBox::critical(nullptr, QApplication::applicationName(),
@@ -273,6 +298,7 @@ int main(int argc, char** argv)
 	 * reverse order of declaration.
 	 */
 	Qdc::CoreThread core;
+	if (mode) core.setModeForRun(*mode);
 	if (!Qdc::Home::isDefault()) core.setHomeDirectory(Qdc::Home::directory());
 
 	/*
@@ -364,7 +390,12 @@ int main(int argc, char** argv)
 	}
 
 	/* Read while the core is up: turned off during the session means not installed at its end. */
-	updatesWanted = Qdc::ConfigBridge(&core).read(Qdc::Settings::UpdatesEnabled);
+	{
+		const Qdc::ConfigBridge config(&core);
+		updatesWanted = config.read(Qdc::Settings::UpdatesEnabled);
+		if (const Qdc::ConnectionMode now = config.connectionMode(); now.forRun)
+			updates.setRelaunchMode(Qdc::networkModeName(now.mode));
+	}
 
 	/*
 	 * Explicit rather than left to the destructor, so that flushing the download
