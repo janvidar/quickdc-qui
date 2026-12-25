@@ -613,6 +613,10 @@ This file is no longer there.</source>
         <translation>斜体</translation>
     </message>
     <message>
+        <source>Strikethrough</source>
+        <translation>删除线</translation>
+    </message>
+    <message>
         <source>&lt; &gt;</source>
         <translation>&lt; &gt;</translation>
     </message>
@@ -708,6 +712,10 @@ This file is no longer there.</source>
     <message>
         <source>Address:</source>
         <translation>地址：</translation>
+    </message>
+    <message>
+        <source>Address (leave empty to remove the link):</source>
+        <translation>地址（留空可移除链接）：</translation>
     </message>
     <message>
         <source>&apos;%1&apos; is not an address QuickDC will open. Web addresses and hub addresses work: http, https, adc, adcs and dchub.</source>

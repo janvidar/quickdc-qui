@@ -613,6 +613,10 @@ Ez a fájl már nincs ott.</translation>
         <translation>Dőlt</translation>
     </message>
     <message>
+        <source>Strikethrough</source>
+        <translation>Áthúzott</translation>
+    </message>
+    <message>
         <source>&lt; &gt;</source>
         <translation>&lt; &gt;</translation>
     </message>
@@ -708,6 +712,10 @@ Ez a fájl már nincs ott.</translation>
     <message>
         <source>Address:</source>
         <translation>Cím:</translation>
+    </message>
+    <message>
+        <source>Address (leave empty to remove the link):</source>
+        <translation>Cím (üresen hagyva a hivatkozás törlődik):</translation>
     </message>
     <message>
         <source>&apos;%1&apos; is not an address QuickDC will open. Web addresses and hub addresses work: http, https, adc, adcs and dchub.</source>

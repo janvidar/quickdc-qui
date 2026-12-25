@@ -621,6 +621,10 @@ Tento soubor už tam není.</translation>
         <translation>Kurzíva</translation>
     </message>
     <message>
+        <source>Strikethrough</source>
+        <translation>Přeškrtnuté</translation>
+    </message>
+    <message>
         <source>&lt; &gt;</source>
         <translation>&lt; &gt;</translation>
     </message>
@@ -716,6 +720,10 @@ Tento soubor už tam není.</translation>
     <message>
         <source>Address:</source>
         <translation>Adresa:</translation>
+    </message>
+    <message>
+        <source>Address (leave empty to remove the link):</source>
+        <translation>Adresa (prázdná odkaz odstraní):</translation>
     </message>
     <message>
         <source>&apos;%1&apos; is not an address QuickDC will open. Web addresses and hub addresses work: http, https, adc, adcs and dchub.</source>

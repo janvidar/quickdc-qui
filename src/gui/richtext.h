@@ -40,13 +40,13 @@ namespace Qdc {
  *     **bold**            *italic*            `code`
  *     ```                 > quote             [text](url)
  *     block               > continues         bare://url
- *     ```
+ *     ```                 > - with a list     ~~struck out~~
  *     - bullet            1. numbered
  *     - another           2. and on
  *       - under it           1. under that
  *
- * No headings, tables or images, and no nesting except a list in a list and emphasis
- * inside a quote or a list item. A remote user cannot introduce anything outside this set.
+ * No headings, tables or images, and no nesting except a list in a list, a list or a
+ * code block in a quote, and emphasis inside either. A remote user cannot introduce anything outside this set.
  */
 namespace RichText {
 
@@ -152,7 +152,10 @@ enum Property {
 	 * meant, and nothing about the file itself - so it is recorded here rather than
 	 * guessed from the name.
 	 */
-	MediaProperty = 0x1002
+	MediaProperty = 0x1002,
+
+	/** bool, on a block format: a list item or code that is part of a quote. */
+	QuotedProperty = 0x1003
 };
 
 /**
@@ -168,13 +171,16 @@ BlockKind blockKind(const QTextBlock& block);
 /** How deep a list item sits, 1 being a list of its own; 0 for anything but a list item. */
 int listDepth(const QTextBlock& block);
 
+/** Whether a block is quoted: a quote's prose, or a list item or a line of code in one. */
+bool isQuoted(const QTextBlock& block);
+
 /**
  * Make a block of 'kind', with the format it is drawn with. 'depth' is for a list item.
  *
- * An item is put in a list of its own: relinkLists() afterwards joins it to the ones
+ * Prose that is 'quoted' is a Quote. An item is put in a list of its own: relinkLists() afterwards joins it to the ones
  * around it.
  */
-void setBlockKind(const QTextBlock& block, BlockKind kind, int depth = 1);
+void setBlockKind(const QTextBlock& block, BlockKind kind, int depth = 1, bool quoted = false);
 
 /**
  * Put every list item in the list markdown will read it in, so that the numbers and the
@@ -193,6 +199,7 @@ struct Run {
 	QString text;
 	bool bold = false;
 	bool italic = false;
+	bool strike = false;
 	bool code = false;
 
 	/** Where it links, or the magnet of a file. */
@@ -206,6 +213,7 @@ struct Run {
 struct Passage {
 	BlockKind kind = Paragraph;
 	int depth = 0;
+	bool quoted = false;
 	QList<Run> runs;
 };
 

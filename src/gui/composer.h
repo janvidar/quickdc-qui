@@ -7,6 +7,8 @@
 
 #include "richtext.h"
 
+#include <QHash>
+#include <QKeySequence>
 #include <QList>
 #include <QStringList>
 #include <QTextEdit>
@@ -59,6 +61,9 @@ public:
 
 	/** What the box shows pictures with, at the size there is room for. */
 	RichText::ComposeOptions composeOptions() const;
+
+	/** Make what 'range' selects a link to 'href', or no link when that is empty; the cursor ends up after it. */
+	void setLink(QTextCursor range, const QString& href);
 
 	QSize sizeHint() const override;
 
@@ -138,6 +143,18 @@ private:
 
 	/** Turn the block under 'cursor' back into prose: out of any list, unmarked, unindented. */
 	void makeParagraph(QTextCursor cursor);
+
+	/** An address pasted over some words makes them a link to it. False when that is not what this is. */
+	bool linkSelection(const QMimeData* source);
+
+	/**
+	 * Take a marker just typed at the start of a line for what it means: "- " or "* " a
+	 * list, "1. " a numbered one, "> " a quote, "```" a code block.
+	 */
+	bool formatTyped();
+
+	/** Where the cursor was left by formatTyped(), until the next key. */
+	int m_formattedAt = -1;
 
 	/** Tab, or Shift+Tab when 'by' is -1. False when there was nothing for it to move. */
 	bool indent(int by);
@@ -337,15 +354,16 @@ private:
 
 	void toggleBold();
 	void toggleItalic();
+	void toggleStrike();
 	void toggleCode();
 
 	/** Turn the selected blocks into a quote, a code block or a list, or back to prose. */
 	void toggleBlockKind(RichText::BlockKind kind);
 
-	/** Whether every selected block is of this kind, or the one the cursor is in. */
+	/** Whether every selected block is of this kind, or for Quote in one, or the one the cursor is in. */
 	bool allOfKind(RichText::BlockKind kind) const;
 
-	/** Ask for an address and turn the selection into a link to it. */
+	/** Ask for an address and link the selection to it, or change or remove the link the cursor is in. */
 	void insertLink();
 
 	/** A format button's tooltip: what it does, and the key for it when it has one. */
@@ -375,6 +393,7 @@ private:
 
 	QToolButton* m_bold;
 	QToolButton* m_italic;
+	QToolButton* m_strike;
 	QToolButton* m_code;
 	QToolButton* m_quote;
 	QToolButton* m_codeBlock;
@@ -386,6 +405,9 @@ private:
 
 	/** Everything that applies formatting, so it can be enabled as a group. */
 	QList<QToolButton*> m_formatButtons;
+
+	/** The key for each that has one. */
+	QHash<const QToolButton*, QKeySequence> m_keys;
 
 	bool m_richTextEnabled = true;
 

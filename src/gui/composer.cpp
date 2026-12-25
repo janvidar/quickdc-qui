@@ -26,6 +26,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QStringListModel>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
@@ -33,6 +34,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidgetAction>
+
+#include <utility>
 
 namespace {
 
@@ -127,6 +130,13 @@ void set_glyph_icon(QToolButton* button, const QString& glyph)
 /** How many emoji per row in the picker. */
 constexpr int EMOJI_COLUMNS = 8;
 
+/** What Control is called where it sends a post. */
+#ifdef Q_OS_MACOS
+const QString COMMAND = QStringLiteral("⌘");
+#else
+const QString COMMAND = QStringLiteral("Ctrl +");
+#endif
+
 /** How far Tab moves a line of code, in spaces: what a tab is drawn as in the feed. */
 constexpr int CODE_INDENT = 4;
 
@@ -216,8 +226,42 @@ QList<Span> selected_spans(const QTextCursor& cursor)
 	return spans;
 }
 
+/** The whole of the link at 'cursor', selected; or 'cursor' as it is when it is in none. */
+QTextCursor link_at(const QTextCursor& cursor)
+{
+	const int at = cursor.position();
+	int from = -1;
+	int to = -1;
+	QString href;
+
+	const QTextBlock block = cursor.block();
+	for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+	{
+		const QTextFragment run = it.fragment();
+		const QString target = run.charFormat().anchorHref();
+
+		if (target.isEmpty() || target != href || to != run.position())
+		{
+			/* The run before this one ended a link; it is the one if the cursor is in it. */
+			if (from >= 0 && at >= from && at <= to) break;
+			from = target.isEmpty() ? -1 : run.position();
+			href = target;
+		}
+		to = run.position() + run.length();
+	}
+
+	QTextCursor link = cursor;
+	if (from >= 0 && at >= from && at <= to)
+	{
+		link.setPosition(from);
+		link.setPosition(to, QTextCursor::KeepAnchor);
+	}
+	return link;
+}
+
 bool is_bold(const QTextCharFormat& format) { return format.fontWeight() >= QFont::Bold; }
 bool is_italic(const QTextCharFormat& format) { return format.fontItalic(); }
+bool is_struck(const QTextCharFormat& format) { return format.fontStrikeOut(); }
 bool is_code(const QTextCharFormat& format)
 {
 	return format.property(Qdc::RichText::CodeProperty).toBool();
@@ -393,6 +437,8 @@ void Qdc::ComposerEdit::insertFromMimeData(const QMimeData* source)
 		return;
 	}
 
+	if (linkSelection(source)) return;
+
 	/* Out of this box or another like it: as it was, lists and quotes and all. */
 	const QString own = QString::fromLatin1(RichText::PASSAGES_MIME);
 	if (source->hasFormat(own)
@@ -501,6 +547,80 @@ void Qdc::ComposerEdit::insertFromMimeData(const QMimeData* source)
 	setTextCursor(out);
 }
 
+bool Qdc::ComposerEdit::linkSelection(const QMimeData* source)
+{
+	const QTextCursor cursor = textCursor();
+	if (!cursor.hasSelection() || !source->hasText()) return false;
+
+	const QString address = source->text().trimmed();
+	const auto isAddress = [](const QString& text) {
+		for (const QChar one : text) if (one.isSpace()) return false;
+		return RichText::isLinkable(QUrl(text, QUrl::StrictMode));
+	};
+
+	/* Over an address, another one is meant to take its place. */
+	const QString text = cursor.selectedText();
+	if (!isAddress(address) || isAddress(text.trimmed()) || text.trimmed().isEmpty()
+	    || text.contains(QChar::ParagraphSeparator)
+	    || text.contains(QChar::ObjectReplacementCharacter)) return false;
+
+	const QList<Span> spans = selected_spans(cursor);
+	if (spans.isEmpty()) return false;
+
+	/* Nor is a file made into something else. */
+	for (const Span& span : spans)
+		if (RichText::readMagnet(QUrl(span.format.anchorHref(), QUrl::StrictMode)).isValid()) return false;
+
+	setLink(cursor, address);
+	return true;
+}
+
+void Qdc::ComposerEdit::setLink(QTextCursor range, const QString& href)
+{
+	const auto link = [&href](QTextCharFormat& format) {
+		format.setAnchor(!href.isEmpty());
+		if (href.isEmpty())
+		{
+			format.clearProperty(QTextFormat::AnchorHref);
+			format.clearProperty(QTextFormat::TextUnderlineStyle);
+			format.clearProperty(QTextFormat::FontUnderline);
+			return;
+		}
+		format.setAnchorHref(href);
+		format.setFontUnderline(true);
+	};
+
+	const int end = range.selectionEnd();
+	range.beginEditBlock();
+	if (range.hasSelection())
+	{
+		for (Span& span : selected_spans(range))
+		{
+			link(span.format);
+			range.setPosition(span.position);
+			range.setPosition(span.position + span.length, QTextCursor::KeepAnchor);
+			range.setCharFormat(span.format);
+		}
+		range.setPosition(end);
+	}
+	else if (!href.isEmpty())
+	{
+		QTextCharFormat format;
+		link(format);
+		range.insertText(href, format);
+	}
+	range.endEditBlock();
+	setTextCursor(range);
+
+	/* Or what is typed next would be more of the link. */
+	QTextCharFormat after = currentCharFormat();
+	after.clearProperty(QTextFormat::IsAnchor);
+	after.clearProperty(QTextFormat::AnchorHref);
+	after.clearProperty(QTextFormat::TextUnderlineStyle);
+	after.clearProperty(QTextFormat::FontUnderline);
+	setCurrentCharFormat(after);
+}
+
 QMimeData* Qdc::ComposerEdit::createMimeDataFromSelection() const
 {
 	QMimeData* data = QTextEdit::createMimeDataFromSelection();
@@ -591,8 +711,12 @@ void Qdc::ComposerEdit::makeParagraph(QTextCursor cursor)
 {
 	const bool code = RichText::blockKind(cursor.block()) == RichText::CodeBlock;
 
+	/* A list or code in a quote is left first, and the quote after that. */
+	const bool quoted = RichText::isQuoted(cursor.block())
+		&& RichText::blockKind(cursor.block()) != RichText::Quote;
+
 	cursor.beginEditBlock();
-	RichText::setBlockKind(cursor.block(), RichText::Paragraph);
+	RichText::setBlockKind(cursor.block(), RichText::Paragraph, 1, quoted);
 	RichText::relinkLists(*document());
 	cursor.endEditBlock();
 	setTextCursor(cursor);
@@ -642,7 +766,8 @@ bool Qdc::ComposerEdit::indentItems(int by)
 	QTextCursor cursor(document());
 	cursor.beginEditBlock();
 	for (const QTextBlock& item : items)
-		RichText::setBlockKind(item, RichText::blockKind(item), RichText::listDepth(item) + by);
+		RichText::setBlockKind(item, RichText::blockKind(item), RichText::listDepth(item) + by,
+		                       RichText::isQuoted(item));
 	RichText::relinkLists(*document());
 	cursor.endEditBlock();
 
@@ -699,6 +824,15 @@ bool Qdc::ComposerEdit::event(QEvent* event)
 	if (event->type() == QEvent::ShortcutOverride && m_richTextEnabled)
 	{
 		QKeyEvent* key = static_cast<QKeyEvent*>(event);
+
+		/* On Linux Qt has these for the end of the line; here they are the composer's. */
+		const int pressed = key->keyCombination().toCombined();
+		if (pressed == (Qt::CTRL | Qt::Key_E).toCombined() || pressed == (Qt::CTRL | Qt::Key_K).toCombined())
+		{
+			key->ignore();
+			return true;
+		}
+
 		if (key->matches(QKeySequence::Bold) || key->matches(QKeySequence::Italic))
 		{
 			key->accept();
@@ -753,13 +887,15 @@ void Qdc::ComposerEdit::paintEvent(QPaintEvent* event)
 
 	for (QTextBlock block = document()->begin(); block.isValid(); block = block.next())
 	{
-		const RichText::BlockKind kind = RichText::blockKind(block);
-		if (kind != RichText::Quote && kind != RichText::CodeBlock) continue;
+		const bool quoted = RichText::isQuoted(block);
+		const bool literal = RichText::blockKind(block) == RichText::CodeBlock;
+		if (!quoted && !literal) continue;
 
 		const QRectF rect = layout->blockBoundingRect(block).translated(offset);
 		if (!rect.intersects(shown)) continue;
 
-		(kind == RichText::Quote ? quotes : code).append(rect);
+		if (quoted) quotes.append(rect);
+		if (literal) code.append(rect);
 	}
 
 	if (!code.isEmpty())
@@ -782,8 +918,49 @@ void Qdc::ComposerEdit::paintEvent(QPaintEvent* event)
 	}
 }
 
+bool Qdc::ComposerEdit::formatTyped()
+{
+	QTextCursor cursor = textCursor();
+	const QTextBlock block = cursor.block();
+	const RichText::BlockKind here = RichText::blockKind(block);
+	if (here != RichText::Paragraph && here != RichText::Quote) return false;
+
+	const QString typed = block.text().left(cursor.positionInBlock());
+
+	RichText::BlockKind kind;
+	if (typed == QLatin1String("- ") || typed == QLatin1String("* ")) kind = RichText::Bullet;
+	else if (typed == QLatin1String("1. ") || typed == QLatin1String("1) ")) kind = RichText::Number;
+	else if (typed == QLatin1String("```")) kind = RichText::CodeBlock;
+	else if (typed == QLatin1String("> ") && here == RichText::Paragraph) kind = RichText::Quote;
+	else return false;
+
+	cursor.beginEditBlock();
+	cursor.setPosition(block.position(), QTextCursor::KeepAnchor);
+	cursor.removeSelectedText();
+	RichText::setBlockKind(cursor.block(), kind, 1, RichText::isQuoted(cursor.block()));
+	RichText::relinkLists(*document());
+	cursor.endEditBlock();
+	setTextCursor(cursor);
+
+	if (kind == RichText::CodeBlock && cursor.block().length() <= 1)
+		setCurrentCharFormat(RichText::codeBlockText());
+
+	m_formattedAt = cursor.position();
+	emit cursorPositionChanged();
+	return true;
+}
+
 void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 {
+	/* Backspace straight after a marker was taken for formatting gives the marker back. */
+	const int formattedAt = std::exchange(m_formattedAt, -1);
+	if (event->key() == Qt::Key_Backspace && event->modifiers() == Qt::NoModifier
+	    && formattedAt >= 0 && formattedAt == textCursor().position() && !textCursor().hasSelection())
+	{
+		undo();
+		return;
+	}
+
 	QAbstractItemView* popup = m_completer->popup();
 
 	/*
@@ -920,6 +1097,10 @@ void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 
 	QTextEdit::keyPressEvent(event);
 
+	if (m_richTextEnabled && (event->text() == QLatin1String(" ") || event->text() == QLatin1String("`"))
+	    && formatTyped())
+		return;
+
 	const QString prefix = mentionPrefix();
 
 	if (prefix.length() < MENTION_MINIMUM)
@@ -946,6 +1127,7 @@ Qdc::Composer::Composer(QWidget* parent)
 	, m_send(new QToolButton(this))
 	, m_bold(makeFormatButton(tr("B"), tr("Bold"), true, false, false))
 	, m_italic(makeFormatButton(tr("I"), tr("Italic"), false, true, false))
+	, m_strike(makeFormatButton(QStringLiteral("S"), tr("Strikethrough"), false, false, false))
 	, m_code(makeFormatButton(tr("< >"), tr("Code"), false, false, true))
 	, m_quote(makeFormatButton(tr("❝"), tr("Quote"), false, false, false))
 	, m_codeBlock(makeFormatButton(tr("≣"), tr("Code block"), false, false, true))
@@ -965,7 +1147,7 @@ Qdc::Composer::Composer(QWidget* parent)
 	 * Attaching belongs with the formatting: a file is offered as a markdown link, so it
 	 * can only be sent where a message may say it is markdown at all.
 	 */
-	m_formatButtons = {m_bold, m_italic, m_code, m_quote, m_codeBlock,
+	m_formatButtons = {m_bold, m_italic, m_strike, m_code, m_quote, m_codeBlock,
 	                   m_bullets, m_numbers, m_link, m_attach, m_image};
 
 	/*
@@ -979,11 +1161,38 @@ Qdc::Composer::Composer(QWidget* parent)
 
 	connect(m_bold, &QToolButton::clicked, this, &Composer::toggleBold);
 	connect(m_italic, &QToolButton::clicked, this, &Composer::toggleItalic);
+	connect(m_strike, &QToolButton::clicked, this, &Composer::toggleStrike);
 	connect(m_code, &QToolButton::clicked, this, &Composer::toggleCode);
 	connect(m_edit, &ComposerEdit::boldRequested, m_bold, &QToolButton::click);
 	connect(m_edit, &ComposerEdit::italicRequested, m_italic, &QToolButton::click);
-	m_bold->setToolTip(formatTip(m_bold));
-	m_italic->setToolTip(formatTip(m_italic));
+
+	/*
+	 * Shortcuts, not keys looked for in the box: Qt then finds Shift+7 also on a keyboard
+	 * where that is typed as another character.
+	 */
+	m_keys = {
+		{m_bold, QKeySequence(QKeySequence::Bold)},
+		{m_italic, QKeySequence(QKeySequence::Italic)},
+		{m_strike, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_X)},
+		{m_code, QKeySequence(Qt::CTRL | Qt::Key_E)},
+		{m_codeBlock, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E)},
+		{m_link, QKeySequence(Qt::CTRL | Qt::Key_K)},
+		{m_numbers, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_7)},
+		{m_bullets, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_8)},
+		{m_quote, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_9)}
+	};
+	for (QToolButton* button : m_formatButtons)
+	{
+		button->setToolTip(formatTip(button));
+		if (!m_keys.contains(button)) continue;
+
+		/* The box has these two itself; see ComposerEdit::keyPressEvent(). */
+		if (button == m_bold || button == m_italic) continue;
+
+		QShortcut* shortcut = new QShortcut(m_keys.value(button), m_edit);
+		shortcut->setContext(Qt::WidgetShortcut);
+		connect(shortcut, &QShortcut::activated, button, &QToolButton::click);
+	}
 	connect(m_quote, &QToolButton::clicked, this, [this] {
 		toggleBlockKind(RichText::Quote);
 	});
@@ -1090,6 +1299,7 @@ QToolButton* Qdc::Composer::makeFormatButton(const QString& label,
 	 * paths, and it says what it does in any language.
 	 */
 	QFont face = button->font();
+	face.setStrikeOut(label == QLatin1String("S"));
 	face.setBold(bold);
 	face.setItalic(italic);
 	if (monospace) face.setFamily(RichText::monospaceFamily());
@@ -1103,9 +1313,9 @@ QToolButton* Qdc::Composer::makeFormatButton(const QString& label,
 QString Qdc::Composer::formatTip(const QToolButton* button) const
 {
 	const QString name = button->accessibleName();
-	if (button != m_bold && button != m_italic) return name;
+	const QKeySequence key = m_keys.value(button);
+	if (key.isEmpty()) return name;
 
-	const QKeySequence key(button == m_bold ? QKeySequence::Bold : QKeySequence::Italic);
 	return QStringLiteral("%1 (%2)").arg(name, key.toString(QKeySequence::NativeText));
 }
 
@@ -1151,8 +1361,8 @@ void Qdc::Composer::setFill(Fill fill)
 
 	m_send->setToolTip(available ? tr("Post this (%1 Return)",
 	                                  "the modifier that sends when Return does not")
-	                                  .arg(QStringLiteral("⌘"))
-	                             : QString());
+	                                  .arg(COMMAND)
+	                             : tr("Send the message (Return; Shift+Return for a new line)"));
 
 	/*
 	 * And this widget with it, since a box told to take the height it is given is inside
@@ -1276,31 +1486,10 @@ void Qdc::Composer::setQuoted(const QString& body, bool richText)
 	else
 		cursor.insertText(body);
 
-	/*
-	 * And every block of it marked as a quote, which is what makes it leave as one. A
-	 * list inside something being quoted is still quoted: its items keep their markers
-	 * as text, since a quote is one kind of block and cannot be an item as well.
-	 */
-	cursor.movePosition(QTextCursor::Start);
-
-	while (true)
-	{
-		const QTextBlock block = cursor.block();
-
-		if (QTextList* list = block.textList())
-		{
-			const QString marker = list->format().style() == QTextListFormat::ListDecimal
-				? QStringLiteral("%1. ").arg(list->itemNumber(block) + 1)
-				: QStringLiteral("\u2022 ");
-
-			QTextCursor front(block);
-			front.insertText(marker, QTextCharFormat());
-		}
-
-		RichText::setBlockKind(block, RichText::Quote);
-
-		if (!cursor.movePosition(QTextCursor::NextBlock)) break;
-	}
+	/* And every block of it quoted, which is what makes it leave as a quote. */
+	for (QTextBlock block = m_edit->document()->begin(); block.isValid(); block = block.next())
+		RichText::setBlockKind(block, RichText::blockKind(block), RichText::listDepth(block), true);
+	RichText::relinkLists(*m_edit->document());
 
 	/*
 	 * A paragraph of their own underneath, outside the quote, with the cursor in it -
@@ -1394,6 +1583,12 @@ void Qdc::Composer::toggleItalic()
 	reformat([on](QTextCharFormat& format) { format.setFontItalic(on); });
 }
 
+void Qdc::Composer::toggleStrike()
+{
+	const bool on = !inForce(is_struck);
+	reformat([on](QTextCharFormat& format) { format.setFontStrikeOut(on); });
+}
+
 void Qdc::Composer::toggleCode()
 {
 	const bool on = !inForce(is_code);
@@ -1405,19 +1600,29 @@ void Qdc::Composer::toggleBlockKind(RichText::BlockKind kind)
 	const QTextCursor cursor = m_edit->textCursor();
 
 	/* Pressing the button again puts the blocks back to prose, so one control applies and lifts. */
-	const RichText::BlockKind to = allOfKind(kind) ? RichText::Paragraph : kind;
+	const bool lifting = allOfKind(kind);
+	const RichText::BlockKind to = lifting ? RichText::Paragraph : kind;
 	const bool wasCode = RichText::blockKind(cursor.block()) == RichText::CodeBlock;
 
 	QTextCursor edit(m_edit->document());
 	edit.beginEditBlock();
 	for (const QTextBlock& block : selected_blocks(cursor))
-		RichText::setBlockKind(block, to, qMax(1, RichText::listDepth(block)));
+	{
+		/* A quote is around what is in it: a list quoted is a list still, and one in a quote stays quoted. */
+		const RichText::BlockKind had = RichText::blockKind(block);
+		const int depth = qMax(1, RichText::listDepth(block));
+		if (kind == RichText::Quote)
+			RichText::setBlockKind(block, had == RichText::Quote ? RichText::Paragraph : had, depth, !lifting);
+		else
+			RichText::setBlockKind(block, to, depth, RichText::isQuoted(block));
+	}
 	RichText::relinkLists(*m_edit->document());
 	edit.endEditBlock();
 
 	/* An empty block has no text to take the format from. */
-	if (!cursor.hasSelection() && wasCode != (to == RichText::CodeBlock))
-		m_edit->setCurrentCharFormat(to == RichText::CodeBlock ? RichText::codeBlockText()
+	const bool isCode = RichText::blockKind(cursor.block()) == RichText::CodeBlock;
+	if (!cursor.hasSelection() && wasCode != isCode)
+		m_edit->setCurrentCharFormat(isCode ? RichText::codeBlockText()
 		                                                       : QTextCharFormat());
 
 	m_edit->setFocus(Qt::OtherFocusReason);
@@ -1427,7 +1632,8 @@ void Qdc::Composer::toggleBlockKind(RichText::BlockKind kind)
 bool Qdc::Composer::allOfKind(RichText::BlockKind kind) const
 {
 	for (const QTextBlock& block : selected_blocks(m_edit->textCursor()))
-		if (RichText::blockKind(block) != kind) return false;
+		if (kind == RichText::Quote ? !RichText::isQuoted(block)
+		                            : RichText::blockKind(block) != kind) return false;
 
 	return true;
 }
@@ -1435,50 +1641,50 @@ bool Qdc::Composer::allOfKind(RichText::BlockKind kind) const
 void Qdc::Composer::insertLink()
 {
 	QTextCursor cursor = m_edit->textCursor();
+	if (RichText::blockKind(cursor.block()) == RichText::CodeBlock) return;
 
-	if (!cursor.hasSelection()) cursor.select(QTextCursor::WordUnderCursor);
+	/* The link the cursor is in, all of it; or else what is selected, or the word it is in. */
+	QString linked;
+	if (!cursor.hasSelection())
+	{
+		const QTextCursor link = link_at(cursor);
+		cursor = link;
+		if (!link.hasSelection()) cursor.select(QTextCursor::WordUnderCursor);
+	}
+	for (const Span& span : selected_spans(cursor))
+		if (linked.isEmpty()) linked = span.format.anchorHref();
 
-	const QString label = cursor.selectedText();
+	/* A file is linked to by its hash, which nobody edits. */
+	if (RichText::readMagnet(QUrl(linked, QUrl::StrictMode)).isValid()) return;
 
 	bool accepted = false;
 	const QString typed = QInputDialog::getText(this, tr("Link"),
-		tr("Address:"), QLineEdit::Normal, QString(), &accepted);
+		linked.isEmpty() ? tr("Address:") : tr("Address (leave empty to remove the link):"),
+		QLineEdit::Normal, linked, &accepted).trimmed();
 
-	if (!accepted) return;
+	if (!accepted || (typed.isEmpty() && linked.isEmpty())) return;
 
-	const QUrl url(typed.trimmed(), QUrl::StrictMode);
+	QUrl url(typed, QUrl::StrictMode);
+
+	/* "example.org" is the web address it looks like. */
+	if (url.scheme().isEmpty() && typed.contains(QLatin1Char('.')))
+		url = QUrl(QStringLiteral("https://") + typed, QUrl::StrictMode);
 
 	/*
 	 * The same set the feed is willing to open, checked here so that a link nobody
 	 * could follow is refused while it can still be corrected rather than arriving as
 	 * dead text at the far end.
 	 */
-	if (!RichText::isLinkable(url))
+	if (!typed.isEmpty() && !RichText::isLinkable(url))
 	{
 		QMessageBox::information(this, tr("Link"),
 			tr("'%1' is not an address QuickDC will open. Web addresses and hub "
 			   "addresses work: http, https, adc, adcs and dchub.")
-				.arg(typed.trimmed()));
+				.arg(typed));
 		return;
 	}
 
-	QTextCharFormat format;
-	format.setAnchor(true);
-	format.setAnchorHref(url.toString());
-	format.setFontUnderline(true);
-
-	cursor.insertText(label.isEmpty() ? url.toString() : label, format);
-
-	/*
-	 * The anchor format would otherwise carry on into whatever is typed next, which
-	 * would quietly extend the link past its text.
-	 */
-	QTextCharFormat plain;
-	plain.setAnchor(false);
-	plain.setAnchorHref(QString());
-	plain.setFontUnderline(false);
-	m_edit->setCurrentCharFormat(plain);
-
+	m_edit->setLink(cursor, typed.isEmpty() ? QString() : url.toString());
 	m_edit->setFocus(Qt::OtherFocusReason);
 }
 
@@ -1546,6 +1752,7 @@ void Qdc::Composer::refreshFormatState()
 	const std::pair<QToolButton*, bool> states[] = {
 		{m_bold, inForce(is_bold)},
 		{m_italic, inForce(is_italic)},
+		{m_strike, inForce(is_struck)},
 		{m_code, inForce(is_code)},
 		{m_quote, allOfKind(RichText::Quote)},
 		{m_codeBlock, allOfKind(RichText::CodeBlock)},

@@ -16,6 +16,7 @@
 #include <gui/richtext.h>
 
 #include <QImage>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QTemporaryDir>
 #include <QTextImageFormat>
@@ -27,6 +28,7 @@
 #include <QClipboard>
 #include <QTextBlock>
 #include <QTextList>
+#include <QTimer>
 #include <QToolButton>
 
 class TestComposer : public QObject {
@@ -40,7 +42,7 @@ private slots:
 	void backspaceAtTheStartOfAQuoteLineMakesItProse();
 	void aLineBreakInsideAnItemIsOneItem();
 	void aBulletThatIsNotDrawnIsNotSent();
-	void quotingAListItemTakesItOutOfTheList();
+	void aListItemQuotedIsAnItemStill();
 
 	void aQuotedPostIsSentAsItIsShown();
 	void aQuotedPostWithAListKeepsTheReplyOutsideIt();
@@ -79,6 +81,17 @@ private slots:
 	void inlineCodeIsDrawnOnAPanel();
 	void anIndentIsUndoneInOne();
 	void anEmptyItemUnderAnotherIsNotAHeading();
+
+	void markersTypedAreFormatting_data();
+	void markersTypedAreFormatting();
+	void backspaceGivesTheMarkerBack();
+	void markersElsewhereAreText();
+	void anAddressPastedOverWordsLinksThem();
+	void aLinkIsChangedAndRemoved();
+	void everyButtonWithAKeyAnswersToIt();
+	void aQuotedListIsLeftOneStepAtATime();
+	void aQuotedPostKeepsItsStructure();
+	void theSendKeyIsNamedForThisSystem();
 };
 
 namespace {
@@ -159,7 +172,7 @@ bool shownIsSent(const Rig& rig, QString* why)
 
 		if (kind == Qdc::RichText::Bullet) bullets++;
 
-		if (kind == Qdc::RichText::Quote)
+		if (Qdc::RichText::isQuoted(block))
 		{
 			QString text = block.text();
 			text.replace(QChar::LineSeparator, QLatin1Char('\n'));
@@ -344,7 +357,7 @@ void TestComposer::aBulletThatIsNotDrawnIsNotSent()
 	QVERIFY(!Qdc::RichText::hasMarkup(document));
 }
 
-void TestComposer::quotingAListItemTakesItOutOfTheList()
+void TestComposer::aListItemQuotedIsAnItemStill()
 {
 	Rig rig(true);
 	rig.type(QStringLiteral("item"));
@@ -353,10 +366,18 @@ void TestComposer::quotingAListItemTakesItOutOfTheList()
 
 	rig.click(QStringLiteral("Quote"));
 
-	/* One kind at a time: a quote, with no bullet drawn in front of it. */
-	QVERIFY(!rig.block(0).textList());
-	QCOMPARE(Qdc::RichText::blockKind(rig.block(0)), Qdc::RichText::Quote);
+	/* Drawn as both, and sent as both. */
+	QVERIFY(rig.block(0).textList());
+	QVERIFY(Qdc::RichText::isQuoted(rig.block(0)));
+	QCOMPARE(rig.sent(), QStringLiteral("> - item"));
+	QVERIFY_SHOWN_IS_SENT(rig);
+
+	/* Each is taken off by its own button. */
+	rig.click(QStringLiteral("Bulleted list"));
 	QCOMPARE(rig.sent(), QStringLiteral("> item"));
+	rig.click(QStringLiteral("Bulleted list"));
+	rig.click(QStringLiteral("Quote"));
+	QCOMPARE(rig.sent(), QStringLiteral("- item"));
 }
 
 void TestComposer::aQuotedPostIsSentAsItIsShown()
@@ -483,6 +504,9 @@ void TestComposer::markdownComesBackOutOfTheBoxAsItWentIn_data()
 	QTest::newRow("list then prose") << QStringLiteral("- one\n\nafter");
 	QTest::newRow("quote") << QStringLiteral("> quoted\n\nreply");
 	QTest::newRow("code block") << QStringLiteral("```\nint x;\n```");
+	QTest::newRow("struck") << QStringLiteral("a ~~b **c** `d`~~ e");
+	QTest::newRow("list in a quote") << QStringLiteral("> intro\n> \n> 1. one\n>    - under\n> 2. two\n> \n> after\n\nreply");
+	QTest::newRow("code in a quote") << QStringLiteral("> ```\n> if (x)\n>     y();\n> ```\n\nreply");
 	QTest::newRow("link") << QStringLiteral("see [the site](https://example.org/) now");
 	QTest::newRow("attachment") << QStringLiteral("[pasted.png](") + MAGNET + QStringLiteral(")");
 	QTest::newRow("picture") << QStringLiteral("![pasted.png](") + MAGNET + QStringLiteral(")");
@@ -943,6 +967,239 @@ void TestComposer::anEmptyItemUnderAnotherIsNotAHeading()
 	rig.press(Qt::Key_Return);
 	rig.press(Qt::Key_Tab);
 	QCOMPARE(rig.sent(), QStringLiteral("- a"));
+}
+
+void TestComposer::markersTypedAreFormatting_data()
+{
+	QTest::addColumn<QString>("typed");
+	QTest::addColumn<QString>("sent");
+
+	QTest::newRow("dash") << QStringLiteral("- one") << QStringLiteral("- one");
+	QTest::newRow("star") << QStringLiteral("* one") << QStringLiteral("- one");
+	QTest::newRow("number") << QStringLiteral("1. one") << QStringLiteral("1. one");
+	QTest::newRow("quote") << QStringLiteral("> one") << QStringLiteral("> one");
+	QTest::newRow("quoted list") << QStringLiteral("> - one") << QStringLiteral("> - one");
+	QTest::newRow("code") << QStringLiteral("```x = *y*") << QStringLiteral("```\nx = *y*\n```");
+}
+
+void TestComposer::markersTypedAreFormatting()
+{
+	QFETCH(QString, typed);
+	QFETCH(QString, sent);
+
+	Rig rig(true);
+	rig.type(typed);
+	QCOMPARE(rig.sent(), sent);
+	QVERIFY(Qdc::RichText::hasMarkup(*rig.edit->document()));
+
+	/* Not where it could not be sent. */
+	Rig plain(true);
+	plain.composer.setRichTextEnabled(false);
+	plain.type(typed);
+	QCOMPARE(plain.edit->toPlainText(), typed);
+}
+
+void TestComposer::backspaceGivesTheMarkerBack()
+{
+	for (const QString& marker : {QStringLiteral("- "), QStringLiteral("1. "), QStringLiteral("> "), QStringLiteral("```")})
+	{
+		Rig rig(true);
+		rig.type(marker);
+		QVERIFY(Qdc::RichText::hasMarkup(*rig.edit->document()));
+		rig.press(Qt::Key_Backspace);
+		rig.type(QStringLiteral("x"));
+		QCOMPARE(rig.edit->toPlainText(), QString(marker + QStringLiteral("x")));
+		QVERIFY(!Qdc::RichText::hasMarkup(*rig.edit->document()));
+	}
+
+	/* Later on it is Backspace as ever. */
+	Rig rig(true);
+	rig.type(QStringLiteral("- ab"));
+	rig.press(Qt::Key_Backspace);
+	QCOMPARE(rig.sent(), QStringLiteral("- a"));
+}
+
+void TestComposer::markersElsewhereAreText()
+{
+	Rig rig(true);
+	rig.type(QStringLiteral("a - b 1. c > d *e* -f"));
+	QVERIFY(!Qdc::RichText::hasMarkup(*rig.edit->document()));
+}
+
+void TestComposer::anAddressPastedOverWordsLinksThem()
+{
+	const auto address = [](const QString& text) {
+		QMimeData* data = new QMimeData;
+		data->setText(text);
+		return data;
+	};
+
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("see **the** site now"), true);
+	select(rig, 4, 12);
+	paste(rig, address(QStringLiteral("https://example.org/a\n")));
+	rig.type(QStringLiteral("!"));
+	QCOMPARE(rig.edit->toPlainText(), QStringLiteral("see the site! now"));
+	QCOMPARE(rig.sent(), QStringLiteral("see [**the**](https://example.org/a)[ site](https://example.org/a)! now"));
+
+	/* Words go in place of words, and an address in place of an address. */
+	Rig words(true);
+	words.type(QStringLiteral("one two"));
+	select(words, 4, 7);
+	paste(words, address(QStringLiteral("three")));
+	QCOMPARE(words.sent(), QStringLiteral("one three"));
+
+	Rig other(true);
+	other.type(QStringLiteral("https://example.org/a"));
+	other.edit->selectAll();
+	paste(other, address(QStringLiteral("https://example.org/b")));
+	QCOMPARE(other.edit->toPlainText(), QStringLiteral("https://example.org/b"));
+
+	/* An address nobody would open is only text. */
+	Rig bad(true);
+	bad.type(QStringLiteral("word"));
+	bad.edit->selectAll();
+	paste(bad, address(QStringLiteral("javascript:x")));
+	QCOMPARE(bad.edit->toPlainText(), QStringLiteral("javascript:x"));
+}
+
+/* Answers the dialog that asks for an address, once it is up. */
+struct Answer {
+	QTimer timer;
+	QString stood;
+
+	explicit Answer(const QString& address)
+	{
+		QObject::connect(&timer, &QTimer::timeout, &timer, [this, address] {
+			QInputDialog* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			timer.stop();
+			stood = dialog->textValue();
+			dialog->setTextValue(address);
+			dialog->accept();
+		});
+		timer.start(1);
+	}
+};
+
+/* Press the link button, and answer what it asks with 'address'. Gives what stood there. */
+static QString askForLink(Rig& rig, const QString& address)
+{
+	Answer answer(address);
+	rig.click(QStringLiteral("Link"));
+	return answer.stood;
+}
+
+void TestComposer::aLinkIsChangedAndRemoved()
+{
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("a [the **site**](https://example.org/a) b"), true);
+
+	/* With the cursor anywhere in it. */
+	for (const int at : {2, 5, 10})
+	{
+		select(rig, at, at);
+		QCOMPARE(askForLink(rig, QStringLiteral("https://example.org/a")), QStringLiteral("https://example.org/a"));
+	}
+
+	select(rig, 4, 4);
+	askForLink(rig, QStringLiteral("example.org/b"));
+	QCOMPARE(rig.sent(), QStringLiteral("a [the ](https://example.org/b)[**site**](https://example.org/b) b"));
+
+	select(rig, 4, 4);
+	askForLink(rig, QString());
+	QCOMPARE(rig.sent(), QStringLiteral("a the **site** b"));
+	QVERIFY(!rig.block(0).begin().fragment().charFormat().fontUnderline());
+
+	/* With nothing to link, the address is the text. */
+	Rig empty(true);
+	QCOMPARE(askForLink(empty, QStringLiteral("https://example.org/")), QString());
+	empty.type(QStringLiteral(" x"));
+	QCOMPARE(empty.sent(), QStringLiteral("[https://example.org/](https://example.org/) x"));
+}
+
+void TestComposer::everyButtonWithAKeyAnswersToIt()
+{
+	const auto after = [](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+		Rig rig(true);
+		rig.composer.activateWindow();
+		if (!QTest::qWaitForWindowActive(&rig.composer)) return QStringLiteral("not active");
+		rig.edit->setFocus();
+		rig.type(QStringLiteral("word"));
+		rig.edit->selectAll();
+		rig.press(key, modifiers);
+		return rig.sent();
+	};
+	const Qt::KeyboardModifiers both = Qt::ControlModifier | Qt::ShiftModifier;
+
+	QCOMPARE(after(Qt::Key_B, Qt::ControlModifier), QStringLiteral("**word**"));
+	QCOMPARE(after(Qt::Key_I, Qt::ControlModifier), QStringLiteral("*word*"));
+	QCOMPARE(after(Qt::Key_X, both), QStringLiteral("~~word~~"));
+	QCOMPARE(after(Qt::Key_E, Qt::ControlModifier), QStringLiteral("`word`"));
+	QCOMPARE(after(Qt::Key_E, both), QStringLiteral("```\nword\n```"));
+	QCOMPARE(after(Qt::Key_7, both), QStringLiteral("1. word"));
+	QCOMPARE(after(Qt::Key_8, both), QStringLiteral("- word"));
+	QCOMPARE(after(Qt::Key_9, both), QStringLiteral("> word"));
+
+	const Answer answer(QStringLiteral("https://example.org/"));
+	QCOMPARE(after(Qt::Key_K, Qt::ControlModifier), QStringLiteral("[word](https://example.org/)"));
+}
+
+void TestComposer::aQuotedListIsLeftOneStepAtATime()
+{
+	Rig rig(true);
+	rig.type(QStringLiteral("> - one"));
+	rig.press(Qt::Key_Return);
+	QCOMPARE(Qdc::RichText::blockKind(rig.block(1)), Qdc::RichText::Bullet);
+	QVERIFY(Qdc::RichText::isQuoted(rig.block(1)));
+
+	rig.press(Qt::Key_Return);
+	QCOMPARE(Qdc::RichText::blockKind(rig.block(1)), Qdc::RichText::Quote);
+	rig.press(Qt::Key_Return);
+	QCOMPARE(Qdc::RichText::blockKind(rig.block(1)), Qdc::RichText::Paragraph);
+	rig.type(QStringLiteral("reply"));
+	QCOMPARE(rig.sent(), QStringLiteral("> - one\n\nreply"));
+}
+
+void TestComposer::aQuotedPostKeepsItsStructure()
+{
+	Rig rig(true);
+	rig.composer.setQuoted(QStringLiteral("~~old~~\n\n1. one\n   - under\n2. two\n\n```\na\nb\n```"), true);
+	rig.type(QStringLiteral("Yes."));
+
+	const QString expected = QStringLiteral(
+		"> ~~old~~\n> \n> 1. one\n>    - under\n> 2. two\n> \n> ```\n> a\n> b\n> ```\n\nYes.");
+	QCOMPARE(rig.sent(), expected);
+
+	rig.edit->selectAll();
+	rig.edit->cut();
+	rig.edit->paste();
+	QCOMPARE(rig.sent(), expected);
+
+	/* Drawn with one edge to it, and every line of the code as code. */
+	const QString html = rig.rendered();
+	for (const QString& line : {QStringLiteral("a"), QStringLiteral("b")})
+		QVERIFY2(html.contains(QStringLiteral("font-family:'%1'; color:#000000\">%2</span>")
+		                       .arg(Qdc::RichText::monospaceFamily(), line)), qPrintable(html));
+	QVERIFY2(!html.contains(QStringLiteral("margin-left:54px")), qPrintable(html));
+
+	/* And Tab leaves it quoted. */
+	rig.putCursor(4, true);
+	rig.press(Qt::Key_Tab);
+	QVERIFY2(rig.sent().contains(QStringLiteral(">    - under\n>    1. two\n")), qPrintable(rig.sent()));
+}
+
+void TestComposer::theSendKeyIsNamedForThisSystem()
+{
+	Rig rig(true);
+	QStringList tips;
+	for (QToolButton* button : rig.composer.findChildren<QToolButton*>()) tips.append(button->toolTip());
+#ifdef Q_OS_MACOS
+	QVERIFY(tips.contains(QStringLiteral("Post this (⌘ Return)")));
+#else
+	QVERIFY2(tips.contains(QStringLiteral("Post this (Ctrl + Return)")), qPrintable(tips.join(u'\n')));
+	QVERIFY(tips.contains(QStringLiteral("Bold (Ctrl+B)")));
+#endif
 }
 
 QTEST_MAIN(TestComposer)

@@ -617,6 +617,10 @@ Este ficheiro já não está lá.</translation>
         <translation>Itálico</translation>
     </message>
     <message>
+        <source>Strikethrough</source>
+        <translation>Rasurado</translation>
+    </message>
+    <message>
         <source>&lt; &gt;</source>
         <translation>&lt; &gt;</translation>
     </message>
@@ -712,6 +716,10 @@ Este ficheiro já não está lá.</translation>
     <message>
         <source>Address:</source>
         <translation>Endereço:</translation>
+    </message>
+    <message>
+        <source>Address (leave empty to remove the link):</source>
+        <translation>Endereço (deixe vazio para remover a ligação):</translation>
     </message>
     <message>
         <source>&apos;%1&apos; is not an address QuickDC will open. Web addresses and hub addresses work: http, https, adc, adcs and dchub.</source>
