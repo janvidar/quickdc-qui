@@ -110,7 +110,10 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             extra+=(-DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake")
           fi
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug $TEST_OPTIONS "${extra[@]}"
+          # Two links at once: each test of the interface takes over 2 GB to link, and
+          # one per core had the Ubuntu runner shut down mid-build.
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug $TEST_OPTIONS \
+            -DCMAKE_JOB_POOLS=link=2 -DCMAKE_JOB_POOL_LINK=link "${extra[@]}"
 
       - name: Build
         shell: bash
