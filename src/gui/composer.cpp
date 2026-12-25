@@ -27,6 +27,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QStringListModel>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextList>
 #include <QToolButton>
@@ -126,6 +127,102 @@ void set_glyph_icon(QToolButton* button, const QString& glyph)
 /** How many emoji per row in the picker. */
 constexpr int EMOJI_COLUMNS = 8;
 
+/** How far Tab moves a line of code, in spaces: what a tab is drawn as in the feed. */
+constexpr int CODE_INDENT = 4;
+
+/**
+ * Inline code on the panel a code block has, as the feed draws it.
+ *
+ * Laid over the text rather than put in its format, so that it follows the theme and is
+ * no part of what is copied, sent or undone.
+ */
+class CodeShade final : public QSyntaxHighlighter {
+public:
+	CodeShade(QTextDocument* document, const QWidget* box)
+		: QSyntaxHighlighter(document), m_box(box) { }
+
+protected:
+	void highlightBlock(const QString&) override
+	{
+		if (Qdc::RichText::blockKind(currentBlock()) == Qdc::RichText::CodeBlock) return;
+
+		QTextCharFormat shade;
+		shade.setBackground(m_box->palette().color(QPalette::AlternateBase));
+
+		const int start = currentBlock().position();
+		for (QTextBlock::iterator it = currentBlock().begin(); !it.atEnd(); ++it)
+		{
+			const QTextFragment run = it.fragment();
+			if (run.charFormat().property(Qdc::RichText::CodeProperty).toBool())
+				setFormat(run.position() - start, run.length(), shade);
+		}
+	}
+
+private:
+	const QWidget* m_box;
+};
+
+/**
+ * The blocks a selection covers, or the one the cursor is in.
+ *
+ * One it only touches, by the line break at either end, is not among them: a line
+ * selected from the end of the line above is one line.
+ */
+QList<QTextBlock> selected_blocks(const QTextCursor& cursor)
+{
+	const int from = cursor.selectionStart();
+	const int to = cursor.selectionEnd();
+
+	QList<QTextBlock> blocks;
+	for (QTextBlock block = cursor.document()->findBlock(from);
+	     block.isValid() && block.position() <= to; block = block.next())
+		blocks.append(block);
+
+	if (blocks.size() > 1 && blocks.last().position() == to) blocks.removeLast();
+	if (blocks.size() > 1 && blocks.first().length() > 1
+	    && blocks.first().position() + blocks.first().length() - 1 == from)
+		blocks.removeFirst();
+
+	return blocks;
+}
+
+/** The selected text, a piece for each format in it: where it starts, how long it is, and the format. */
+struct Span {
+	int position;
+	int length;
+	QTextCharFormat format;
+};
+
+QList<Span> selected_spans(const QTextCursor& cursor)
+{
+	const int from = cursor.selectionStart();
+	const int to = cursor.selectionEnd();
+
+	QList<Span> spans;
+	for (const QTextBlock& block : selected_blocks(cursor))
+	{
+		/* A code block is literal, so no formatting in it would be sent. */
+		if (Qdc::RichText::blockKind(block) == Qdc::RichText::CodeBlock) continue;
+
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+		{
+			const QTextFragment run = it.fragment();
+			const int start = qMax(from, run.position());
+			const int end = qMin(to, run.position() + run.length());
+			if (start < end && !run.charFormat().isImageFormat())
+				spans.append({start, end - start, run.charFormat()});
+		}
+	}
+	return spans;
+}
+
+bool is_bold(const QTextCharFormat& format) { return format.fontWeight() >= QFont::Bold; }
+bool is_italic(const QTextCharFormat& format) { return format.fontItalic(); }
+bool is_code(const QTextCharFormat& format)
+{
+	return format.property(Qdc::RichText::CodeProperty).toBool();
+}
+
 }
 
 Qdc::ComposerEdit::ComposerEdit(QWidget* parent)
@@ -140,6 +237,7 @@ Qdc::ComposerEdit::ComposerEdit(QWidget* parent)
 	 */
 	setAcceptRichText(true);
 	setTabChangesFocus(true);
+	m_shade = new CodeShade(document(), this);
 	setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -166,9 +264,8 @@ void Qdc::ComposerEdit::setRichTextEnabled(bool enabled)
 	m_richTextEnabled = enabled;
 
 	/*
-	 * Said to QTextEdit as well as remembered, because its own Ctrl+B, Ctrl+I and
-	 * Ctrl+U are bound whatever the formatting buttons are doing, and those are not
-	 * reached by disabling them.
+	 * Said to QTextEdit as well as remembered: it decides for itself what a paste or a
+	 * key may format, whatever the buttons here are doing.
 	 */
 	setAcceptRichText(enabled);
 }
@@ -296,6 +393,17 @@ void Qdc::ComposerEdit::insertFromMimeData(const QMimeData* source)
 		return;
 	}
 
+	/* Out of this box or another like it: as it was, lists and quotes and all. */
+	const QString own = QString::fromLatin1(RichText::PASSAGES_MIME);
+	if (source->hasFormat(own)
+	    && RichText::blockKind(document()->findBlock(textCursor().selectionStart())) != RichText::CodeBlock)
+	{
+		QTextCursor out = textCursor();
+		RichText::insertPassages(out, RichText::unpackPassages(source->data(own)), composeOptions());
+		setTextCursor(out);
+		return;
+	}
+
 	/*
 	 * A picture on the clipboard - a screenshot, or an image copied from a page - is
 	 * offered as a file, the same as one chosen from disk. The bytes are taken as they
@@ -367,78 +475,48 @@ void Qdc::ComposerEdit::insertFromMimeData(const QMimeData* source)
 	 * be sure none of it survived. Keeping only what is asked for is the only version
 	 * of this that stays correct as Qt's HTML support grows.
 	 */
-	if (!source->hasHtml())
+	QTextCursor out = textCursor();
+
+	/* Code is literal, whatever it is pasted from. */
+	if (source->hasText()
+	    && RichText::blockKind(document()->findBlock(out.selectionStart())) == RichText::CodeBlock)
 	{
-		if (source->hasText()) insertPlainText(source->text());
+		QString text = source->text();
+		text.replace(QChar::LineSeparator, QLatin1Char('\n'));
+		out.insertText(text, RichText::codeBlockText());
+	}
+	else if (source->hasHtml())
+	{
+		QTextDocument parsed;
+		parsed.setHtml(source->html());
+		RichText::insertPassages(out, RichText::readPassages(parsed, 0, parsed.characterCount() - 1),
+		                         composeOptions());
+	}
+	else if (source->hasText())
+	{
+		insertPlainText(source->text());
 		return;
 	}
 
-	QTextDocument parsed;
-	parsed.setHtml(source->html());
-
-	QTextCursor out = textCursor();
-	out.beginEditBlock();
-
-	bool firstBlock = true;
-
-	for (QTextBlock block = parsed.begin(); block.isValid(); block = block.next())
-	{
-		if (!firstBlock) out.insertText(QStringLiteral("\n"));
-		firstBlock = false;
-
-		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
-		{
-			const QTextFragment fragment = it.fragment();
-			if (!fragment.isValid()) continue;
-
-			const QTextCharFormat had = fragment.charFormat();
-
-			/*
-			 * A picture is the one object a message can carry, and only one that names a
-			 * file by its hash - a picture out of a web page is an address of somebody
-			 * else's, and fetching it would tell them who looked.
-			 */
-			if (had.isImageFormat())
-			{
-				RichText::Attachment file =
-					RichText::readMagnet(QUrl(had.anchorHref(), QUrl::StrictMode));
-				file.inlineMedia = true;
-				RichText::insertAttachment(out, file, composeOptions(), QTextCharFormat());
-				continue;
-			}
-
-			QTextCharFormat kept;
-			if (had.fontWeight() >= QFont::Bold) kept.setFontWeight(QFont::Bold);
-			if (had.fontItalic()) kept.setFontItalic(true);
-
-			/*
-			 * A pasted monospace run is taken as inline code, which is what somebody
-			 * copying a command out of a terminal or a code sample means by it.
-			 */
-			if (had.fontFixedPitch()
-			    || had.property(Qdc::RichText::CodeProperty).toBool())
-			{
-				kept.setProperty(Qdc::RichText::CodeProperty, true);
-				kept.setFontFixedPitch(true);
-				kept.setFontFamilies({Qdc::RichText::monospaceFamily()});
-			}
-
-			/* A link is kept when QuickDC would open it, so pasting one from a
-			   browser keeps its target rather than only its text. */
-			const QUrl href(had.anchorHref(), QUrl::StrictMode);
-			if (had.isAnchor() && Qdc::RichText::isLinkable(href))
-			{
-				kept.setAnchor(true);
-				kept.setAnchorHref(href.toString());
-				kept.setFontUnderline(true);
-			}
-
-			out.insertText(fragment.text(), kept);
-		}
-	}
-
-	out.endEditBlock();
 	setTextCursor(out);
+}
+
+QMimeData* Qdc::ComposerEdit::createMimeDataFromSelection() const
+{
+	QMimeData* data = QTextEdit::createMimeDataFromSelection();
+	const QTextCursor cursor = textCursor();
+	if (!data || !m_richTextEnabled || !cursor.hasSelection()) return data;
+
+	/* Copied over: Qt's own answers for the formats it knows and hides any other. */
+	QMimeData* whole = new QMimeData;
+	whole->setHtml(data->html());
+	whole->setText(data->text());
+	delete data;
+
+	whole->setData(QString::fromLatin1(RichText::PASSAGES_MIME),
+	               RichText::packPassages(RichText::readPassages(
+		               *document(), cursor.selectionStart(), cursor.selectionEnd())));
+	return whole;
 }
 
 bool Qdc::ComposerEdit::canInsertFromMimeData(const QMimeData* source) const
@@ -511,21 +589,150 @@ void Qdc::ComposerEdit::completeMention(const QString& nickname)
 
 void Qdc::ComposerEdit::makeParagraph(QTextCursor cursor)
 {
+	const bool code = RichText::blockKind(cursor.block()) == RichText::CodeBlock;
+
 	cursor.beginEditBlock();
-
-	const QTextBlock block = cursor.block();
-	if (QTextList* list = block.textList()) list->remove(block);
-
-	QTextBlockFormat format = cursor.blockFormat();
-	format.clearProperty(RichText::BlockKindProperty);
-	format.setIndent(0);
-	format.setLeftMargin(0);
-	cursor.setBlockFormat(format);
-
+	RichText::setBlockKind(cursor.block(), RichText::Paragraph);
+	RichText::relinkLists(*document());
 	cursor.endEditBlock();
 	setTextCursor(cursor);
 
+	if (code && cursor.block().length() <= 1) setCurrentCharFormat(QTextCharFormat());
+
 	emit cursorPositionChanged();
+}
+
+bool Qdc::ComposerEdit::indent(int by)
+{
+	const QList<QTextBlock> blocks = selected_blocks(textCursor());
+
+	for (const QTextBlock& block : blocks)
+		if (RichText::listDepth(block) > 0) return indentItems(by);
+
+	for (const QTextBlock& block : blocks)
+		if (RichText::blockKind(block) == RichText::CodeBlock) return indentCode(by);
+
+	return false;
+}
+
+bool Qdc::ComposerEdit::indentItems(int by)
+{
+	QList<QTextBlock> items;
+	for (const QTextBlock& block : selected_blocks(textCursor()))
+		if (RichText::listDepth(block) > 0) items.append(block);
+
+	/* What is under the last one goes with it. */
+	const int last = RichText::listDepth(items.last());
+	for (QTextBlock block = items.last().next(); RichText::listDepth(block) > last; block = block.next())
+		items.append(block);
+
+	if (by > 0)
+	{
+		/* An item goes under the one above it, so the first of a list has nowhere to go. */
+		const QTextBlock above = items.first().previous();
+		if (!above.isValid() || RichText::listDepth(above) < RichText::listDepth(items.first())) return true;
+	}
+	else
+	{
+		bool nested = false;
+		for (const QTextBlock& item : items) nested = nested || RichText::listDepth(item) > 1;
+		if (!nested) return false;
+	}
+
+	QTextCursor cursor(document());
+	cursor.beginEditBlock();
+	for (const QTextBlock& item : items)
+		RichText::setBlockKind(item, RichText::blockKind(item), RichText::listDepth(item) + by);
+	RichText::relinkLists(*document());
+	cursor.endEditBlock();
+
+	emit cursorPositionChanged();
+	return true;
+}
+
+bool Qdc::ComposerEdit::indentCode(int by)
+{
+	QTextCursor cursor = textCursor();
+	const QList<QTextBlock> lines = selected_blocks(cursor);
+
+	if (by > 0 && lines.size() == 1)
+	{
+		const int column = cursor.selectionStart() - lines.first().position();
+		cursor.insertText(QString(CODE_INDENT - column % CODE_INDENT, QLatin1Char(' ')),
+		                  RichText::codeBlockText());
+		setTextCursor(cursor);
+		return true;
+	}
+
+	bool moved = false;
+	QTextCursor edit(document());
+	edit.beginEditBlock();
+	for (const QTextBlock& line : lines)
+	{
+		if (RichText::blockKind(line) != RichText::CodeBlock) continue;
+
+		edit.setPosition(line.position());
+		if (by > 0)
+		{
+			if (line.length() <= 1) continue;
+			edit.insertText(QString(CODE_INDENT, QLatin1Char(' ')), RichText::codeBlockText());
+			moved = true;
+			continue;
+		}
+
+		const QString text = line.text();
+		int spaces = 0;
+		while (spaces < CODE_INDENT && spaces < text.size() && text.at(spaces) == QLatin1Char(' ')) spaces++;
+		if (spaces == 0 && text.startsWith(QLatin1Char('\t'))) spaces = 1;
+		if (spaces == 0) continue;
+
+		edit.setPosition(line.position() + spaces, QTextCursor::KeepAnchor);
+		edit.removeSelectedText();
+		moved = true;
+	}
+	edit.endEditBlock();
+	return moved || by > 0;
+}
+
+bool Qdc::ComposerEdit::event(QEvent* event)
+{
+	if (event->type() == QEvent::ShortcutOverride && m_richTextEnabled)
+	{
+		QKeyEvent* key = static_cast<QKeyEvent*>(event);
+		if (key->matches(QKeySequence::Bold) || key->matches(QKeySequence::Italic))
+		{
+			key->accept();
+			return true;
+		}
+	}
+
+	/*
+	 * Here because QWidget moves the focus on Tab before a key press is delivered. It
+	 * still does where Tab has nothing to indent, and Shift+Tab nothing to bring back.
+	 */
+	if (event->type() == QEvent::KeyPress && m_richTextEnabled && !isReadOnly()
+	    && !m_completer->popup()->isVisible())
+	{
+		QKeyEvent* key = static_cast<QKeyEvent*>(event);
+		const bool back = key->key() == Qt::Key_Backtab
+			|| (key->key() == Qt::Key_Tab && key->modifiers() == Qt::ShiftModifier);
+		const bool forward = key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier;
+
+		if ((back || forward) && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+		    && indent(back ? -1 : 1))
+		{
+			key->accept();
+			return true;
+		}
+	}
+
+	return QTextEdit::event(event);
+}
+
+void Qdc::ComposerEdit::changeEvent(QEvent* event)
+{
+	QTextEdit::changeEvent(event);
+	if (event->type() == QEvent::PaletteChange && m_shade) m_shade->rehighlight();
 }
 
 void Qdc::ComposerEdit::paintEvent(QPaintEvent* event)
@@ -602,6 +809,20 @@ void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 		}
 	}
 
+	/*
+	 * The buttons' own keys. Underline is taken and dropped: QTextEdit would draw it, and
+	 * a message has no way to carry it.
+	 */
+	const bool bold = event->matches(QKeySequence::Bold);
+	const bool italic = event->matches(QKeySequence::Italic);
+	if (bold || italic || event->matches(QKeySequence::Underline))
+	{
+		if (bold) emit boldRequested();
+		if (italic) emit italicRequested();
+		event->accept();
+		return;
+	}
+
 	const bool isReturn = (event->key() == Qt::Key_Return
 	                       || event->key() == Qt::Key_Enter);
 
@@ -630,12 +851,39 @@ void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 	const bool setApart = kind == RichText::Quote || kind == RichText::Bullet
 		|| kind == RichText::Number;
 
+	const bool empty = here.block().length() <= 1 && !here.hasSelection();
+
+	/* An empty item under another item goes out a level first. */
+	if ((isReturn && empty)
+	    || (event->key() == Qt::Key_Backspace && event->modifiers() == Qt::NoModifier
+	        && here.atBlockStart() && !here.hasSelection()))
+	{
+		if (RichText::listDepth(here.block()) > 1 && indentItems(-1)) return;
+	}
+
+	/*
+	 * Code has empty lines in it, so it takes two at its foot to leave it. Neither is
+	 * left behind in it.
+	 */
+	const QTextBlock above = here.block().previous();
+	if (isReturn && empty && kind == RichText::CodeBlock && above.isValid() && above.length() <= 1
+	    && RichText::blockKind(above) == RichText::CodeBlock
+	    && RichText::blockKind(here.block().next()) != RichText::CodeBlock)
+	{
+		QTextCursor cursor = here;
+		cursor.beginEditBlock();
+		cursor.deletePreviousChar();
+		makeParagraph(cursor);
+		cursor.endEditBlock();
+		return;
+	}
+
 	/*
 	 * Return on an empty item or an empty line of a quote is how a list or a quote is
 	 * left, as in every other editor; otherwise the only way out is the button, and
 	 * everything typed below goes on being part of what is above it.
 	 */
-	if (isReturn && setApart && here.block().text().isEmpty() && !here.hasSelection())
+	if (isReturn && setApart && empty)
 	{
 		makeParagraph(here);
 		return;
@@ -646,21 +894,26 @@ void Qdc::ComposerEdit::keyPressEvent(QKeyEvent* event)
 	 * joining it to the block above: the marker is the thing in front of the cursor.
 	 */
 	if (event->key() == Qt::Key_Backspace && event->modifiers() == Qt::NoModifier
-	    && setApart && here.atBlockStart() && !here.hasSelection())
+	    && here.atBlockStart() && !here.hasSelection()
+	    && (setApart || (kind == RichText::CodeBlock
+	                     && RichText::blockKind(above) != RichText::CodeBlock)))
 	{
 		makeParagraph(here);
 		return;
 	}
 
 	/*
-	 * Shift+Return is the only way to get a new line here, so inside a list it has to
-	 * mean the next item. QTextEdit would otherwise insert a soft break, which leaves
-	 * two lines sharing one bullet.
+	 * Every new line is a block of its own, Shift+Return's too. QTextEdit makes that one
+	 * a break within the block, and then lines that look apart are quoted and listed
+	 * together.
 	 */
-	if (isReturn && here.block().textList())
+	if (isReturn)
 	{
-		QTextCursor cursor = textCursor();
-		cursor.insertBlock();
+		QTextCharFormat format = currentCharFormat();
+		if (format.isAnchor() || format.isImageFormat()) format = QTextCharFormat();
+
+		QTextCursor cursor = here;
+		cursor.insertBlock(document()->findBlock(cursor.selectionStart()).blockFormat(), format);
 		setTextCursor(cursor);
 		return;
 	}
@@ -727,6 +980,10 @@ Qdc::Composer::Composer(QWidget* parent)
 	connect(m_bold, &QToolButton::clicked, this, &Composer::toggleBold);
 	connect(m_italic, &QToolButton::clicked, this, &Composer::toggleItalic);
 	connect(m_code, &QToolButton::clicked, this, &Composer::toggleCode);
+	connect(m_edit, &ComposerEdit::boldRequested, m_bold, &QToolButton::click);
+	connect(m_edit, &ComposerEdit::italicRequested, m_italic, &QToolButton::click);
+	m_bold->setToolTip(formatTip(m_bold));
+	m_italic->setToolTip(formatTip(m_italic));
 	connect(m_quote, &QToolButton::clicked, this, [this] {
 		toggleBlockKind(RichText::Quote);
 	});
@@ -734,10 +991,10 @@ Qdc::Composer::Composer(QWidget* parent)
 		toggleBlockKind(RichText::CodeBlock);
 	});
 	connect(m_bullets, &QToolButton::clicked, this, [this] {
-		toggleList(RichText::Bullet);
+		toggleBlockKind(RichText::Bullet);
 	});
 	connect(m_numbers, &QToolButton::clicked, this, [this] {
-		toggleList(RichText::Number);
+		toggleBlockKind(RichText::Number);
 	});
 	connect(m_link, &QToolButton::clicked, this, &Composer::insertLink);
 	connect(m_attach, &QToolButton::clicked, this, [this] {
@@ -775,6 +1032,8 @@ Qdc::Composer::Composer(QWidget* parent)
 	connect(m_edit, &QTextEdit::cursorPositionChanged,
 	        this, &Composer::refreshFormatState);
 	connect(m_edit, &QTextEdit::currentCharFormatChanged,
+	        this, &Composer::refreshFormatState);
+	connect(m_edit, &QTextEdit::selectionChanged,
 	        this, &Composer::refreshFormatState);
 
 	m_emoji->setText(QStringLiteral("🙂"));
@@ -839,6 +1098,15 @@ QToolButton* Qdc::Composer::makeFormatButton(const QString& label,
 	if (is_picture(label)) set_glyph_icon(button, label);
 
 	return button;
+}
+
+QString Qdc::Composer::formatTip(const QToolButton* button) const
+{
+	const QString name = button->accessibleName();
+	if (button != m_bold && button != m_italic) return name;
+
+	const QKeySequence key(button == m_bold ? QKeySequence::Bold : QKeySequence::Italic);
+	return QStringLiteral("%1 (%2)").arg(name, key.toString(QKeySequence::NativeText));
 }
 
 void Qdc::Composer::setNicknames(const QStringList& nicknames)
@@ -913,7 +1181,7 @@ void Qdc::Composer::setRichTextEnabled(bool enabled)
 		button->setEnabled(enabled && isSendable());
 
 		/* accessibleName() is what the button does, set when it was made. */
-		button->setToolTip(enabled ? button->accessibleName()
+		button->setToolTip(enabled ? formatTip(button)
 		                           : tr("This hub cannot carry formatting"));
 	}
 
@@ -1024,17 +1292,12 @@ void Qdc::Composer::setQuoted(const QString& body, bool richText)
 			const QString marker = list->format().style() == QTextListFormat::ListDecimal
 				? QStringLiteral("%1. ").arg(list->itemNumber(block) + 1)
 				: QStringLiteral("\u2022 ");
-			list->remove(block);
 
 			QTextCursor front(block);
 			front.insertText(marker, QTextCharFormat());
 		}
 
-		QTextBlockFormat format = cursor.blockFormat();
-		format.setProperty(RichText::BlockKindProperty, RichText::Quote);
-		format.setIndent(0);
-		format.setLeftMargin(12);
-		cursor.setBlockFormat(format);
+		RichText::setBlockKind(block, RichText::Quote);
 
 		if (!cursor.movePosition(QTextCursor::NextBlock)) break;
 	}
@@ -1077,24 +1340,41 @@ void Qdc::Composer::focusInput()
 	m_edit->setFocus(Qt::OtherFocusReason);
 }
 
-void Qdc::Composer::toggleCharFormat(const QTextCharFormat& on,
-                                     const QTextCharFormat& off, bool enable)
+bool Qdc::Composer::inForce(const std::function<bool(const QTextCharFormat&)>& has) const
 {
-	QTextCursor cursor = m_edit->textCursor();
+	const QTextCursor cursor = m_edit->textCursor();
+	if (!cursor.hasSelection()) return has(m_edit->currentCharFormat());
 
-	/*
-	 * With nothing selected the word under the cursor is taken, which is what makes
-	 * the buttons useful without having to select first. An empty document has no word,
-	 * and then the format applies to whatever is typed next.
-	 */
-	if (!cursor.hasSelection()) cursor.select(QTextCursor::WordUnderCursor);
+	const QList<Span> spans = selected_spans(cursor);
+	for (const Span& span : spans)
+		if (!has(span.format)) return false;
 
-	const QTextCharFormat& format = enable ? on : off;
+	return !spans.isEmpty();
+}
+
+void Qdc::Composer::reformat(const std::function<void(QTextCharFormat&)>& change)
+{
+	const QTextCursor cursor = m_edit->textCursor();
 
 	if (cursor.hasSelection())
-		cursor.mergeCharFormat(format);
-	else
-		m_edit->mergeCurrentCharFormat(format);
+	{
+		QTextCursor edit(m_edit->document());
+		edit.beginEditBlock();
+		for (Span& span : selected_spans(cursor))
+		{
+			change(span.format);
+			edit.setPosition(span.position);
+			edit.setPosition(span.position + span.length, QTextCursor::KeepAnchor);
+			edit.setCharFormat(span.format);
+		}
+		edit.endEditBlock();
+	}
+	else if (RichText::blockKind(cursor.block()) != RichText::CodeBlock)
+	{
+		QTextCharFormat format = m_edit->currentCharFormat();
+		change(format);
+		m_edit->setCurrentCharFormat(format);
+	}
 
 	m_edit->setFocus(Qt::OtherFocusReason);
 	refreshFormatState();
@@ -1102,177 +1382,54 @@ void Qdc::Composer::toggleCharFormat(const QTextCharFormat& on,
 
 void Qdc::Composer::toggleBold()
 {
-	QTextCharFormat on;
-	on.setFontWeight(QFont::Bold);
-
-	QTextCharFormat off;
-	off.setFontWeight(QFont::Normal);
-
-	toggleCharFormat(on, off, m_bold->isChecked());
+	const bool on = !inForce(is_bold);
+	reformat([on](QTextCharFormat& format) {
+		format.setFontWeight(on ? QFont::Bold : QFont::Normal);
+	});
 }
 
 void Qdc::Composer::toggleItalic()
 {
-	QTextCharFormat on;
-	on.setFontItalic(true);
-
-	QTextCharFormat off;
-	off.setFontItalic(false);
-
-	toggleCharFormat(on, off, m_italic->isChecked());
+	const bool on = !inForce(is_italic);
+	reformat([on](QTextCharFormat& format) { format.setFontItalic(on); });
 }
 
 void Qdc::Composer::toggleCode()
 {
-	/*
-	 * The property is what marks a run as code; the monospace font is only how it
-	 * looks. Detecting code from the family instead would mistake somebody who simply
-	 * prefers a monospace font for somebody quoting a command.
-	 */
-	QTextCharFormat on;
-	on.setProperty(RichText::CodeProperty, true);
-	on.setFontFixedPitch(true);
-	on.setFontFamilies({RichText::monospaceFamily()});
-
-	QTextCharFormat off;
-	off.setProperty(RichText::CodeProperty, false);
-	off.setFontFixedPitch(false);
-	off.setFontFamilies({m_edit->font().family()});
-
-	toggleCharFormat(on, off, m_code->isChecked());
+	const bool on = !inForce(is_code);
+	reformat([on](QTextCharFormat& format) { format = RichText::inlineCode(format, on); });
 }
 
 void Qdc::Composer::toggleBlockKind(RichText::BlockKind kind)
 {
-	QTextCursor cursor = m_edit->textCursor();
+	const QTextCursor cursor = m_edit->textCursor();
 
-	const int from = cursor.selectionStart();
-	const int to = cursor.selectionEnd();
+	/* Pressing the button again puts the blocks back to prose, so one control applies and lifts. */
+	const RichText::BlockKind to = allOfKind(kind) ? RichText::Paragraph : kind;
+	const bool wasCode = RichText::blockKind(cursor.block()) == RichText::CodeBlock;
 
-	cursor.beginEditBlock();
-	cursor.setPosition(from);
+	QTextCursor edit(m_edit->document());
+	edit.beginEditBlock();
+	for (const QTextBlock& block : selected_blocks(cursor))
+		RichText::setBlockKind(block, to, qMax(1, RichText::listDepth(block)));
+	RichText::relinkLists(*m_edit->document());
+	edit.endEditBlock();
 
-	/*
-	 * Pressing the button again on a block that is already that kind puts it back to
-	 * prose, so the same control both applies and lifts.
-	 */
-	const QVariant current = cursor.blockFormat().property(RichText::BlockKindProperty);
-	const bool lifting = current.isValid()
-		&& static_cast<RichText::BlockKind>(current.toInt()) == kind;
-
-	while (true)
-	{
-		/* A block is one kind at a time, and a quote drawn with a bullet would be sent without it. */
-		if (QTextList* list = cursor.block().textList()) list->remove(cursor.block());
-
-		QTextBlockFormat format = cursor.blockFormat();
-		format.setIndent(0);
-		format.setProperty(RichText::BlockKindProperty,
-		                   lifting ? RichText::Paragraph : kind);
-
-		/* Indented so a quote or a code block reads as set apart while it is typed. */
-		format.setLeftMargin(lifting ? 0 : 12);
-		cursor.setBlockFormat(format);
-
-		QTextCharFormat runs;
-		if (kind == RichText::CodeBlock && !lifting)
-		{
-			runs.setFontFixedPitch(true);
-			runs.setFontFamilies({RichText::monospaceFamily()});
-		}
-		else if (kind == RichText::CodeBlock)
-		{
-			runs.setFontFixedPitch(false);
-			runs.setFontFamilies({m_edit->font().family()});
-		}
-
-		if (runs.propertyCount() > 0)
-		{
-			QTextCursor whole = cursor;
-			whole.select(QTextCursor::BlockUnderCursor);
-			whole.mergeCharFormat(runs);
-		}
-
-		if (cursor.block().position() + cursor.block().length() > to) break;
-		if (!cursor.movePosition(QTextCursor::NextBlock)) break;
-	}
-
-	cursor.endEditBlock();
+	/* An empty block has no text to take the format from. */
+	if (!cursor.hasSelection() && wasCode != (to == RichText::CodeBlock))
+		m_edit->setCurrentCharFormat(to == RichText::CodeBlock ? RichText::codeBlockText()
+		                                                       : QTextCharFormat());
 
 	m_edit->setFocus(Qt::OtherFocusReason);
 	refreshFormatState();
 }
 
-Qdc::RichText::BlockKind Qdc::Composer::blockKindAtCursor() const
+bool Qdc::Composer::allOfKind(RichText::BlockKind kind) const
 {
-	return RichText::blockKind(m_edit->textCursor().block());
-}
+	for (const QTextBlock& block : selected_blocks(m_edit->textCursor()))
+		if (RichText::blockKind(block) != kind) return false;
 
-void Qdc::Composer::toggleList(RichText::BlockKind kind)
-{
-	QTextCursor cursor = m_edit->textCursor();
-
-	const int from = cursor.selectionStart();
-	const int to = cursor.selectionEnd();
-
-	const bool lifting = blockKindAtCursor() == kind;
-
-	cursor.beginEditBlock();
-	cursor.setPosition(from);
-
-	QTextList* list = nullptr;
-
-	while (true)
-	{
-		const QTextBlock block = cursor.block();
-
-		if (lifting)
-		{
-			if (QTextList* owner = block.textList()) owner->remove(block);
-
-			QTextBlockFormat format = cursor.blockFormat();
-			format.clearProperty(RichText::BlockKindProperty);
-			format.setIndent(0);
-			format.setLeftMargin(0);
-			cursor.setBlockFormat(format);
-		}
-		else
-		{
-			/*
-			 * One list for the whole run, so Qt numbers the items against each other
-			 * rather than restarting at every block.
-			 */
-			if (!list)
-			{
-				QTextListFormat listFormat;
-				listFormat.setStyle(kind == RichText::Number
-					? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
-				listFormat.setIndent(1);
-
-				list = cursor.createList(listFormat);
-			}
-			else
-			{
-				list->add(block);
-			}
-
-			/*
-			 * Merged rather than set: the block format is where list membership is
-			 * recorded, and replacing it would take the block out of the list again.
-			 */
-			QTextBlockFormat mark;
-			mark.setProperty(RichText::BlockKindProperty, kind);
-			cursor.mergeBlockFormat(mark);
-		}
-
-		if (cursor.block().position() + cursor.block().length() > to) break;
-		if (!cursor.movePosition(QTextCursor::NextBlock)) break;
-	}
-
-	cursor.endEditBlock();
-
-	m_edit->setFocus(Qt::OtherFocusReason);
-	refreshFormatState();
+	return true;
 }
 
 void Qdc::Composer::insertLink()
@@ -1386,22 +1543,20 @@ void Qdc::Composer::insertAttachment(const RichText::Attachment& file)
 
 void Qdc::Composer::refreshFormatState()
 {
-	const QTextCharFormat format = m_edit->currentCharFormat();
-	const RichText::BlockKind current = blockKindAtCursor();
+	const std::pair<QToolButton*, bool> states[] = {
+		{m_bold, inForce(is_bold)},
+		{m_italic, inForce(is_italic)},
+		{m_code, inForce(is_code)},
+		{m_quote, allOfKind(RichText::Quote)},
+		{m_codeBlock, allOfKind(RichText::CodeBlock)},
+		{m_bullets, allOfKind(RichText::Bullet)},
+		{m_numbers, allOfKind(RichText::Number)}
+	};
 
-	for (QToolButton* button : m_formatButtons)
+	for (const auto& [button, on] : states)
 	{
 		const QSignalBlocker blocker(button);
-
-		if (button == m_bold) button->setChecked(format.fontWeight() >= QFont::Bold);
-		else if (button == m_italic) button->setChecked(format.fontItalic());
-		else if (button == m_code)
-			button->setChecked(format.property(RichText::CodeProperty).toBool());
-		else if (button == m_quote) button->setChecked(current == RichText::Quote);
-		else if (button == m_codeBlock)
-			button->setChecked(current == RichText::CodeBlock);
-		else if (button == m_bullets) button->setChecked(current == RichText::Bullet);
-		else if (button == m_numbers) button->setChecked(current == RichText::Number);
+		button->setChecked(on);
 	}
 }
 

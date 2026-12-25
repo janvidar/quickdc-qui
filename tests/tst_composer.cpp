@@ -16,6 +16,7 @@
 #include <gui/richtext.h>
 
 #include <QImage>
+#include <QKeyEvent>
 #include <QTemporaryDir>
 #include <QTextImageFormat>
 #include <QMimeData>
@@ -56,6 +57,28 @@ private slots:
 	void aQuotedPictureThatIsNotHereIsStillSentAsAPicture();
 	void aQuotedAttachmentIsSentAsTheFileNotAsItsChip();
 	void aPictureAttachedIsShownAndSentAsOne();
+
+	void aLineTypedBelowOthersIsQuotedAlone();
+	void aLineSelectedFromTheEndOfTheOneAboveIsQuotedAlone();
+	void listsCutAndPastedAreStillLists_data();
+	void listsCutAndPastedAreStillLists();
+	void partOfAnItemIsPastedAsWords();
+	void aListPastedAfterProseStartsOnItsOwnLine();
+	void aNestedListFromAPageIsPastedAsOne();
+	void tabPutsAnItemUnderTheOneAbove();
+	void theFirstItemHasNothingToGoUnder();
+	void whatIsUnderAnItemMovesWithIt();
+	void tabMovesTheFocusWhereThereIsNothingToIndent();
+	void tabIndentsCode();
+	void aCodeBlockIsOneBlock();
+	void returnTwiceLeavesACodeBlock();
+	void textPastedIntoCodeStaysLiteral();
+	void theKeysForBoldAndItalic();
+	void underlineIsNotOffered();
+	void aSelectionMadeBackwardsIsLiftedToo();
+	void inlineCodeIsDrawnOnAPanel();
+	void anIndentIsUndoneInOne();
+	void anEmptyItemUnderAnotherIsNotAHeading();
 };
 
 namespace {
@@ -293,13 +316,8 @@ void TestComposer::backspaceAtTheStartOfAQuoteLineMakesItProse()
 
 void TestComposer::aLineBreakInsideAnItemIsOneItem()
 {
-	/* A conversation's box, where Shift+Return is the line break. */
 	Rig rig(false);
-	rig.type(QStringLiteral("first line"));
-	rig.press(Qt::Key_Return, Qt::ShiftModifier);
-	rig.type(QStringLiteral("second line"));
-
-	rig.click(QStringLiteral("Bulleted list"));
+	rig.composer.setDraft(QStringLiteral("- first line\n  second line"), true);
 
 	/* One bullet in the box, so one bullet on the wire, with both lines under it. */
 	QCOMPARE(rig.sent(), QStringLiteral("- first line\n  second line"));
@@ -547,6 +565,384 @@ void TestComposer::aPictureAttachedIsShownAndSentAsOne()
 
 	QCOMPARE(pictures(rig).size(), 1);
 	QVERIFY2(rig.sent().startsWith(QStringLiteral("![pasted.png](") + MAGNET), qPrintable(rig.sent()));
+}
+
+/* What is written, one line at a time, with the key that starts a new line in this box. */
+static void writeLines(Rig& rig, const QStringList& lines, Qt::KeyboardModifiers newLine)
+{
+	for (qsizetype n = 0; n < lines.size(); n++)
+	{
+		if (n > 0) rig.press(Qt::Key_Return, newLine);
+		rig.type(lines[n]);
+	}
+}
+
+static void select(Rig& rig, int from, int to)
+{
+	QTextCursor cursor = rig.edit->textCursor();
+	cursor.setPosition(from);
+	cursor.setPosition(to, QTextCursor::KeepAnchor);
+	rig.edit->setTextCursor(cursor);
+}
+
+/* The number or bullet Qt draws in front of a block. */
+static QString marker(const Rig& rig, int block)
+{
+	const QTextBlock at = rig.block(block);
+	return at.textList() ? at.textList()->itemText(at) : QString();
+}
+
+void TestComposer::aLineTypedBelowOthersIsQuotedAlone()
+{
+	Rig rig(false);
+	writeLines(rig, {QStringLiteral("one"), QStringLiteral("two"), QStringLiteral("three")}, Qt::ShiftModifier);
+
+	select(rig, 8, 13);
+	rig.click(QStringLiteral("Quote"));
+	QCOMPARE(rig.sent(), QStringLiteral("one\ntwo\n> three"));
+
+	rig.click(QStringLiteral("Quote"));
+	rig.click(QStringLiteral("Bulleted list"));
+	QCOMPARE(rig.sent(), QStringLiteral("one\ntwo\n- three"));
+}
+
+void TestComposer::aLineSelectedFromTheEndOfTheOneAboveIsQuotedAlone()
+{
+	Rig rig(true);
+	writeLines(rig, {QStringLiteral("one"), QStringLiteral("two"), QStringLiteral("three")}, Qt::NoModifier);
+
+	/* From the end of "one" to the start of "three": "two", and a line break at each end. */
+	select(rig, 3, 8);
+	rig.click(QStringLiteral("Quote"));
+	QCOMPARE(rig.sent(), QStringLiteral("one\n> two\n\nthree"));
+}
+
+void TestComposer::listsCutAndPastedAreStillLists_data()
+{
+	QTest::addColumn<QString>("markdown");
+
+	QTest::newRow("bullets") << QStringLiteral("- one\n- **two**\n- three");
+	QTest::newRow("numbers") << QStringLiteral("1. one\n2. two\n3. three");
+	QTest::newRow("nested") << QStringLiteral("1. one\n   - under\n     - deeper\n   - again\n2. two");
+	QTest::newRow("one item") << QStringLiteral("- one");
+	QTest::newRow("prose around") << QStringLiteral("before\n\n- one\n- two\n\nafter");
+	QTest::newRow("quote") << QStringLiteral("> quoted\n\nreply");
+	QTest::newRow("code block") << QStringLiteral("```\nif (x) {\n    y();\n\n}\n```\n\nafter");
+	QTest::newRow("runs") << QStringLiteral("a `b c` *d* [e](https://example.org/)");
+}
+
+void TestComposer::listsCutAndPastedAreStillLists()
+{
+	QFETCH(QString, markdown);
+
+	Rig rig(true);
+	rig.composer.setDraft(markdown, true);
+	QCOMPARE(rig.sent(), markdown);
+
+	rig.edit->selectAll();
+	rig.edit->cut();
+	QVERIFY(rig.composer.isEmpty());
+	rig.edit->paste();
+	QCOMPARE(rig.sent(), markdown);
+
+	/* And in another box, with nothing in it. */
+	Rig other(true);
+	other.edit->paste();
+	QCOMPARE(other.sent(), markdown);
+}
+
+void TestComposer::partOfAnItemIsPastedAsWords()
+{
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("- one two\n\nafter"), true);
+	rig.type(QStringLiteral(" "));
+	select(rig, 4, 7);
+	rig.edit->copy();
+	rig.edit->moveCursor(QTextCursor::End);
+	rig.edit->paste();
+
+	QCOMPARE(rig.sent(), QStringLiteral("- one two\n\nafter two"));
+}
+
+void TestComposer::aListPastedAfterProseStartsOnItsOwnLine()
+{
+	Rig source(true);
+	source.composer.setDraft(QStringLiteral("- a\n- b"), true);
+	source.edit->selectAll();
+	source.edit->copy();
+
+	Rig rig(true);
+	rig.type(QStringLiteral("beforeafter"));
+	rig.edit->setTextCursor([&] { QTextCursor c = rig.edit->textCursor(); c.setPosition(6); return c; }());
+	rig.edit->paste();
+	QCOMPARE(rig.sent(), QStringLiteral("before\n- a\n- b\n\nafter"));
+
+	/* Into a list, the items join it at the level they are put in. */
+	Rig nested(true);
+	nested.composer.setDraft(QStringLiteral("1. x\n   - y"), true);
+	nested.press(Qt::Key_Return);
+	nested.edit->paste();
+	QCOMPARE(nested.sent(), QStringLiteral("1. x\n   - y\n   - a\n   - b"));
+}
+
+void TestComposer::aNestedListFromAPageIsPastedAsOne()
+{
+	Rig rig(true);
+	QMimeData* data = new QMimeData;
+	data->setHtml(QStringLiteral("<p>Steps</p><ol><li>one<ul><li>under</li></ul></li><li>two</li></ol><pre>int x;\n  y;</pre>"));
+	paste(rig, data);
+
+	QCOMPARE(rig.sent(), QStringLiteral("Steps\n1. one\n   - under\n2. two\n```\nint x;\n  y;\n```"));
+}
+
+void TestComposer::tabPutsAnItemUnderTheOneAbove()
+{
+	Rig rig(true);
+	rig.click(QStringLiteral("Numbered list"));
+	writeLines(rig, {QStringLiteral("one"), QStringLiteral("sub")}, Qt::NoModifier);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.composer.focusWidget(), rig.edit);
+	rig.press(Qt::Key_Return);
+	rig.type(QStringLiteral("sub again"));
+	rig.press(Qt::Key_Return);
+	rig.press(Qt::Key_Backtab, Qt::ShiftModifier);
+	rig.type(QStringLiteral("two"));
+
+	QCOMPARE(rig.sent(), QStringLiteral("1. one\n   1. sub\n   2. sub again\n2. two"));
+	QCOMPARE(marker(rig, 1), QStringLiteral("1."));
+	QCOMPARE(marker(rig, 2), QStringLiteral("2."));
+	QCOMPARE(marker(rig, 3), QStringLiteral("2."));
+
+	/* Return on an empty item goes out one level at a time, and then out of the list. */
+	rig.press(Qt::Key_Return);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(Qdc::RichText::listDepth(rig.block(4)), 2);
+	rig.press(Qt::Key_Return);
+	QCOMPARE(Qdc::RichText::listDepth(rig.block(4)), 1);
+	rig.press(Qt::Key_Return);
+	QCOMPARE(Qdc::RichText::listDepth(rig.block(4)), 0);
+}
+
+void TestComposer::theFirstItemHasNothingToGoUnder()
+{
+	Rig rig(true);
+	rig.click(QStringLiteral("Bulleted list"));
+	rig.type(QStringLiteral("one"));
+	rig.press(Qt::Key_Tab);
+
+	QCOMPARE(rig.sent(), QStringLiteral("- one"));
+	QCOMPARE(rig.composer.focusWidget(), rig.edit);
+
+	/* Nor can one go two levels under the one above. */
+	rig.press(Qt::Key_Return);
+	rig.type(QStringLiteral("two"));
+	rig.press(Qt::Key_Tab);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("- one\n  - two"));
+	QCOMPARE(Qdc::RichText::listDepth(rig.block(1)), 2);
+}
+
+void TestComposer::whatIsUnderAnItemMovesWithIt()
+{
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("- a\n- b\n  - under b\n- c"), true);
+	rig.putCursor(1, true);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("- a\n  - b\n    - under b\n- c"));
+
+	rig.press(Qt::Key_Backtab, Qt::ShiftModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("- a\n- b\n  - under b\n- c"));
+
+	/* Several at once. */
+	select(rig, rig.block(1).position(), rig.block(3).position() + 1);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("- a\n  - b\n    - under b\n  - c"));
+}
+
+void TestComposer::tabMovesTheFocusWhereThereIsNothingToIndent()
+{
+	Rig rig(true);
+	rig.type(QStringLiteral("prose"));
+	rig.press(Qt::Key_Tab);
+	QVERIFY(rig.composer.focusWidget() != rig.edit);
+	QCOMPARE(rig.sent(), QStringLiteral("prose"));
+
+	rig.edit->setFocus();
+	rig.click(QStringLiteral("Bulleted list"));
+	rig.press(Qt::Key_Backtab, Qt::ShiftModifier);
+	QVERIFY(rig.composer.focusWidget() != rig.edit);
+	QCOMPARE(rig.sent(), QStringLiteral("- prose"));
+}
+
+void TestComposer::tabIndentsCode()
+{
+	Rig rig(true);
+	rig.click(QStringLiteral("Code block"));
+	rig.type(QStringLiteral("if (x)"));
+	rig.press(Qt::Key_Return);
+	rig.press(Qt::Key_Tab);
+	rig.type(QStringLiteral("y();"));
+	QCOMPARE(rig.sent(), QStringLiteral("```\nif (x)\n    y();\n```"));
+
+	rig.edit->selectAll();
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("```\n    if (x)\n        y();\n```"));
+
+	rig.press(Qt::Key_Backtab, Qt::ShiftModifier);
+	rig.press(Qt::Key_Backtab, Qt::ShiftModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("```\nif (x)\ny();\n```"));
+}
+
+void TestComposer::aCodeBlockIsOneBlock()
+{
+	Rig rig(true);
+	writeLines(rig, {QStringLiteral("a *b*"), QString(), QStringLiteral("c")}, Qt::NoModifier);
+	rig.edit->selectAll();
+	rig.click(QStringLiteral("Code block"));
+
+	QCOMPARE(rig.sent(), QStringLiteral("```\na *b*\n\nc\n```"));
+	QVERIFY(rig.block(0).begin().fragment().charFormat().fontFixedPitch());
+
+	rig.click(QStringLiteral("Code block"));
+	QVERIFY(!rig.block(0).begin().fragment().charFormat().fontFixedPitch());
+	QVERIFY(!Qdc::RichText::hasMarkup(*rig.edit->document()));
+}
+
+void TestComposer::returnTwiceLeavesACodeBlock()
+{
+	Rig rig(true);
+	rig.click(QStringLiteral("Code block"));
+	writeLines(rig, {QStringLiteral("a"), QString(), QStringLiteral("b"), QString(), QString()}, Qt::NoModifier);
+	rig.press(Qt::Key_Return);
+	rig.type(QStringLiteral("prose"));
+
+	QCOMPARE(rig.sent(), QStringLiteral("```\na\n\nb\n```\nprose"));
+	QVERIFY(!rig.edit->currentCharFormat().fontFixedPitch());
+}
+
+void TestComposer::textPastedIntoCodeStaysLiteral()
+{
+	Rig rig(true);
+	rig.click(QStringLiteral("Code block"));
+	QMimeData* data = new QMimeData;
+	data->setHtml(QStringLiteral("<ul><li><b>x</b></li><li>y</li></ul>"));
+	data->setText(QStringLiteral("x\n  y"));
+	paste(rig, data);
+	QCOMPARE(rig.sent(), QStringLiteral("```\nx\n  y\n```"));
+}
+
+void TestComposer::theKeysForBoldAndItalic()
+{
+	Rig rig(true);
+	rig.type(QStringLiteral("one "));
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	rig.type(QStringLiteral("two"));
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	rig.type(QStringLiteral(" "));
+	rig.press(Qt::Key_I, Qt::ControlModifier);
+	rig.type(QStringLiteral("three"));
+	rig.press(Qt::Key_I, Qt::ControlModifier);
+	rig.type(QStringLiteral(" four"));
+	QCOMPARE(rig.sent(), QStringLiteral("one **two** *three* four"));
+
+	/* With no selection it is for what is typed next, and leaves the word before it alone. */
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("one **two** *three* four"));
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+
+	select(rig, 0, 3);
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("**one** **two** *three* four"));
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("one **two** *three* four"));
+
+	/* A menu with the same key does not take it from the box. */
+	QKeyEvent asked(QEvent::ShortcutOverride, Qt::Key_B, Qt::ControlModifier);
+	asked.ignore();
+	QApplication::sendEvent(rig.edit, &asked);
+	QVERIFY(asked.isAccepted());
+
+	/* Nothing on a hub that cannot carry it. */
+	rig.composer.setRichTextEnabled(false);
+	rig.edit->selectAll();
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	QVERIFY(!Qdc::RichText::hasMarkup(*rig.edit->document()));
+}
+
+void TestComposer::underlineIsNotOffered()
+{
+	Rig rig(true);
+	rig.press(Qt::Key_U, Qt::ControlModifier);
+	rig.type(QStringLiteral("text"));
+	QVERIFY(!rig.block(0).begin().fragment().charFormat().fontUnderline());
+}
+
+void TestComposer::aSelectionMadeBackwardsIsLiftedToo()
+{
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("a **bold** b"), true);
+	select(rig, 6, 2);
+	rig.press(Qt::Key_B, Qt::ControlModifier);
+	QCOMPARE(rig.sent(), QStringLiteral("a bold b"));
+}
+
+void TestComposer::inlineCodeIsDrawnOnAPanel()
+{
+	Rig rig(true);
+	QPalette palette = rig.edit->palette();
+	palette.setColor(QPalette::Base, Qt::white);
+	palette.setColor(QPalette::AlternateBase, QColor(0x20, 0xc0, 0x40));
+	rig.edit->setPalette(palette);
+	rig.type(QStringLiteral("plain "));
+
+	const auto panel = [&] {
+		QApplication::processEvents();
+		const QImage drawn = rig.edit->viewport()->grab().toImage();
+		int count = 0;
+		for (int y = 0; y < drawn.height(); y++)
+			for (int x = 0; x < drawn.width(); x++)
+				if (drawn.pixelColor(x, y) == QColor(0x20, 0xc0, 0x40)) count++;
+		return count;
+	};
+	QCOMPARE(panel(), 0);
+
+	rig.click(QStringLiteral("Code"));
+	rig.type(QStringLiteral("code"));
+	QVERIFY(panel() > 50);
+	QVERIFY(rig.edit->currentCharFormat().fontFixedPitch());
+	QCOMPARE(rig.sent(), QStringLiteral("plain `code`"));
+
+	/* The panel is drawn and no more: not in the text, so not in what is copied. */
+	QVERIFY(!rig.edit->currentCharFormat().hasProperty(QTextFormat::BackgroundBrush));
+
+	rig.edit->selectAll();
+	rig.click(QStringLiteral("Code"));
+	rig.click(QStringLiteral("Code"));
+	select(rig, 0, 0);
+	QCOMPARE(panel(), 0);
+	QCOMPARE(rig.sent(), QStringLiteral("plain code"));
+}
+
+void TestComposer::anIndentIsUndoneInOne()
+{
+	Rig rig(true);
+	const QString before = QStringLiteral("1. a\n2. b\n3. c");
+	rig.composer.setDraft(before, true);
+	rig.putCursor(1, true);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("1. a\n   1. b\n2. c"));
+	rig.edit->undo();
+	QCOMPARE(rig.sent(), before);
+	QCOMPARE(marker(rig, 2), QStringLiteral("3."));
+}
+
+void TestComposer::anEmptyItemUnderAnotherIsNotAHeading()
+{
+	Rig rig(true);
+	rig.composer.setDraft(QStringLiteral("- a"), true);
+	rig.press(Qt::Key_Return);
+	rig.press(Qt::Key_Tab);
+	QCOMPARE(rig.sent(), QStringLiteral("- a"));
 }
 
 QTEST_MAIN(TestComposer)

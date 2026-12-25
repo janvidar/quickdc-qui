@@ -16,6 +16,8 @@
 
 class QCompleter;
 class QStringListModel;
+class QSyntaxHighlighter;
+class QTextBlock;
 class QToolButton;
 
 namespace Qdc {
@@ -72,6 +74,10 @@ signals:
 	/** Return was pressed with something to send. */
 	void sendRequested();
 
+	/** The keys for bold and italic: Control, or Command on a Mac, with B and I. */
+	void boldRequested();
+	void italicRequested();
+
 	/**
 	 * A picture was pasted rather than text.
 	 *
@@ -90,7 +96,13 @@ signals:
 	void filesDropped(const QStringList& paths);
 
 protected:
+	/** Takes the keys that Qt or a menu would otherwise act on before keyPressEvent() has them. */
+	bool event(QEvent* event) override;
 	void keyPressEvent(QKeyEvent* event) override;
+	void changeEvent(QEvent* event) override;
+
+	/** The selection as other programs take it, and as this box takes it back whole. */
+	QMimeData* createMimeDataFromSelection() const override;
 
 	/** The text, with quotes and code blocks marked out the way the feed marks them. */
 	void paintEvent(QPaintEvent* event) override;
@@ -108,7 +120,7 @@ protected:
 	 *
 	 * Pasting from a browser otherwise drags in fonts, sizes, colours, headings and
 	 * images, none of which survives being sent and all of which would sit in the box
-	 * looking as though it would. What is kept is bold, italic and inline code.
+	 * looking as though it would. What is kept is in RichText::Run and RichText::Passage.
 	 */
 	void insertFromMimeData(const QMimeData* source) override;
 
@@ -126,6 +138,18 @@ private:
 
 	/** Turn the block under 'cursor' back into prose: out of any list, unmarked, unindented. */
 	void makeParagraph(QTextCursor cursor);
+
+	/** Tab, or Shift+Tab when 'by' is -1. False when there was nothing for it to move. */
+	bool indent(int by);
+
+	/** Move the selected list items, and what is under them, a level in or out. */
+	bool indentItems(int by);
+
+	/** The same for lines of code, by a tab stop of spaces. */
+	bool indentCode(int by);
+
+	/** Draws inline code on its panel. */
+	QSyntaxHighlighter* m_shade = nullptr;
 
 	QCompleter* m_completer;
 	QStringListModel* m_nicknames;
@@ -305,31 +329,27 @@ signals:
 	void filesDropped(const QStringList& paths);
 
 private:
-	/** Apply or lift a character format across the selection, or the word under it. */
-	void toggleCharFormat(const QTextCharFormat& on, const QTextCharFormat& off,
-	                      bool enable);
+	/** Whether all of the selection has a format, or what is typed next will have it. */
+	bool inForce(const std::function<bool(const QTextCharFormat&)>& has) const;
+
+	/** Change the format of the selection, or of what is typed next when there is none. */
+	void reformat(const std::function<void(QTextCharFormat&)>& change);
 
 	void toggleBold();
 	void toggleItalic();
 	void toggleCode();
 
-	/** Turn the selected blocks into a quote or a code block, or back to prose. */
+	/** Turn the selected blocks into a quote, a code block or a list, or back to prose. */
 	void toggleBlockKind(RichText::BlockKind kind);
 
-	/**
-	 * Turn the selected blocks into a bulleted or numbered list, or back to prose.
-	 *
-	 * Separate from toggleBlockKind() because a list is a QTextList as well as a kind:
-	 * the items have to look like items while they are being typed, and Qt draws the
-	 * markers and keeps the numbering only for a list it owns.
-	 */
-	void toggleList(RichText::BlockKind kind);
-
-	/** What sort of block the cursor is in. */
-	RichText::BlockKind blockKindAtCursor() const;
+	/** Whether every selected block is of this kind, or the one the cursor is in. */
+	bool allOfKind(RichText::BlockKind kind) const;
 
 	/** Ask for an address and turn the selection into a link to it. */
 	void insertLink();
+
+	/** A format button's tooltip: what it does, and the key for it when it has one. */
+	QString formatTip(const QToolButton* button) const;
 
 	QToolButton* makeFormatButton(const QString& label, const QString& tooltip,
 	                              bool bold, bool italic, bool monospace);

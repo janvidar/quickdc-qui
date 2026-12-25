@@ -11,6 +11,9 @@
 
 #include <QFontDatabase>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QUrlQuery>
 #include <QRegularExpression>
 #include <QStringList>
@@ -156,6 +159,8 @@ QString code_span(const QString& text)
 	return fence + gap + text + gap + fence;
 }
 
+QString protect_markers(const QString& line);
+
 /** Newlines as they appear inside one paragraph of a QTextDocument. */
 QString normalise_breaks(const QString& text)
 {
@@ -175,14 +180,15 @@ QString normalise_breaks(const QString& text)
  * drawn on two lines, so the lines after the first are indented under the marker, which
  * keeps them in the item rather than making each an item of its own.
  */
-void append_item(QStringList& out, const QString& marker, const QString& line)
+void append_item(QStringList& out, int column, const QString& marker, const QString& line)
 {
 	const QStringList parts = line.split(QLatin1Char('\n'));
-	const QString hang(marker.size(), QLatin1Char(' '));
+	const QString margin(column, QLatin1Char(' '));
+	const QString hang(column + marker.size(), QLatin1Char(' '));
 
-	out.append(marker + parts.first());
+	out.append(margin + marker + protect_markers(parts.first()));
 	for (qsizetype n = 1; n < parts.size(); n++)
-		out.append(parts[n].isEmpty() ? QString() : hang + parts[n]);
+		out.append(parts[n].isEmpty() ? QString() : hang + protect_markers(parts[n]));
 }
 
 Qdc::RichText::BlockKind kind_of(const QTextBlock& block)
@@ -1206,11 +1212,41 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 	QStringList out;
 
 	BlockKind previous = Paragraph;
-	int ordinal = 0;
+
+	/* The lists open at this point, outermost first; see relinkLists(), which reads them alike. */
+	struct Level {
+		int depth;
+		BlockKind kind;
+		int ordinal;
+
+		/** Where its markers go, and where what is inside its latest item goes. */
+		int column;
+		int content;
+	};
+	QList<Level> levels;
+
+	/* The lines of the code block being read: a block of the document each, and one fence for all. */
+	QStringList code;
+	const auto endCode = [&out, &code] {
+		if (code.isEmpty()) return;
+
+		int run = 0;
+		for (const QString& text : code) run = qMax(run, longest_backtick_run(text));
+
+		const QString fence(qMax(3, run + 1), QLatin1Char('`'));
+		out.append(fence);
+		out.append(code);
+		out.append(fence);
+		code.clear();
+	};
 
 	for (QTextBlock block = document.begin(); block.isValid(); block = block.next())
 	{
 		const BlockKind kind = kind_of(block);
+		const bool item = kind == Bullet || kind == Number;
+
+		if (kind != CodeBlock) endCode();
+		if (!item) levels.clear();
 
 		/*
 		 * A line of prose straight after a quote or a list item is, to markdown, more of
@@ -1291,29 +1327,45 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 				break;
 
 			case Bullet:
-				append_item(out, QStringLiteral("- "), line);
-				break;
-
 			case Number:
-				/*
-				 * Numbered from where this run of items started rather than from the
-				 * block's position in the document, so a second list further down
-				 * starts at one again.
-				 */
-				if (previous != Number) ordinal = 0;
-
-				append_item(out, QStringLiteral("%1. ").arg(++ordinal), line);
-				break;
-
-			case CodeBlock:
 			{
-				const QString fence(qMax(3, longest_backtick_run(line) + 1),
-				                    QLatin1Char('`'));
-				out.append(fence);
-				out.append(line.split(QLatin1Char('\n')));
-				out.append(fence);
+				const int depth = listDepth(block);
+				while (!levels.isEmpty() && levels.last().depth > depth) levels.removeLast();
+
+				const bool opens = levels.isEmpty() || levels.last().depth < depth;
+
+				/*
+				 * An empty item cannot open a list under a line of text: "-" there makes
+				 * the line above a heading. There is nothing in it to lose.
+				 */
+				if (opens && line.trimmed().isEmpty() && !out.isEmpty()
+				    && !out.last().trimmed().isEmpty()
+				    && (!levels.isEmpty() || previous == Paragraph))
+					continue;
+
+				if (opens)
+				{
+					const int column = levels.isEmpty() ? 0 : levels.last().content;
+					levels.append({depth, kind, 0, column, column});
+				}
+
+				Level& level = levels.last();
+				if (level.kind != kind)
+				{
+					level.kind = kind;
+					level.ordinal = 0;
+				}
+
+				const QString marker = kind == Bullet
+					? QStringLiteral("- ") : QStringLiteral("%1. ").arg(++level.ordinal);
+				level.content = level.column + static_cast<int>(marker.size());
+				append_item(out, level.column, marker, line);
 				break;
 			}
+
+			case CodeBlock:
+				code.append(line.split(QLatin1Char('\n')));
+				break;
 
 			case Paragraph:
 			default:
@@ -1323,6 +1375,7 @@ QString Qdc::RichText::toMarkdown(const QTextDocument& document)
 
 		previous = kind;
 	}
+	endCode();
 
 	/*
 	 * Trailing blank lines carry no meaning and only make the wire payload longer, so
@@ -1337,12 +1390,84 @@ namespace {
 
 namespace Markdown = Qdc::Markdown;
 
-QTextCharFormat code_format(QTextCharFormat format)
+using Qdc::RichText::BlockKind;
+using Qdc::RichText::Passage;
+using Qdc::RichText::Run;
+
+bool is_item(BlockKind kind)
 {
-	format.setProperty(Qdc::RichText::CodeProperty, true);
-	format.setFontFixedPitch(true);
-	format.setFontFamilies({Qdc::RichText::monospaceFamily()});
+	return kind == Qdc::RichText::Bullet || kind == Qdc::RichText::Number;
+}
+
+/* A format as the part of it a message can carry. */
+Run read_run(const QTextFragment& fragment, const QString& text)
+{
+	const QTextCharFormat had = fragment.charFormat();
+
+	Run run;
+	run.bold = is_bold(had);
+	run.italic = had.fontItalic();
+
+	/* A monospace run out of a page or a terminal is taken for code, which is what is meant by it. */
+	run.code = is_code(had) || had.fontFixedPitch();
+
+	const QUrl href(had.anchorHref(), QUrl::StrictMode);
+	const bool file = Qdc::RichText::readMagnet(href).isValid();
+
+	/* Of pictures, only one that names a file by its hash: any other is somebody's address,
+	   and fetching it would tell them who looked. */
+	if (had.isImageFormat())
+	{
+		if (!file) return Run();
+		run.href = had.anchorHref();
+		run.media = true;
+		return run;
+	}
+
+	run.text = text;
+	if (had.isAnchor() && Qdc::RichText::isLinkable(href))
+	{
+		run.href = href.toString();
+		run.media = file && had.property(Qdc::RichText::MediaProperty).toBool();
+	}
+	return run;
+}
+
+QTextCharFormat run_format(const Run& run)
+{
+	QTextCharFormat format;
+	if (run.bold) format.setFontWeight(QFont::Bold);
+	if (run.italic) format.setFontItalic(true);
+	if (run.code) format = Qdc::RichText::inlineCode(format, true);
+
+	if (!run.href.isEmpty() && Qdc::RichText::isLinkable(QUrl(run.href, QUrl::StrictMode)))
+	{
+		format.setAnchor(true);
+		format.setAnchorHref(run.href);
+		format.setFontUnderline(true);
+	}
 	return format;
+}
+
+void insert_run(QTextCursor& cursor, const Run& run, const Qdc::RichText::ComposeOptions& options)
+{
+	const BlockKind kind = Qdc::RichText::blockKind(cursor.block());
+
+	if (run.media)
+	{
+		Qdc::RichText::Attachment file =
+			Qdc::RichText::readMagnet(QUrl(run.href, QUrl::StrictMode));
+		file.inlineMedia = true;
+		Qdc::RichText::insertAttachment(cursor, file, options, QTextCharFormat());
+		return;
+	}
+
+	/* A line of its own is a block, so that it can be quoted or listed alone; only an item holds several. */
+	QString text = run.text;
+	if (!is_item(kind)) text.replace(QChar::LineSeparator, QLatin1Char('\n'));
+
+	cursor.insertText(text, kind == Qdc::RichText::CodeBlock ? Qdc::RichText::codeBlockText()
+	                                                         : run_format(run));
 }
 
 /* The composer's document, built from a parsed message one node at a time. */
@@ -1389,7 +1514,8 @@ public:
 					for (const QString& line : literal.split(QLatin1Char('\n')))
 					{
 						block(code);
-						m_cursor.insertText(line, code_format(QTextCharFormat()));
+						m_cursor.setBlockCharFormat(Qdc::RichText::codeBlockText());
+						m_cursor.insertText(line, Qdc::RichText::codeBlockText());
 					}
 					break;
 				}
@@ -1404,11 +1530,8 @@ public:
 				}
 
 				case Markdown::Kind::List:
-				{
-					QTextList* list = nullptr;
-					items(node, node.ordered, base, list);
+					items(node, 1, base);
 					break;
-				}
 
 				case Markdown::Kind::ThematicBreak:
 					block(base);
@@ -1451,24 +1574,24 @@ private:
 		}
 	}
 
-	/* A nested list goes on as items of the one it is in: the box holds one level. */
-	void items(const Markdown::Node& list, bool ordered, const QTextBlockFormat& base,
-	           QTextList*& into)
+	void items(const Markdown::Node& list, int depth, const QTextBlockFormat& base)
 	{
+		QTextList* into = nullptr;
+
 		for (const Markdown::Node& item : list.children)
 		{
 			block(base);
 
 			QTextBlockFormat mark;
 			mark.setProperty(Qdc::RichText::BlockKindProperty,
-			                 ordered ? Qdc::RichText::Number : Qdc::RichText::Bullet);
+			                 list.ordered ? Qdc::RichText::Number : Qdc::RichText::Bullet);
 			m_cursor.mergeBlockFormat(mark);
 
 			if (!into)
 			{
 				QTextListFormat style;
-				style.setStyle(ordered ? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
-				style.setIndent(1);
+				style.setStyle(list.ordered ? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
+				style.setIndent(depth);
 				into = m_cursor.createList(style);
 			}
 			else
@@ -1482,7 +1605,7 @@ private:
 			{
 				if (part.kind == Markdown::Kind::List)
 				{
-					items(part, ordered, base, into);
+					items(part, depth + 1, base);
 					continue;
 				}
 
@@ -1491,7 +1614,8 @@ private:
 
 				m_inItem = true;
 				if (part.kind == Markdown::Kind::CodeBlock)
-					m_cursor.insertText(part.literal.trimmed(), code_format(QTextCharFormat()));
+					m_cursor.insertText(part.literal.trimmed().replace(QLatin1Char('\n'), QChar::LineSeparator),
+					                    Qdc::RichText::inlineCode(QTextCharFormat(), true));
 				else
 					inlines(part.children, QTextCharFormat(), base);
 				m_inItem = false;
@@ -1534,7 +1658,7 @@ private:
 				}
 
 				case Markdown::Kind::Code:
-					m_cursor.insertText(node.literal, code_format(format));
+					m_cursor.insertText(node.literal, Qdc::RichText::inlineCode(format, true));
 					break;
 
 				case Markdown::Kind::Link:
@@ -1638,6 +1762,265 @@ void Qdc::RichText::insertMarkdown(QTextCursor& cursor, const QString& markdown,
 {
 	cursor.beginEditBlock();
 	Composing(cursor, options).blocks(Markdown::parse(markdown).children, cursor.blockFormat());
+	cursor.endEditBlock();
+}
+
+int Qdc::RichText::listDepth(const QTextBlock& block)
+{
+	if (!is_item(blockKind(block))) return 0;
+	return qMax(1, block.textList()->format().indent() + block.blockFormat().indent());
+}
+
+QTextCharFormat Qdc::RichText::codeBlockText()
+{
+	QTextCharFormat format;
+	format.setFontFixedPitch(true);
+	format.setFontFamilies({monospaceFamily()});
+	return format;
+}
+
+QTextCharFormat Qdc::RichText::inlineCode(const QTextCharFormat& format, bool on)
+{
+	QTextCharFormat out = format;
+	if (on)
+	{
+		out.setProperty(CodeProperty, true);
+		out.setFontFixedPitch(true);
+		out.setFontFamilies({monospaceFamily()});
+	}
+	else
+	{
+		out.clearProperty(CodeProperty);
+		out.clearProperty(QTextFormat::FontFixedPitch);
+		out.clearProperty(QTextFormat::FontFamilies);
+	}
+	return out;
+}
+
+void Qdc::RichText::setBlockKind(const QTextBlock& block, BlockKind kind, int depth)
+{
+	const bool wasCode = blockKind(block) == CodeBlock;
+
+	QTextCursor cursor(block);
+	cursor.beginEditBlock();
+
+	if (QTextList* list = block.textList()) list->remove(block);
+
+	QTextBlockFormat format;
+	if (kind != Paragraph) format.setProperty(BlockKindProperty, kind);
+
+	/* Indented so a quote or a code block reads as set apart while it is typed. */
+	if (kind == Quote || kind == CodeBlock) format.setLeftMargin(12);
+	cursor.setBlockFormat(format);
+
+	if (is_item(kind))
+	{
+		QTextListFormat style;
+		style.setStyle(kind == Number ? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
+		style.setIndent(qMax(1, depth));
+		cursor.createList(style);
+	}
+
+	/* Code is literal, so what formatting it had goes: none of it would be sent. */
+	if (wasCode != (kind == CodeBlock))
+	{
+		const QTextCharFormat text = kind == CodeBlock ? codeBlockText() : QTextCharFormat();
+		cursor.setBlockCharFormat(text);
+
+		QList<QPair<int, int>> spans;
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+			if (!it.fragment().charFormat().isImageFormat())
+				spans.append({it.fragment().position(), it.fragment().length()});
+
+		for (const auto& [at, length] : spans)
+		{
+			cursor.setPosition(at);
+			cursor.setPosition(at + length, QTextCursor::KeepAnchor);
+			cursor.setCharFormat(text);
+		}
+	}
+
+	cursor.endEditBlock();
+}
+
+void Qdc::RichText::relinkLists(QTextDocument& document)
+{
+	struct Level {
+		int depth;
+		BlockKind kind;
+		QTextList* list;
+	};
+	QList<Level> levels;
+
+	QTextCursor edit(&document);
+	edit.beginEditBlock();
+
+	for (QTextBlock block = document.begin(); block.isValid(); block = block.next())
+	{
+		const BlockKind kind = blockKind(block);
+		if (!is_item(kind))
+		{
+			levels.clear();
+			continue;
+		}
+
+		const int depth = listDepth(block);
+		while (!levels.isEmpty() && levels.last().depth > depth) levels.removeLast();
+
+		if (!levels.isEmpty() && levels.last().depth == depth && levels.last().kind == kind)
+		{
+			if (block.textList() != levels.last().list) levels.last().list->add(block);
+			continue;
+		}
+
+		if (!levels.isEmpty() && levels.last().depth == depth) levels.removeLast();
+
+		/* No deeper than one step under the item above it, which is as deep as it is sent. */
+		const int drawn = static_cast<int>(levels.size()) + 1;
+		if (depth != drawn || block.textList()->item(0) != block) setBlockKind(block, kind, drawn);
+		levels.append({depth, kind, block.textList()});
+	}
+
+	edit.endEditBlock();
+}
+
+QList<Qdc::RichText::Passage> Qdc::RichText::readPassages(const QTextDocument& document, int from, int to)
+{
+	QList<Passage> passages;
+
+	for (QTextBlock block = document.findBlock(from); block.isValid() && block.position() <= to;
+	     block = block.next())
+	{
+		Passage passage;
+		passage.kind = blockKind(block);
+		passage.depth = listDepth(block);
+
+		/* What a <pre> is read as. */
+		if (passage.kind == Paragraph && block.blockFormat().nonBreakableLines()) passage.kind = CodeBlock;
+
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+		{
+			const QTextFragment fragment = it.fragment();
+			const int start = qMax(from, fragment.position());
+			const int end = qMin(to, fragment.position() + fragment.length());
+			if (start >= end) continue;
+
+			const Run run = read_run(fragment, fragment.text().mid(start - fragment.position(), end - start));
+			if (!run.text.isEmpty() || run.media) passage.runs.append(run);
+		}
+		passages.append(passage);
+	}
+
+	if (passages.size() == 1)
+	{
+		const QTextBlock block = document.findBlock(from);
+		if (from > block.position() || to < block.position() + block.length() - 1)
+			passages.first().kind = Paragraph;
+	}
+
+	return passages;
+}
+
+const char Qdc::RichText::PASSAGES_MIME[] = "application/x-quickdc-message";
+
+QByteArray Qdc::RichText::packPassages(const QList<Passage>& passages)
+{
+	QJsonArray all;
+	for (const Passage& passage : passages)
+	{
+		QJsonArray runs;
+		for (const Run& run : passage.runs)
+			runs.append(QJsonObject{
+				{QStringLiteral("text"), run.text}, {QStringLiteral("bold"), run.bold},
+				{QStringLiteral("italic"), run.italic}, {QStringLiteral("code"), run.code},
+				{QStringLiteral("href"), run.href}, {QStringLiteral("media"), run.media}});
+
+		all.append(QJsonObject{{QStringLiteral("kind"), passage.kind},
+		                       {QStringLiteral("depth"), passage.depth},
+		                       {QStringLiteral("runs"), runs}});
+	}
+	return QJsonDocument(all).toJson(QJsonDocument::Compact);
+}
+
+QList<Qdc::RichText::Passage> Qdc::RichText::unpackPassages(const QByteArray& packed)
+{
+	QList<Passage> passages;
+	const QJsonArray all = QJsonDocument::fromJson(packed).array();
+	for (const QJsonValue& entry : all)
+	{
+		const int kind = entry[QStringLiteral("kind")].toInt();
+
+		Passage passage;
+		if (kind >= Paragraph && kind <= Number) passage.kind = static_cast<BlockKind>(kind);
+		passage.depth = qBound(0, entry[QStringLiteral("depth")].toInt(), 100);
+
+		const QJsonArray runs = entry[QStringLiteral("runs")].toArray();
+		for (const QJsonValue& run : runs)
+			passage.runs.append({run[QStringLiteral("text")].toString(),
+			                     run[QStringLiteral("bold")].toBool(),
+			                     run[QStringLiteral("italic")].toBool(),
+			                     run[QStringLiteral("code")].toBool(),
+			                     run[QStringLiteral("href")].toString(),
+			                     run[QStringLiteral("media")].toBool()});
+		passages.append(passage);
+	}
+	return passages;
+}
+
+void Qdc::RichText::insertPassages(QTextCursor& cursor, const QList<Passage>& passages,
+                                   const ComposeOptions& options)
+{
+	if (passages.isEmpty() || !cursor.document()) return;
+
+	cursor.beginEditBlock();
+	cursor.removeSelectedText();
+
+	/* Prose alone goes on as whatever it is pasted into; beside a list or a quote, prose is prose. */
+	bool structured = false;
+	for (const Passage& passage : passages) structured = structured || passage.kind != Paragraph;
+
+	const Passage& opening = passages.first();
+	const BlockKind here = blockKind(cursor.block());
+	const bool empty = cursor.block().length() <= 1;
+
+	/* Items pasted into a list go in at the depth of the item they are pasted into. */
+	const int deeper = is_item(here) && is_item(opening.kind)
+		? listDepth(cursor.block()) - opening.depth : 0;
+	const auto become = [&cursor, deeper](const Passage& passage) {
+		setBlockKind(cursor.block(), passage.kind, passage.depth + deeper);
+	};
+
+	if (structured && empty)
+	{
+		become(opening);
+	}
+	else if (structured && opening.kind != Paragraph && opening.kind != here)
+	{
+		/* On a line of its own, and what followed the cursor on one after it. */
+		if (!cursor.atBlockEnd())
+		{
+			cursor.insertBlock();
+			cursor.movePosition(QTextCursor::PreviousBlock);
+			cursor.movePosition(QTextCursor::EndOfBlock);
+		}
+		if (!cursor.atBlockStart()) cursor.insertBlock();
+		become(opening);
+	}
+
+	bool first = true;
+	for (const Passage& passage : passages)
+	{
+		if (!first)
+		{
+			cursor.insertBlock();
+			if (structured) become(passage);
+		}
+		first = false;
+
+		for (const Run& run : passage.runs) insert_run(cursor, run, options);
+	}
+
+	relinkLists(*cursor.document());
 	cursor.endEditBlock();
 }
 
