@@ -815,6 +815,30 @@ Este archivo ya no está ahí.</translation>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Unirse</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Este hub le envía a %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Este hub le envía a %1, que no usa TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Este hub le envía a %1, que es otro tipo de hub</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Este hub le envía de vuelta a sí mismo</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Este hub le envía a una dirección que no es la de un hub</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

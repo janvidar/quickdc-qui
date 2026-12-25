@@ -810,6 +810,30 @@ This file is no longer there.</source>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>参加</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>このハブは %1 への移動を案内しています</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>このハブは %1 への移動を案内していますが、そこは TLS を使っていません</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>このハブは %1 への移動を案内していますが、そこは別の種類のハブです</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>このハブは自分自身への移動を案内しています</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>このハブは、ハブのものではないアドレスへの移動を案内しています</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

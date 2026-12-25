@@ -820,6 +820,30 @@ Tento soubor už tam není.</translation>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Připojit</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Tento hub vás posílá na %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Tento hub vás posílá na %1, který nepoužívá TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Tento hub vás posílá na %1, což je jiný druh hubu</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Tento hub vás posílá zpět na sebe</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Tento hub vás posílá na adresu, která není adresou hubu</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

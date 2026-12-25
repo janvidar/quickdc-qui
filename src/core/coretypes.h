@@ -63,6 +63,20 @@ enum class HubStatus {
 };
 Q_ENUM_NS(HubStatus)
 
+/** Where a hub sent the session, for the user to go there or not; QuickDC::Api::Events::HubRedirect. */
+struct Redirect {
+	/** Offered has somewhere to go; the ones after it are why there is nowhere. */
+	enum class Kind { None, Offered, Invalid, OtherProtocol, Downgrade, Loop };
+
+	Kind kind = Kind::None;
+
+	/** The address to show: remote text, but for Offered, where it is a hub's bare address. */
+	QString address;
+
+	/** What to open, with the keyprint the hub gave for it; empty but for Offered. */
+	QString url;
+};
+
 /** What somebody is doing in a conversation; QuickDC::ChatState. */
 enum class ChatState {
 	Gone,

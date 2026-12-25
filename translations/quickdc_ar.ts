@@ -835,6 +835,30 @@ This file is no longer there.</source>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>انضم</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>يرسلك هذا المركز إلى %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>يرسلك هذا المركز إلى %1، وهو لا يستخدم TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>يرسلك هذا المركز إلى %1، وهو مركز من نوع آخر</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>يعيدك هذا المركز إلى نفسه</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>يرسلك هذا المركز إلى عنوان ليس عنوان مركز</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

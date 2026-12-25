@@ -618,6 +618,10 @@ void Qdc::HubsView::addHub(HubBridge* bridge, bool connectNow)
 			? BoardBridge::Policy::FetchAhead : BoardBridge::Policy::Serve, decided);
 	});
 
+	/* Later: opening may ask a question first, and the band is still in its button's click. */
+	connect(entry->pane, &HubPane::hubRequested, this,
+	        [this](const QString& url) { openHub(url); }, Qt::QueuedConnection);
+
 	connect(entry->pane, &HubPane::favouriteToggled, this,
 	        [this](const QString& hubUrl, bool favourite) {
 		if (!m_favourites) return;

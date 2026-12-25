@@ -820,6 +820,30 @@ This file is no longer there.</source>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Присоединиться</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Этот хаб направляет вас на %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Этот хаб направляет вас на %1, где не используется TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Этот хаб направляет вас на %1, а это хаб другого типа</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Этот хаб направляет вас обратно на себя</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Этот хаб направляет вас по адресу, который не является адресом хаба</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

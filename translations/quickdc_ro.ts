@@ -820,6 +820,30 @@ Acest fișier nu mai este acolo.</translation>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Alătură-te</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Acest hub te trimite la %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Acest hub te trimite la %1, care nu folosește TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Acest hub te trimite la %1, care este un alt tip de hub</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Acest hub te trimite înapoi la el însuși</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Acest hub te trimite la o adresă care nu este a unui hub</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

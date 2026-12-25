@@ -3,6 +3,7 @@
  */
 
 #include "connectionbar.h"
+#include "richtext.h"
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -18,6 +19,9 @@ namespace {
 /** How often the wait is redrawn, which is what "in 11 seconds" has to keep up with. */
 constexpr int TICK_MS = 1000;
 
+/** As much of an address the hub wrote as the band has room to show. */
+constexpr int ADDRESS_SHOWN = 80;
+
 }
 
 Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
@@ -25,6 +29,7 @@ Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
 	, m_label(new QLabel(this))
 	, m_now(new QPushButton(tr("Reconnect now"), this))
 	, m_trust(new QPushButton(tr("Trust the new certificate…"), this))
+	, m_join(new QPushButton(tr("Join"), this))
 	, m_tick(new QTimer(this))
 {
 	setObjectName(QStringLiteral("connectionBar"));
@@ -40,6 +45,8 @@ Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
 	setAutoFillBackground(true);
 
 	m_label->setObjectName(QStringLiteral("connectionBarText"));
+	/* A nickname or an address in it is somebody else's text, and no markup of ours. */
+	m_label->setTextFormat(Qt::PlainText);
 	m_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
 	QHBoxLayout* layout = new QHBoxLayout(this);
@@ -66,6 +73,15 @@ Qdc::ConnectionBar::ConnectionBar(QWidget* parent)
 	m_trust->hide();
 	layout->addWidget(m_trust, 0);
 
+	m_join->setObjectName(QStringLiteral("connectionBarAction"));
+	m_join->setCursor(Qt::PointingHandCursor);
+	m_join->setFlat(true);
+	m_join->setAutoDefault(false);
+	m_join->setFocusPolicy(Qt::NoFocus);
+	m_join->hide();
+	layout->addWidget(m_join, 0);
+
+	connect(m_join, &QPushButton::clicked, this, &ConnectionBar::joinRequested);
 	connect(m_trust, &QPushButton::clicked, this, &ConnectionBar::trustRequested);
 
 	connect(m_now, &QPushButton::clicked, this, [this] {
@@ -217,6 +233,46 @@ QAbstractButton* Qdc::ConnectionBar::trustButton() const
 	return m_trust;
 }
 
+QAbstractButton* Qdc::ConnectionBar::joinButton() const
+{
+	return m_join;
+}
+
+void Qdc::ConnectionBar::setRedirect(const Redirect& redirect)
+{
+	m_redirect = redirect;
+	refresh();
+}
+
+QString Qdc::ConnectionBar::redirection() const
+{
+	QString address = RichText::displayText(m_redirect.address);
+	if (address.size() > ADDRESS_SHOWN) address = address.left(ADDRESS_SHOWN) + QChar(0x2026);
+
+	switch (m_redirect.kind)
+	{
+		case Redirect::Kind::None:
+			break;
+
+		case Redirect::Kind::Offered:
+			return tr("This hub sends you to %1").arg(address);
+
+		case Redirect::Kind::Downgrade:
+			return tr("This hub sends you to %1, which does not use TLS").arg(address);
+
+		case Redirect::Kind::OtherProtocol:
+			return tr("This hub sends you to %1, which is another kind of hub").arg(address);
+
+		case Redirect::Kind::Loop:
+			return tr("This hub sends you back to itself");
+
+		case Redirect::Kind::Invalid:
+			return tr("This hub sends you to an address that is not a hub's");
+	}
+
+	return QString();
+}
+
 QString Qdc::ConnectionBar::text() const
 {
 	/*
@@ -235,6 +291,8 @@ QString Qdc::ConnectionBar::reason() const
 	 */
 	if (!m_absent.isEmpty())
 		return tr("%1 has left the hub").arg(m_absent);
+
+	if (m_redirect.kind != Redirect::Kind::None) return redirection();
 
 	/* The session ends after the refusal, and what ended it is still the thing to say. */
 	if (certificateRefused())
@@ -337,7 +395,8 @@ void Qdc::ConnectionBar::refresh()
 
 	/* Only while there is a wait to cut short. */
 	m_now->setVisible(m_remaining > 0);
-	m_trust->setVisible(certificateRefused() && m_absent.isEmpty());
+	m_join->setVisible(m_redirect.kind == Redirect::Kind::Offered && m_absent.isEmpty());
+	m_trust->setVisible(certificateRefused() && m_redirect.kind == Redirect::Kind::None && m_absent.isEmpty());
 
 	/*
 	 * Placed after the text rather than before it: the band is as tall as what it

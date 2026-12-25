@@ -810,6 +810,30 @@ This file is no longer there.</source>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>加入</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>此 Hub 让您前往 %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>此 Hub 让您前往 %1，但它不使用 TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>此 Hub 让您前往 %1，但它是另一种 Hub</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>此 Hub 让您返回它自身</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>此 Hub 让您前往的地址不是 Hub 的地址</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

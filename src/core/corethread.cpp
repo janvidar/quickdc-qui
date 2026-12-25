@@ -528,6 +528,30 @@ void Qdc::Testing::announceCertificateChanged(CoreThread* thread, const HubBridg
 	});
 }
 
+void Qdc::Testing::announceRedirect(CoreThread* thread, const HubBridge& hub, const QString& address,
+                                     const QString& url, Redirect::Kind kind)
+{
+	using Why = QuickDC::Api::Events::HubRedirect::Why;
+
+	QuickDC::Api::Events::HubRedirect sent;
+	sent.hub = hub.handle();
+	sent.address = address.toStdString();
+	sent.url = url.toStdString();
+	sent.why = kind == Redirect::Kind::Offered       ? Why::Policy
+	         : kind == Redirect::Kind::OtherProtocol ? Why::OtherProtocol
+	         : kind == Redirect::Kind::Downgrade     ? Why::Downgrade
+	         : kind == Redirect::Kind::Loop          ? Why::Loop
+	                                                 : Why::Invalid;
+
+	QuickDC::Api::Events::HubNetStatus ended;
+	ended.hub = hub.handle();
+	ended.status = QuickDC::Api::NetStatus::Disconnected;
+	post(thread, [thread, sent, ended] {
+		thread->channel()->deliver(sent);
+		thread->channel()->deliver(ended);
+	});
+}
+
 void Qdc::Testing::announceGone(BoardBridge& boards, const QString& hubKey, const QString& board)
 {
 	QuickDC::Api::Events::BoardState told;

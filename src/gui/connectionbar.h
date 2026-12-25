@@ -87,6 +87,12 @@ public:
 	 */
 	void setCertificateChanged(bool changed, bool address = false);
 
+	/**
+	 * The hub sent this session elsewhere. Said in place of the connection's state,
+	 * with a button to go there where it is somewhere to go, until told otherwise.
+	 */
+	void setRedirect(const Redirect& redirect);
+
 	/** What the band currently says, which is empty while it is hidden. */
 	QString text() const;
 
@@ -95,6 +101,9 @@ public:
 
 	/** The button offering to trust a changed certificate, for a test to press. */
 	QAbstractButton* trustButton() const;
+
+	/** The button offering to go where the hub sent us, for a test to press. */
+	QAbstractButton* joinButton() const;
 
 signals:
 	/**
@@ -108,6 +117,9 @@ signals:
 
 	/** Somebody would look at the hub's new certificate, and perhaps trust it. */
 	void trustRequested();
+
+	/** Somebody would go where the hub sent them. */
+	void joinRequested();
 
 	/** How much of the top of the page is covered now, 0 while hidden, so what is under it can keep clear. */
 	void coverChanged(int height);
@@ -128,6 +140,9 @@ private:
 
 	/** The connection failed on a changed certificate, and nothing has been tried since. */
 	bool certificateRefused() const;
+
+	/** What the band says about where the hub sent us. */
+	QString redirection() const;
 
 	/** What the band says about the connection, without the wait. */
 	QString reason() const;
@@ -150,6 +165,9 @@ private:
 	/** Shown only while setCertificateChanged() says so. */
 	QPushButton* m_trust;
 
+	/** Shown only while setRedirect() has somewhere to go. */
+	QPushButton* m_join;
+
 	/**
 	 * Ticks while there is a wait to show, and is stopped the moment there is not.
 	 * A timer left running would redraw a band nobody can see, once a second, for
@@ -163,6 +181,7 @@ private:
 	NetStatus m_net = NetStatus::Invalid;
 	HubStatus m_hub = HubStatus::None;
 
+	Redirect m_redirect;
 	bool m_certificateChanged = false;
 	int m_cover = 0;
 	bool m_certificateAgainstAddress = false;

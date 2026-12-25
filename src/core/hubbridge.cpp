@@ -7,6 +7,7 @@
 #include "corechannel.h"
 
 #include <api/huburl.h>
+#include <network/keyprint.h>
 #include "corethread.h"
 
 
@@ -102,6 +103,31 @@ Qdc::HubStatus convert(QuickDC::Api::HubStatus status)
 		case QuickDC::Api::HubStatus::Redirected:           return Qdc::HubStatus::Redirected;
 	}
 	return Qdc::HubStatus::None;
+}
+
+Qdc::Redirect convert(const QuickDC::Api::Events::HubRedirect& e)
+{
+	using Why = QuickDC::Api::Events::HubRedirect::Why;
+	using Kind = Qdc::Redirect::Kind;
+
+	switch (e.why)
+	{
+		case Why::None:          return {};
+		case Why::Invalid:       return {Kind::Invalid, from(e.address), {}};
+		case Why::OtherProtocol: return {Kind::OtherProtocol, from(e.address), {}};
+		case Why::Downgrade:     return {Kind::Downgrade, from(e.address), {}};
+		case Why::Loop:          return {Kind::Loop, from(e.address), {}};
+		case Why::Policy:        break;
+	}
+	if (e.url.empty()) return {Kind::Invalid, from(e.address), {}};
+
+	/* The core's address is the bare one; the certificate the hub names for it is worth keeping. */
+	std::string keyprint;
+	const size_t query = e.address.find('?');
+	const bool pinned = e.url.starts_with("adcs://") && query != std::string::npos
+	                    && QuickDC::Keyprint::fromQuery(e.address.substr(query + 1), keyprint)
+	                    && QuickDC::Keyprint::isValid(keyprint.c_str());
+	return {Kind::Offered, from(e.url), from(pinned ? e.url + "/?kp=" + keyprint : e.url)};
 }
 
 Qdc::ChatState convert(QuickDC::ChatState state)
@@ -288,7 +314,11 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubNetStatus& e)
 	m_netStatus = status;
 
 	/* Another attempt: whatever the last one was shown is checked afresh. */
-	if (status == NetStatus::Lookup || status == NetStatus::Connecting) m_changedCertificate.clear();
+	if (status == NetStatus::Lookup || status == NetStatus::Connecting)
+	{
+		m_changedCertificate.clear();
+		m_redirect = Redirect();
+	}
 
 	const QString version = QString::fromStdString(e.tlsVersion);
 	const QString cipher = QString::fromStdString(e.tlsCipher);
@@ -395,6 +425,7 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubRedirect& e)
 {
 	/* The core reconnects this same handle there, and what it says next names that hub. */
 	if (e.followed && !e.url.empty()) m_url = from(e.url);
+	m_redirect = convert(e);
 	emit redirectRequested(from(e.address), e.port, e.followed);
 }
 
@@ -532,6 +563,11 @@ Qdc::HubStatus Qdc::HubBridge::hubStatus() const
 QString Qdc::HubBridge::hubName() const
 {
 	return m_hubName;
+}
+
+Qdc::Redirect Qdc::HubBridge::redirect() const
+{
+	return m_redirect;
 }
 
 QString Qdc::HubBridge::changedCertificate() const

@@ -269,6 +269,12 @@ Qdc::HubPane::HubPane(HubBridge* hub, ConfigBridge* config, QWidget* parent)
 	connect(hub, &HubBridge::certificateChanged, this, &HubPane::applyBand);
 	connect(connectionBar(), &ConnectionBar::trustRequested, this, &HubPane::askToTrustCertificate);
 
+	connect(hub, &HubBridge::redirectRequested, this, &HubPane::applyBand);
+	connect(connectionBar(), &ConnectionBar::joinRequested, this, [this, hub] {
+		const QString url = hub->redirect().url;
+		if (!url.isEmpty()) emit hubRequested(url);
+	});
+
 	connect(hub, &HubBridge::hubStatusChanged, this, [this](HubStatus status) {
 		/* Logging in is half of whether a message can be sent; see status_reason. */
 		m_hubStatus = status;
@@ -472,6 +478,7 @@ void Qdc::HubPane::applyNetStatus(NetStatus status)
 
 void Qdc::HubPane::applyBand()
 {
+	connectionBar()->setRedirect(hub()->redirect());
 	connectionBar()->setCertificateChanged(!hub()->changedCertificate().isEmpty(),
 	                                       hub()->changedCertificateAgainstAddress());
 	connectionBar()->setStatus(m_netStatus, m_hubStatus);

@@ -815,6 +815,30 @@ Den här filen finns inte längre där.</translation>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Gå med</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Den här hubben skickar dig till %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Den här hubben skickar dig till %1, som inte använder TLS</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Den här hubben skickar dig till %1, som är en annan sorts hubb</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Den här hubben skickar dig tillbaka till sig själv</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Den här hubben skickar dig till en adress som inte är en hubbs</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

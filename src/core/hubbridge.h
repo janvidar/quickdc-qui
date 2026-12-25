@@ -175,6 +175,9 @@ public:
 	 */
 	QString changedCertificate() const;
 
+	/** Where the hub has sent this session, until the next attempt at the hub. See redirectRequested(). */
+	Redirect redirect() const;
+
 	/** The certificate above was refused against the keyprint in the hub's address, not a remembered one. */
 	bool changedCertificateAgainstAddress() const;
 
@@ -422,6 +425,7 @@ private:
 	NetStatus m_netStatus = NetStatus::Invalid;
 	HubStatus m_hubStatus = HubStatus::None;
 	QString m_hubName;
+	Redirect m_redirect;
 	QString m_changedCertificate;
 	bool m_changedAgainstAddress = false;
 

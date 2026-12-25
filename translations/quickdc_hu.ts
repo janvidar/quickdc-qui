@@ -810,6 +810,30 @@ Ez a fájl már nincs ott.</translation>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
+    <message>
+        <source>Join</source>
+        <translation>Csatlakozás</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1</source>
+        <translation>Ez a hub ide küldi: %1</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which does not use TLS</source>
+        <translation>Ez a hub ide küldi: %1, amely nem használ TLS-t</translation>
+    </message>
+    <message>
+        <source>This hub sends you to %1, which is another kind of hub</source>
+        <translation>Ez a hub ide küldi: %1, amely másfajta hub</translation>
+    </message>
+    <message>
+        <source>This hub sends you back to itself</source>
+        <translation>Ez a hub önmagához küldi vissza</translation>
+    </message>
+    <message>
+        <source>This hub sends you to an address that is not a hub&apos;s</source>
+        <translation>Ez a hub olyan címre küldi, amely nem egy hub címe</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::ConnectionDiagram</name>

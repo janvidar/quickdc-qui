@@ -14,6 +14,8 @@
  * fails the build for a source under src/ that names this namespace.
  */
 
+#include "coretypes.h"
+
 #include <QList>
 #include <QStringList>
 #include <QVector>
@@ -82,6 +84,10 @@ void announceRefused(CoreThread* thread, const HubBridge& hub, int code, const Q
 /* The core refusing 'hub' for a certificate other than the one remembered, as it does; from the core thread. */
 void announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
                                 bool address = false);
+
+/* The core telling that 'hub' sent the session elsewhere without following it, and the session ending. */
+void announceRedirect(CoreThread* thread, const HubBridge& hub, const QString& address, const QString& url,
+                      Redirect::Kind kind);
 
 }
 }

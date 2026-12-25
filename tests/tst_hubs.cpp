@@ -73,6 +73,8 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QThread>
+#include <optional>
+
 #include <QTest>
 
 /**
@@ -182,6 +184,8 @@ private slots:
 	void aHubWithoutTlsIsWarnedOfOnceConnected();
 	void theHubInfoSaysWhatTheTlsSettledOn();
 	void aChangedCertificateCanBeTrustedFromTheBand();
+	void aRedirectIsOfferedInTheBand();
+	void aRedirectNotToBeFollowedSaysWhy();
 	void theHeaderNamesTheHubAndKeepsTheAddress();
 	void aHubsOwnDescriptionReachesThePane();
 	void theUserListCanBeFilteredDownToAName();
@@ -3286,6 +3290,95 @@ void TestHubs::aChangedCertificateCanBeTrustedFromTheBand()
 	Qdc::Testing::announceCertificateChanged(m_thread, *pane->hub(), keyprint, true);
 	QTRY_COMPARE(band->text(), QStringLiteral("The hub's certificate is not the one its address names"));
 	QVERIFY(!band->trustButton()->isHidden());
+}
+
+void TestHubs::aRedirectIsOfferedInTheBand()
+{
+	Qdc::ConfigBridge config(m_thread);
+	std::optional<NotSetUp> held(std::in_place, config);
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, &config);
+	const QString url = QStringLiteral("adcs://192.0.2.84:412");
+	QVERIFY(hubs.openHub(url));
+
+	Qdc::HubPane* pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
+	QVERIFY(pane && pane->hub());
+	Qdc::ConnectionBar* band = pane->findChild<Qdc::ConnectionBar*>();
+	QVERIFY(band);
+	QVERIFY(band->joinButton()->isHidden());
+
+	/* The bare address is shown, and the certificate the hub names for it goes along. */
+	const QString there = QStringLiteral("adcs://192.0.2.85:1511");
+	const QString pinned = there + QStringLiteral("/?kp=SHA256/") + QString(52, QLatin1Char('A'));
+	Qdc::Testing::announceRedirect(m_thread, *pane->hub(), pinned, there, Qdc::Redirect::Kind::Offered);
+	QTRY_COMPARE(band->text(), QStringLiteral("This hub sends you to adcs://192.0.2.85:1511"));
+	QVERIFY(!band->joinButton()->isHidden());
+	QTRY_COMPARE(pane->hub()->netStatus(), Qdc::NetStatus::Disconnected);
+	QVERIFY(!band->joinButton()->isHidden());
+
+	/* Nobody is moved without having said so. */
+	QCOMPARE(hubs.openHubs(), QStringList{url});
+
+	band->joinButton()->click();
+	QTRY_VERIFY(hubs.isOpen(pinned));
+	QVERIFY(hubs.isOpen(url));
+	QCOMPARE(qobject_cast<Qdc::HubPane*>(hubs.currentPane())->hub()->url(), pinned);
+
+	/* A keyprint that is not one is left out rather than passed on. */
+	Qdc::Testing::announceRedirect(m_thread, *pane->hub(), there + QStringLiteral("/?kp=nonsense"), there,
+	                               Qdc::Redirect::Kind::Offered);
+	QTRY_COMPARE(pane->hub()->redirect().url, there);
+
+	/* One without TLS is asked about, as wherever else it is opened from. */
+	QStringList asked;
+	Qdc::HubsView::setClearTextQuestion([&asked](const QString& hub) { asked << hub; return false; });
+	const QString plain = QStringLiteral("adc://192.0.2.86:1511");
+	Qdc::Testing::announceRedirect(m_thread, *pane->hub(), plain, plain, Qdc::Redirect::Kind::Offered);
+	QTRY_COMPARE(pane->hub()->redirect().url, plain);
+	band->joinButton()->click();
+	QTRY_COMPARE(asked, QStringList{plain});
+	Qdc::HubsView::setClearTextQuestion([](const QString&) { return true; });
+	QVERIFY(!hubs.isOpen(plain));
+
+	/* The next attempt at the hub, a real one, starts afresh. */
+	held.reset();
+	pane->hub()->connectToHub();
+	QTRY_COMPARE(pane->hub()->redirect().kind, Qdc::Redirect::Kind::None);
+	QTRY_VERIFY(band->joinButton()->isHidden());
+}
+
+void TestHubs::aRedirectNotToBeFollowedSaysWhy()
+{
+	using Kind = Qdc::Redirect::Kind;
+
+	Qdc::ConnectionBar band;
+	const auto says = [&band](Kind kind, const QString& address) {
+		band.setRedirect({kind, address, QString()});
+		return band.joinButton()->isHidden() ? band.text() : QStringLiteral("offered");
+	};
+
+	QCOMPARE(says(Kind::Downgrade, QStringLiteral("adc://b.example:1511")),
+	         QStringLiteral("This hub sends you to adc://b.example:1511, which does not use TLS"));
+	QCOMPARE(says(Kind::OtherProtocol, QStringLiteral("dchub://b.example:411")),
+	         QStringLiteral("This hub sends you to dchub://b.example:411, which is another kind of hub"));
+	QCOMPARE(says(Kind::Loop, QStringLiteral("adc://a.example:1511")),
+	         QStringLiteral("This hub sends you back to itself"));
+	QCOMPARE(says(Kind::Invalid, QStringLiteral("http://b.example")),
+	         QStringLiteral("This hub sends you to an address that is not a hub's"));
+
+	/* The hub's own text: as long as it likes, and drawn as it is written. */
+	QVERIFY(says(Kind::Downgrade, QStringLiteral("adc://b/<b>") + QString(5000, QLatin1Char('x'))).size() < 200);
+	QCOMPARE(band.findChild<QLabel*>(QStringLiteral("connectionBarText"))->textFormat(), Qt::PlainText);
+
+	/* In a private conversation somebody having left is still the thing to say. */
+	band.setRedirect({Kind::Offered, QStringLiteral("adc://b.example:1511"), QStringLiteral("adc://b.example:1511")});
+	QVERIFY(!band.joinButton()->isHidden());
+	band.setAbsent(QStringLiteral("alice"));
+	QCOMPARE(band.text(), QStringLiteral("alice has left the hub"));
+	QVERIFY(band.joinButton()->isHidden());
+
+	band.setAbsent(QString());
+	band.setRedirect({});
+	QVERIFY(band.joinButton()->isHidden());
 }
 
 void TestHubs::thePadlockSaysNothingUntilThereIsAConnection()

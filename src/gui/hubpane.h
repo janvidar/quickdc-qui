@@ -75,6 +75,9 @@ signals:
 	 */
 	void choiceSaved(const QString& hubUrl, Qdc::HubPane::Choice choice, std::optional<bool> decided);
 
+	/** The hub sent us to another, and the user would go there. */
+	void hubRequested(const QString& url);
+
 	/** A user was chosen from the list; open a conversation with them. */
 	void directMessageRequested(const Qdc::UserInfo& user);
 
