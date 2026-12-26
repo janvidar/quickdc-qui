@@ -26,6 +26,7 @@ class Composer;
 class ConnectionBar;
 class HubBridge;
 class HubHeader;
+class NoticeLine;
 class SuppressedUsers;
 class TypingLine;
 class TypingSender;
@@ -67,11 +68,11 @@ public:
 	void post(const ChatMessage& message, bool counts = true);
 
 	/**
-	 * A note from the client rather than from the hub: an error, a status. One that
-	 * only records what happened, such as somebody coming and going, passes 'counts'
-	 * false: it is there to scroll back through, not to be called to.
+	 * A note from the client rather than something said: an error, a status. Shown
+	 * under the conversation for a while and then gone, so it is never unread; see
+	 * NoticeLine.
 	 */
-	void postNotice(const QString& text, bool counts = true);
+	void postNotice(const QString& text);
 
 	/**
 	 * Put back what was said before this session, oldest first.
@@ -203,6 +204,7 @@ private:
 	ChatModel* m_model;
 	ChatFeed* m_feed;
 	Composer* m_composer;
+	NoticeLine* m_notices;
 	TypingLine* m_typing;
 	TypingSender* m_typingSender;
 

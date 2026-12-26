@@ -27,6 +27,7 @@
 #include <gui/hubpane.h>
 #include <gui/hubsview.h>
 #include <gui/typing.h>
+#include <gui/noticeline.h>
 #include <gui/notifier.h>
 #include <gui/richtext.h>
 #include <gui/theme.h>
@@ -95,6 +96,7 @@ private slots:
 	void aChatLineDroppedInSilenceAfterARefusalIsPutBack();
 	void aRefusedChatLineDoesNotWriteOverTheNextOne();
 	void aHubCommandIsNotPutBackByARefusal();
+	void aNoticeIsNoLineOfTheConversationAndGoesByItself();
 	void initTestCase();
 	void cleanupTestCase();
 
@@ -3171,7 +3173,7 @@ struct NotSetUp {
 
 }
 
-/* A line in the hub's own chat, and the information panel says so in as many words. */
+/* Told of once it is connected, and the information panel says so in as many words. */
 void TestHubs::aHubWithoutTlsIsWarnedOfOnceConnected()
 {
 	Qdc::ConfigBridge config(m_thread);
@@ -3181,19 +3183,12 @@ void TestHubs::aHubWithoutTlsIsWarnedOfOnceConnected()
 
 	Qdc::HubPane* pane = qobject_cast<Qdc::HubPane*>(hubs.currentPane());
 	QVERIFY(pane && pane->hub());
-	Qdc::ChatModel* model = pane->findChild<Qdc::ChatModel*>();
+	Qdc::NoticeLine* notices = pane->findChild<Qdc::NoticeLine*>();
 	QLabel* info = pane->findChild<QLabel*>(QStringLiteral("hubInfo"));
-	QVERIFY(model && info);
+	QVERIFY(notices && info);
 
-	const auto warnings = [model] {
-		int found = 0;
-		for (int n = 0; n < model->rowCount(); ++n)
-		{
-			const Qdc::ChatMessage line = model->data(model->index(n), Qdc::ChatModel::MessageRole)
-				.value<Qdc::ChatMessage>();
-			if (line.text.contains(QStringLiteral("does not use TLS"))) found++;
-		}
-		return found;
+	const auto warnings = [notices] {
+		return notices->texts().filter(QStringLiteral("does not use TLS")).size();
 	};
 
 	QCOMPARE(warnings(), 0);
@@ -4430,19 +4425,10 @@ void TestHubs::theBoardsOpenOnAHubComeBackWithIt()
 
 namespace {
 
-/* What QuickDC itself wrote into a conversation: its notices, in order. */
+/* What QuickDC itself says of a conversation just now, oldest first. */
 QStringList noticesIn(Qdc::ChatPane* pane)
 {
-	QStringList said;
-	Qdc::ChatFeed* feed = pane->findChild<Qdc::ChatFeed*>();
-	if (!feed || !feed->model()) return said;
-	QAbstractItemModel* lines = feed->model();
-	for (int n = 0; n < lines->rowCount(); ++n)
-	{
-		const Qdc::ChatMessage line = lines->data(lines->index(n, 0), Qdc::ChatModel::MessageRole).value<Qdc::ChatMessage>();
-		if (!line.fromHub.isEmpty()) said << line.text;
-	}
-	return said;
+	return pane->findChild<Qdc::NoticeLine*>()->texts();
 }
 
 /* The hub pane open on 'url' in 'hubs'. */
@@ -5954,22 +5940,11 @@ void TestHubs::aRemoteNameInOneOfOurSentencesIsReduced()
 	QVERIFY(edit->placeholderText().contains(MARKER));
 	QVERIFY(!edit->placeholderText().contains(RLO));
 
-	/* And the line written into the conversation as a record of it. */
-	Qdc::ChatFeed* feed = dm->findChild<Qdc::ChatFeed*>();
-	QVERIFY(feed && feed->model());
-
-	QAbstractItemModel* lines = feed->model();
-	QVERIFY(lines->rowCount() > 0);
-
-	const Qdc::ChatMessage last =
-		lines->data(lines->index(lines->rowCount() - 1, 0),
-		            Qdc::ChatModel::MessageRole).value<Qdc::ChatMessage>();
-
-	QVERIFY2(last.text.contains(QStringLiteral("has left the hub")),
-	         qPrintable(last.text));
-
-	QVERIFY(last.text.contains(MARKER));
-	QVERIFY(!last.text.contains(RLO));
+	/* And the notice of it under the conversation. */
+	const QString last = noticesIn(dm).value(0);
+	QVERIFY2(last.contains(QStringLiteral("has left the hub")), qPrintable(last));
+	QVERIFY(last.contains(MARKER));
+	QVERIFY(!last.contains(RLO));
 }
 
 namespace {
@@ -6285,14 +6260,7 @@ struct ChatRig {
 
 	QString notices() const
 	{
-		QStringList all;
-		for (int n = 0; n < model->rowCount(); ++n)
-		{
-			const Qdc::ChatMessage line = model->data(model->index(n), Qdc::ChatModel::MessageRole)
-				.value<Qdc::ChatMessage>();
-			if (!line.fromHub.isEmpty()) all.append(line.text);
-		}
-		return all.join(QLatin1Char('\n'));
+		return pane->findChild<Qdc::NoticeLine*>()->texts().join(QLatin1Char('\n'));
 	}
 
 	void echo(const QString& text)
@@ -6404,6 +6372,45 @@ void TestHubs::aHubCommandIsNotPutBackByARefusal()
 	QTRY_VERIFY(rig.notices().contains(QStringLiteral("No such command")));
 
 	QCOMPARE(rig.box->toPlainText(), QString());
+}
+
+/* A status is not something said: it is beside the conversation, never unread, and soon gone. */
+void TestHubs::aNoticeIsNoLineOfTheConversationAndGoesByItself()
+{
+	using Qdc::NoticeLine;
+
+	ChatRig rig(m_thread, m_filelists);
+	QVERIFY(rig.pane && rig.model);
+	NoticeLine* line = rig.pane->findChild<NoticeLine*>();
+	QVERIFY(line);
+
+	/* The core says it is not connecting, since the rig is held as not set up. */
+	QTRY_COMPARE(line->texts().size(), 1);
+
+	const int rows = rig.model->rowCount();
+	const int unread = rig.pane->unreadCount();
+	Qdc::Testing::announceRefused(m_thread, *rig.pane->hub(), 43, QStringLiteral("Invalid port"));
+	QTRY_COMPARE(line->texts().last(), QStringLiteral("The hub says: Invalid port"));
+	QVERIFY(!line->isHidden());
+	QCOMPARE(rig.model->rowCount(), rows);
+	QCOMPARE(rig.pane->unreadCount(), unread);
+
+	QElapsedTimer shown;
+	shown.start();
+	QTest::qWait(NoticeLine::SHORTEST_MS - 1000);
+	QVERIFY(!line->texts().isEmpty());
+	QTRY_VERIFY_WITH_TIMEOUT(line->texts().isEmpty(), 10000);
+	QVERIFY2(shown.elapsed() <= NoticeLine::LONGEST_MS, qPrintable(QString::number(shown.elapsed())));
+	QVERIFY(line->isHidden());
+
+	/* However much there is to read, thirty seconds is the end of it. */
+	QCOMPARE(NoticeLine::shownFor(QString(100000, QLatin1Char('x'))), 30000);
+
+	/* Said twice is said once, and a flood of them does not push the conversation away. */
+	for (const char* one : {"a", "b", "a", "c", "d"}) rig.pane->postNotice(QString::fromLatin1(one));
+	QCOMPARE(line->texts(), (QStringList{QStringLiteral("a"), QStringLiteral("c"), QStringLiteral("d")}));
+	rig.pane->postNotice(QString(100000, QLatin1Char('x')));
+	QVERIFY(line->texts().last().size() < 1000);
 }
 
 #include "tst_hubs.moc"

@@ -64,6 +64,8 @@ add_library(qdcgui STATIC
     usermodel.cpp
     usermodel.h
     navigationrail.cpp
+    noticeline.cpp
+    noticeline.h
     notifier.cpp
     notifier.h
     navigationrail.h

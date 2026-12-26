@@ -1157,16 +1157,15 @@ void Qdc::DmPane::setPresent(bool present, const QString& nickname)
 	if (!changed) return;
 
 	/*
-	 * Written into the conversation as well as shown across the top, because the band
-	 * says what is true now and this is a record of when it changed - which is what
-	 * somebody scrolling back through the morning is reading.
+	 * Told of as well as shown across the top, because the band says what is true now
+	 * and this that it changed: somebody back again is otherwise only a band gone.
 	 */
 	const QString shown = RichText::displayText(nickname);
 	const QString who = shown.isEmpty() ? tr("They") : shown;
 
 	if (!present)
 	{
-		postNotice(tr("%1 has left the hub.").arg(who), false);
+		postNotice(tr("%1 has left the hub.").arg(who));
 		return;
 	}
 
@@ -1179,7 +1178,7 @@ void Qdc::DmPane::setPresent(bool present, const QString& nickname)
 		m_restored = false;
 		/* Kept before names were, the client ID stood in for one: not a name to say was changed. */
 		if (!nickname.isEmpty() && nickname != peerId() && m_user.nick != nickname)
-			postNotice(tr("%1 is now called %2.").arg(who, RichText::displayText(m_user.nick)), false);
+			postNotice(tr("%1 is now called %2.").arg(who, RichText::displayText(m_user.nick)));
 		return;
 	}
 
@@ -1190,7 +1189,7 @@ void Qdc::DmPane::setPresent(bool present, const QString& nickname)
 	postNotice(m_user.nick == nickname
 		? tr("%1 is back.").arg(who)
 		: tr("%1 is back, now called %2.")
-			.arg(who, RichText::displayText(m_user.nick)), false);
+			.arg(who, RichText::displayText(m_user.nick)));
 }
 
 QString Qdc::DmPane::paneTitle() const

@@ -9,6 +9,7 @@
 #include "composer.h"
 #include "connectionbar.h"
 #include "hubheader.h"
+#include "noticeline.h"
 #include "typing.h"
 
 #include <core/hubbridge.h>
@@ -46,6 +47,7 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	, m_model(new ChatModel(this))
 	, m_feed(new ChatFeed(this))
 	, m_composer(new Composer(this))
+	, m_notices(new NoticeLine(this))
 	, m_typing(new TypingLine(this))
 	, m_typingSender(new TypingSender(this))
 	, m_messages(new QSplitter(Qt::Horizontal, this))
@@ -67,6 +69,7 @@ Qdc::ChatPane::ChatPane(HubBridge* hub, QWidget* parent)
 	stacked->setContentsMargins(0, 0, 0, 0);
 	stacked->setSpacing(0);
 	stacked->addWidget(m_feed, 1);
+	stacked->addWidget(m_notices);
 	stacked->addWidget(m_typing);
 	stacked->addWidget(divider);
 	stacked->addWidget(m_composer);
@@ -248,20 +251,9 @@ void Qdc::ChatPane::restore(const QList<ChatMessage>& messages)
 	for (const ChatMessage& message : messages) m_model->append(message);
 }
 
-void Qdc::ChatPane::postNotice(const QString& text, bool counts)
+void Qdc::ChatPane::postNotice(const QString& text)
 {
-	/*
-	 * Carried as a hub message rather than as a user's line, because that is what
-	 * the feed already renders as narration - and because attributing it to a
-	 * nickname would be a lie.
-	 */
-	ChatMessage notice;
-	notice.hubUrl = m_hub ? m_hub->url() : QString();
-	notice.fromHub = tr("QuickDC");
-	notice.text = text;
-	notice.received = QDateTime::currentDateTime();
-
-	post(notice, counts);
+	m_notices->add(text);
 }
 
 void Qdc::ChatPane::say(const QString& message, bool richText)

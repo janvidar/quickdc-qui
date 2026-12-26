@@ -178,6 +178,15 @@ QLabel#connectionBarText {
     color: %(warningText);
 }
 
+/* What QuickDC says of a conversation for a moment, in the colours the hub's own lines have. */
+QWidget#noticeLine {
+    background: %(notice);
+}
+
+QLabel#noticeLineText {
+    color: %(noticeText);
+}
+
 QListView, QTreeView, QTableView {
     background: %(content);
     border: 1px solid %(border);
