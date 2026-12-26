@@ -12,6 +12,7 @@ class QWidget;
 
 namespace Qdc {
 
+class HubBridge;
 class SuppressedUsers;
 
 /** What was picked, and the caller has to carry out. */
@@ -35,6 +36,9 @@ struct UserMenuOptions {
 
 	/** Where "Don't notify me about them" is kept; without one it is not offered. */
 	SuppressedUsers* suppressed = nullptr;
+
+	/** The hub they are on, whose own commands are offered while they are there. */
+	HubBridge* hub = nullptr;
 };
 
 /**

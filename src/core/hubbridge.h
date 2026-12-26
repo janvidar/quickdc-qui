@@ -175,6 +175,9 @@ public:
 	 */
 	QString changedCertificate() const;
 
+	/** What the hub offers for its menus, in its order; none once the connection ends. */
+	const QList<HubCommand>& commands() const { return m_commands; }
+
 	/** Where the hub has sent this session, until the next attempt at the hub. See redirectRequested(). */
 	Redirect redirect() const;
 
@@ -270,6 +273,12 @@ public slots:
 	 * that is empty. Told only to those whose client understands it.
 	 */
 	void sendChatState(const QString& userId, Qdc::ChatState state);
+
+	/**
+	 * Run one of commands() about @a user, with @a answers to its questions in their
+	 * order. Where nothing could be sent, systemError() says why.
+	 */
+	void runCommand(quint64 id, const Qdc::UserInfo& user, const QStringList& answers);
 
 	/** Answer a hub that asked for one, after authenticationRequired(). */
 	void sendPassword(const QString& password);
@@ -426,6 +435,7 @@ private:
 	HubStatus m_hubStatus = HubStatus::None;
 	QString m_hubName;
 	Redirect m_redirect;
+	QList<HubCommand> m_commands;
 	QString m_changedCertificate;
 	bool m_changedAgainstAddress = false;
 

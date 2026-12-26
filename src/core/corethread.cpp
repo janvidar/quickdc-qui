@@ -514,6 +514,24 @@ void Qdc::Testing::announceRefused(CoreThread* thread, const HubBridge& hub, int
 	post(thread, [thread, refused] { thread->channel()->deliver(refused); });
 }
 
+void Qdc::Testing::announceCommand(CoreThread* thread, const HubBridge& hub, quint64 id, const QStringList& path,
+                                    const QList<HubCommandQuestion>& questions, bool onUser, bool separator)
+{
+	QuickDC::Api::Events::UserCommandOffered offered;
+	offered.hub = hub.handle();
+	offered.command.id = id;
+	offered.command.contexts = onUser ? QuickDC::UserCommand::OnUser : QuickDC::UserCommand::OnHub;
+	offered.command.separator = separator;
+	for (const QString& name : path) offered.command.path.push_back(name.toStdString());
+	for (const HubCommandQuestion& asked : questions)
+	{
+		QuickDC::UserCommandQuestion question{asked.text.toStdString(), {}, static_cast<size_t>(asked.chosen)};
+		for (const QString& choice : asked.choices) question.choices.push_back(choice.toStdString());
+		offered.command.questions.push_back(question);
+	}
+	post(thread, [thread, offered] { thread->channel()->deliver(offered); });
+}
+
 void Qdc::Testing::announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
                                                bool address)
 {

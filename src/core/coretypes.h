@@ -87,6 +87,23 @@ enum class ChatState {
 };
 Q_ENUM_NS(ChatState)
 
+/** Something a hub's command asks: one of 'choices', or free text where there are none. */
+struct HubCommandQuestion {
+	QString text;
+	QStringList choices;
+	int chosen = 0;
+};
+
+/** An entry a hub offers for the menu about a user; QuickDC::UserCommand. */
+struct HubCommand {
+	quint64 id = 0;
+	/** The submenus it is in, and its own name last. Never empty. */
+	QStringList path;
+	bool onUser = false;
+	bool separator = false;
+	QList<HubCommandQuestion> questions;
+};
+
 /** QuickDC::QueueFile::Priority. */
 enum class Priority {
 	Paused,

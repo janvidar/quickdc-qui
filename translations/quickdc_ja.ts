@@ -161,6 +161,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>この人について、ハブからまだ十分な情報が届いていないため、依頼できません。</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>ハブから</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1229,6 +1233,14 @@ This takes as long as the other client takes to answer, and will be retried if t
         <source>This hub cannot be asked to ban.</source>
         <translation>このハブには BAN を依頼できません。</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>ハブはそれをもう提供していません。</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>ハブが提供したものは QuickDC では送信できません。何も送信されませんでした。</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1385,6 +1397,21 @@ This takes as long as the other client takes to answer, and will be retried if t
     <message>
         <source>Remove from this list</source>
         <translation>このリストから削除</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>ユーザー</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>%1 がこれを尋ねています。答えた内容はそこに送信されます。</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>送信</translation>
     </message>
 </context>
 <context>

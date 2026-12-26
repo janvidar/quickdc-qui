@@ -333,6 +333,7 @@ void Qdc::HubBridge::handle(const QuickDC::Api::Events::HubNetStatus& e)
 	}
 
 	/* What a hub offered lasts only as long as the session it offered it in. */
+	if (session_ended(status)) m_commands.clear();
 	if (session_ended(status) && m_richText)
 	{
 		m_richText = false;
@@ -439,6 +440,42 @@ template<>
 void Qdc::HubBridge::handle(const QuickDC::Api::Events::ChatStateChanged& e)
 {
 	emit chatStateChanged(convert(e.user), e.privately, convert(e.state));
+}
+
+template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::UserCommandOffered& e)
+{
+	HubCommand command;
+	command.id = e.command.id;
+	command.onUser = e.command.contexts & QuickDC::UserCommand::OnUser;
+	command.separator = e.command.separator;
+	for (const std::string& name : e.command.path) command.path << from(name);
+	for (const QuickDC::UserCommandQuestion& asked : e.command.questions)
+	{
+		HubCommandQuestion question{from(asked.text), {}, static_cast<int>(asked.chosen)};
+		for (const std::string& choice : asked.choices) question.choices << from(choice);
+		command.questions << question;
+	}
+	m_commands << command;
+}
+
+template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::UserCommandWithdrawn& e)
+{
+	m_commands.removeIf([&](const HubCommand& command) { return command.id == e.command; });
+}
+
+template<>
+void Qdc::HubBridge::handle(const QuickDC::Api::Events::UserCommandRefused& e)
+{
+	using Why = QuickDC::Api::Events::UserCommandRefused::Why;
+	switch (e.why)
+	{
+		case Why::NoSession:     emit systemError(tr("Not logged in to this hub.")); return;
+		case Why::NoSuchUser:    emit systemError(tr("That user is not on this hub.")); return;
+		case Why::NoSuchCommand: emit systemError(tr("The hub no longer offers that.")); return;
+		case Why::Unsendable:    emit systemError(tr("The hub offered something QuickDC cannot send. Nothing was sent.")); return;
+	}
 }
 
 template<>
@@ -688,6 +725,15 @@ void Qdc::HubBridge::sendChatState(const QString& userId, ChatState state)
 	if (!m_opened) return;
 
 	m_thread->submit(QuickDC::Api::Commands::SendChatState{m_handle, userId.toStdString(), convert(state)});
+}
+
+void Qdc::HubBridge::runCommand(quint64 id, const UserInfo& user, const QStringList& answers)
+{
+	if (!m_opened) return;
+
+	QuickDC::Api::Commands::RunUserCommand command{m_handle, id, user.id.toStdString(), user.sourceId.toStdString(), {}};
+	for (const QString& answer : answers) command.answers.push_back(answer.toStdString());
+	m_thread->submit(std::move(command));
 }
 
 void Qdc::HubBridge::sendPassword(const QString& password)

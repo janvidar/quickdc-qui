@@ -885,6 +885,7 @@ void Qdc::HubPane::showUserMenu(const UserInfo& user, const QPoint& globalPos)
 
 	const UserInfo& about = here.id.isEmpty() ? user : here;
 	options.suppressed = suppressedUsers();
+	options.hub = hub();
 
 	switch (Qdc::showUserMenu(this, about, globalPos, options))
 	{
@@ -1257,6 +1258,7 @@ void Qdc::DmPane::showUserMenu(const UserInfo& user, const QPoint& globalPos)
 	 */
 	const UserInfo& about = isWith(user) ? m_user : user;
 	options.suppressed = suppressedUsers();
+	options.hub = hub();
 
 	if (Qdc::showUserMenu(this, about, globalPos, options) == UserChoice::Browse)
 		showFiles();

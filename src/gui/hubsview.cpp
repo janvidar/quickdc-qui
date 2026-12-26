@@ -2533,6 +2533,7 @@ void Qdc::HubsView::showDmMenu(QTreeWidgetItem* item, const QPoint& globalPos)
 
 	const UserInfo& about = here.id.isEmpty() ? remembered : here;
 	options.suppressed = m_suppressed;
+	options.hub = dm->hub();
 
 	/*
 	 * Talking is offered and means what it means everywhere else: opening a

@@ -4,6 +4,7 @@
 
 #include "usermenu.h"
 
+#include "hubcommands.h"
 #include "richtext.h"
 
 #include <core/suppressed.h>
@@ -82,6 +83,8 @@ Qdc::UserChoice Qdc::showUserMenu(QWidget* parent, const UserInfo& user,
 	}
 
 	copy->setEnabled(!user.nick.isEmpty());
+
+	if (reachable && !user.id.isEmpty()) addHubCommands(&menu, options.hub, user);
 
 	QAction* picked = menu.exec(globalPos);
 

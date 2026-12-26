@@ -165,6 +165,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>Hub o této osobě zatím neřekl dost na to, aby se jí dalo zeptat.</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>Z hubu</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1245,6 +1249,14 @@ Trvá to tak dlouho, jak dlouho druhý klient odpovídá, a pokud ještě není 
         <source>This hub cannot be asked to ban.</source>
         <translation>Tento hub nelze požádat o zákaz.</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>Hub to už nenabízí.</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>Hub nabídl něco, co QuickDC nemůže odeslat. Nic nebylo odesláno.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1411,6 +1423,21 @@ Trvá to tak dlouho, jak dlouho druhý klient odpovídá, a pokud ještě není 
     <message>
         <source>Remove from this list</source>
         <translation>Odebrat z tohoto seznamu</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>Uživatel</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>Ptá se na to %1 a dostane, co odpovíte.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Odeslat</translation>
     </message>
 </context>
 <context>

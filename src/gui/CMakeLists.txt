@@ -53,6 +53,8 @@ add_library(qdcgui STATIC
     hubpane.h
     hubsview.cpp
     hubsview.h
+    hubcommands.cpp
+    hubcommands.h
     hubheader.cpp
     hubheader.h
     mainwindow.cpp

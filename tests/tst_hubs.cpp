@@ -24,6 +24,7 @@
 #include <gui/connectionbar.h>
 #include <gui/filelistview.h>
 #include <gui/hubheader.h>
+#include <gui/hubcommands.h>
 #include <gui/hubpane.h>
 #include <gui/hubsview.h>
 #include <gui/typing.h>
@@ -214,6 +215,8 @@ private slots:
 	void typingIsToldInFewWords();
 	void typingIsNotToldWhereTurnedOff();
 	void whoIsTypingIsShownWhereTheyAre();
+	void aHubsCommandsAreInTheMenuAboutAUser();
+	void aHubsCommandAsksItsQuestions();
 	void aSuppressedMonologueFoldsToOneRowThatOpens();
 	void theSuppressedAreKept();
 	void aHubRowOffersOnlyItsSettings();
@@ -4743,6 +4746,91 @@ void TestHubs::typingIsNotToldWhereTurnedOff()
 		QCOMPARE(told.size(), 1);
 	}
 	config.write(Qdc::Settings::ShareTyping, before);
+}
+
+/* Under a heading, in the hub's submenus and order; gone with the connection. */
+void TestHubs::aHubsCommandsAreInTheMenuAboutAUser()
+{
+	Qdc::HubsView hubs(m_thread, nullptr, m_filelists, nullptr, nullptr);
+	QVERIFY(hubs.openHub(QStringLiteral("adc://192.0.2.55:412")));
+	Qdc::HubBridge* bridge = hubs.currentPane()->hub();
+	const Qdc::UserInfo bob = adcUser(QStringLiteral("AAAC"), QStringLiteral("bob"), QStringLiteral("CID-BOB"));
+
+	QMenu none;
+	Qdc::addHubCommands(&none, bridge, bob);
+	QVERIFY(none.isEmpty());
+
+	Qdc::Testing::announceNetStatus(m_thread, *bridge, true, false);
+	Qdc::Testing::announceCommand(m_thread, *bridge, 1, {QStringLiteral("Mod & co"), QStringLiteral("Kick")});
+	Qdc::Testing::announceCommand(m_thread, *bridge, 2, {QStringLiteral("Mod & co"), QStringLiteral("-")}, {}, true, true);
+	Qdc::Testing::announceCommand(m_thread, *bridge, 3, {QStringLiteral("Mod & co"), QStringLiteral("Ban")});
+	Qdc::Testing::announceCommand(m_thread, *bridge, 4, {QStringLiteral("Reload")}, {}, false);
+	Qdc::Testing::announceCommand(m_thread, *bridge, 5, {QStringLiteral("Info")});
+	QTRY_COMPARE(bridge->commands().size(), 5);
+
+	QMenu menu;
+	Qdc::addHubCommands(&menu, bridge, bob);
+	const QList<QAction*> top = menu.actions();
+	QCOMPARE(top.size(), 4);
+	QVERIFY(top[0]->isSeparator());
+	QCOMPARE(top[1]->text(), QStringLiteral("From the hub"));
+	QVERIFY(!top[1]->isEnabled());
+	QCOMPARE(top[2]->text(), QStringLiteral("Mod && co"));
+	QCOMPARE(top[3]->text(), QStringLiteral("Info"));
+
+	const QList<QAction*> inside = top[2]->menu()->actions();
+	QCOMPARE(inside.size(), 3);
+	QCOMPARE(inside[0]->text(), QStringLiteral("Kick"));
+	QVERIFY(inside[1]->isSeparator());
+	QCOMPARE(inside[2]->text(), QStringLiteral("Ban"));
+
+	QStringList opened;
+	QTimer::singleShot(0, this, [&opened] {
+		QWidget* popup = QApplication::activePopupWidget();
+		if (!popup) return;
+		for (const QAction* action : popup->actions()) opened << action->text();
+		popup->close();
+	});
+	emit bridge->userUpdated(bob);
+	emit hubs.currentPane()->findChild<Qdc::ChatFeed*>()->userMenuRequested(bob, QPoint());
+	QVERIFY(opened.contains(QStringLiteral("From the hub")));
+	QVERIFY(opened.contains(QStringLiteral("Info")));
+
+	/* The core never heard of it, which is how it is seen to have been asked. */
+	QSignalSpy said(bridge, &Qdc::HubBridge::systemError);
+	inside[0]->trigger();
+	QTRY_COMPARE(said.size(), 1);
+
+	Qdc::Testing::announceNetStatus(m_thread, *bridge, false, false);
+	QTRY_VERIFY(bridge->commands().isEmpty());
+}
+
+void TestHubs::aHubsCommandAsksItsQuestions()
+{
+	Qdc::HubCommand command;
+	command.path = QStringList{QStringLiteral("Ban")};
+	command.questions = {
+		{QStringLiteral("<b>Why</b>"), {}, 0},
+		{QStringLiteral("How long"), {QStringLiteral("1 day"), QStringLiteral("ever")}, 1}};
+
+	Qdc::HubCommandDialog dialog(command, QStringLiteral("Some hub"),
+		adcUser(QStringLiteral("AAAC"), QStringLiteral("bob"), QStringLiteral("CID-BOB")));
+	QCOMPARE(dialog.windowTitle(), QStringLiteral("Ban"));
+
+	QStringList shown;
+	for (const QLabel* label : dialog.findChildren<QLabel*>())
+	{
+		shown << label->text();
+		if (label->text() == QLatin1String("<b>Why</b>")) QCOMPARE(label->textFormat(), Qt::PlainText);
+	}
+	QVERIFY(shown.contains(QStringLiteral("bob")));
+	QVERIFY(shown.contains(QStringLiteral("<b>Why</b>")));
+	QVERIFY(shown.contains(QStringLiteral("Some hub asks for this, and is sent what you answer.")));
+
+	dialog.findChild<QLineEdit*>()->setText(QStringLiteral("spam"));
+	QCOMPARE(dialog.answers(), (QStringList{QStringLiteral("spam"), QStringLiteral("ever")}));
+	dialog.findChild<QComboBox*>()->setCurrentIndex(0);
+	QCOMPARE(dialog.answers(), (QStringList{QStringLiteral("spam"), QStringLiteral("1 day")}));
 }
 
 /* In main chat or in the conversation with them, never opening one; until they say it, stop or leave. */

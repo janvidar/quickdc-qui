@@ -81,6 +81,10 @@ void announceNetStatus(CoreThread* thread, const HubBridge& hub, bool connected,
 void announceRefused(CoreThread* thread, const HubBridge& hub, int code, const QString& message,
                      const QString& command = QString());
 
+/* The hub offering a command about its users; from the core thread. */
+void announceCommand(CoreThread* thread, const HubBridge& hub, quint64 id, const QStringList& path,
+                     const QList<HubCommandQuestion>& questions = {}, bool onUser = true, bool separator = false);
+
 /* The core refusing 'hub' for a certificate other than the one remembered, as it does; from the core thread. */
 void announceCertificateChanged(CoreThread* thread, const HubBridge& hub, const QString& keyprint,
                                 bool address = false);

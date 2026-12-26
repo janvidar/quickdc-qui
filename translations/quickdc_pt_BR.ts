@@ -163,6 +163,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>O hub ainda não disse o suficiente sobre esta pessoa para que se possa pedir a ela.</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>Do hub</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1237,6 +1241,14 @@ Isso leva o tempo que o outro cliente levar para responder, e será tentado de n
         <source>This hub cannot be asked to ban.</source>
         <translation>Não é possível pedir a este hub que bana alguém.</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>O hub não oferece mais isso.</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>O hub ofereceu algo que o QuickDC não pode enviar. Nada foi enviado.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1398,6 +1410,21 @@ Isso leva o tempo que o outro cliente levar para responder, e será tentado de n
     <message>
         <source>Remove from this list</source>
         <translation>Remover desta lista</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>Usuário</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>%1 pede isto e recebe o que você responder.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Enviar</translation>
     </message>
 </context>
 <context>

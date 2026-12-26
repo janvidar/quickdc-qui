@@ -165,6 +165,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>Hubul nu a spus încă destul despre această persoană ca să i se poată cere.</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>De la hub</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1245,6 +1249,14 @@ Durează cât îi ia celuilalt client să răspundă și se va reîncerca dacă 
         <source>This hub cannot be asked to ban.</source>
         <translation>Acestui hub nu i se poate cere o interdicție.</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>Hubul nu mai oferă asta.</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>Hubul a oferit ceva ce QuickDC nu poate trimite. Nu s-a trimis nimic.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1411,6 +1423,21 @@ Durează cât îi ia celuilalt client să răspundă și se va reîncerca dacă 
     <message>
         <source>Remove from this list</source>
         <translation>Elimină din această listă</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>Utilizator</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>%1 cere acest lucru și primește ce răspunzi.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Trimite</translation>
     </message>
 </context>
 <context>

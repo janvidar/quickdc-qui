@@ -161,6 +161,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>Hub 还没有提供足够的信息，暂时无法向此人请求。</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>来自 Hub</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1229,6 +1233,14 @@ This takes as long as the other client takes to answer, and will be retried if t
         <source>This hub cannot be asked to ban.</source>
         <translation>无法请求此 Hub 进行封禁。</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>Hub 不再提供此项。</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>Hub 提供的内容 QuickDC 无法发送。未发送任何内容。</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1385,6 +1397,21 @@ This takes as long as the other client takes to answer, and will be retried if t
     <message>
         <source>Remove from this list</source>
         <translation>从此列表中移除</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>用户</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>%1 询问此内容，您的回答会发送给它。</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>发送</translation>
     </message>
 </context>
 <context>

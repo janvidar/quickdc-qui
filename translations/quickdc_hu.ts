@@ -161,6 +161,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>A hub még nem mondott eleget erről a személyről ahhoz, hogy meg lehessen kérdezni.</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>A hubtól</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1229,6 +1233,14 @@ Annyi ideig tart, amennyi idő alatt a másik kliens válaszol, és újra prób�
         <source>This hub cannot be asked to ban.</source>
         <translation>Ezt a hubot nem lehet kitiltásra kérni.</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>A hub ezt már nem kínálja.</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>A hub olyasmit kínált, amit a QuickDC nem tud elküldeni. Semmi sem lett elküldve.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1385,6 +1397,21 @@ Annyi ideig tart, amennyi idő alatt a másik kliens válaszol, és újra prób�
     <message>
         <source>Remove from this list</source>
         <translation>Eltávolítás a listából</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>Felhasználó</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>Ezt %1 kérdezi, és megkapja, amit válaszolsz.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Küldés</translation>
     </message>
 </context>
 <context>

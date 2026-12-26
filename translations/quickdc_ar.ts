@@ -171,6 +171,10 @@
         <source>The hub has not said enough about them to ask yet.</source>
         <translation>لم يقدّم المركز بعدُ معلومات كافية عن هذا الشخص لطلب شيء منه.</translation>
     </message>
+    <message>
+        <source>From the hub</source>
+        <translation>من المركز</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::AboutDialog</name>
@@ -1269,6 +1273,14 @@ This takes as long as the other client takes to answer, and will be retried if t
         <source>This hub cannot be asked to ban.</source>
         <translation>لا يمكن أن يُطلب من هذا المركز الحظر.</translation>
     </message>
+    <message>
+        <source>The hub no longer offers that.</source>
+        <translation>لم يعد المركز يقدّم ذلك.</translation>
+    </message>
+    <message>
+        <source>The hub offered something QuickDC cannot send. Nothing was sent.</source>
+        <translation>قدّم المركز شيئًا لا يستطيع QuickDC إرساله. لم يُرسَل شيء.</translation>
+    </message>
 </context>
 <context>
     <name>Qdc::HubBrowser</name>
@@ -1450,6 +1462,21 @@ This takes as long as the other client takes to answer, and will be retried if t
     <message>
         <source>Remove from this list</source>
         <translation>أزل من هذه القائمة</translation>
+    </message>
+</context>
+<context>
+    <name>Qdc::HubCommandDialog</name>
+    <message>
+        <source>User</source>
+        <translation>المستخدم</translation>
+    </message>
+    <message>
+        <source>%1 asks for this, and is sent what you answer.</source>
+        <translation>يطلب %1 هذا، وتُرسَل إليه إجابتك.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>أرسل</translation>
     </message>
 </context>
 <context>
